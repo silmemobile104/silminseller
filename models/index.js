@@ -1077,7 +1077,7 @@ const accessoryCountSchema = new mongoose.Schema({
     count_no: { type: String, required: true, unique: true }, // เลขที่ใบนับ (ACC-วันที่-สุ่ม)
     branch_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Branch', required: true }, // สาขาที่นับ
     count_date: { type: String, required: true }, // วันที่นับ (YYYY-MM-DD เวลาไทย) — ใช้กรองในหน้าตรวจนับ
-    status: { type: String, enum: ['pending', 'recheck', 'done'], default: 'pending' }, // กำลังรอตรวจสอบ | ตรวจสอบใหม่ | เสร็จสิ้น
+    status: { type: String, enum: ['waiting', 'pending', 'recheck', 'done'], default: 'pending' }, // รอการนับสต็อก (ผู้ตรวจเปิดให้สาขานับ) | กำลังรอตรวจสอบ | ตรวจสอบใหม่ | เสร็จสิ้น
     items: [{
         product_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', required: true },
         product_code: { type: String, default: '' },
@@ -1091,7 +1091,8 @@ const accessoryCountSchema = new mongoose.Schema({
         deduction_amount: { type: Number, default: 0, min: 0 } // ผู้ตรวจ: หักเงิน (เฉพาะรายการที่ขาด, บันทึกเฉยๆ)
     }],
     note: { type: String, default: '' }, // หมายเหตุรวมของใบนับ (ไม่บังคับ)
-    counted_by: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee', required: true },
+    counted_by: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee', default: null }, // ว่างได้ตอนสถานะ waiting (ยังไม่มีใครนับ)
+    opened_by: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee', default: null },  // ผู้ตรวจที่กด "เปิดนับสต็อก"
     submitted_at: { type: Date, default: Date.now }, // ส่งครั้งล่าสุด (ส่งใหม่หลัง "ตรวจสอบใหม่" จะอัปเดต)
     reviewed_by: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee', default: null },
     reviewed_at: { type: Date, default: null }

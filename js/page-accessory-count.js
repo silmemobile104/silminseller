@@ -25,6 +25,7 @@
 
     // สถานะใบนับ → ป้ายจุด + tint 12% (DESIGN.md 11.6)
     const STATUS = {
+        waiting: { label: 'รอการนับสต็อก', tone: 'pending' },
         pending: { label: 'กำลังรอตรวจสอบ', tone: 'pending' },
         recheck: { label: 'ตรวจสอบใหม่', tone: 'danger' },
         done: { label: 'เสร็จสิ้น', tone: 'ok' }
@@ -125,7 +126,8 @@
         $('ac-result-count').textContent = `แสดง ${list.length} จาก ${acRows.length} รายการ`;
         if (!list.length) return emptyRow('ac-table-body', 5, 'ยังไม่มีประวัติการนับ');
         $('ac-table-body').innerHTML = list.map((r, idx) => {
-            const canManage = r.status === 'recheck';
+            const isWaiting = r.status === 'waiting';
+            const canManage = r.status === 'recheck' || isWaiting;
             return `
             <tr class="hover:bg-divider transition-colors">
                 <td class="px-6 py-4 text-body-muted">${idx + 1}</td>
@@ -134,15 +136,15 @@
                     <p class="text-xs font-mono text-body-muted mt-1">${esc(r.count_no)}</p>
                 </td>
                 <td class="px-6 py-4">
-                    <p class="text-ink">${r.items.length} รายการ</p>
-                    <p class="text-xs text-body-muted mt-1">ผู้นับ ${esc(r.counted_by_name)}</p>
+                    <p class="text-ink">${isWaiting ? 'ยังไม่ได้นับ' : `${r.items.length} รายการ`}</p>
+                    <p class="text-xs text-body-muted mt-1">${isWaiting ? 'ผู้ตรวจเปิดให้สาขานับ' : `ผู้นับ ${esc(r.counted_by_name)}`}</p>
                 </td>
                 <td class="px-6 py-4">${badge(r.status)}</td>
                 <td class="px-6 py-4 text-right">
                     <button type="button" data-ac-manage="${esc(r._id)}" ${canManage ? '' : 'disabled'}
-                        title="${canManage ? 'นับใหม่ตามที่ผู้ตรวจส่งกลับ' : 'กดได้เฉพาะสถานะ ตรวจสอบใหม่'}"
+                        title="${isWaiting ? 'นับสต็อกอุปกรณ์เสริม' : canManage ? 'นับใหม่ตามที่ผู้ตรวจส่งกลับ' : 'กดได้เฉพาะสถานะ รอการนับสต็อก หรือ ตรวจสอบใหม่'}"
                         class="px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${canManage ? 'bg-primary text-on-primary hover:bg-primary-pressed' : 'bg-chip text-body-muted opacity-50 cursor-not-allowed'}">
-                        <i class="fa-solid fa-pen-to-square mr-1"></i> จัดการ
+                        <i class="fa-solid fa-pen-to-square mr-1"></i> ${isWaiting ? 'นับสต็อกใหม่' : 'จัดการ'}
                     </button>
                 </td>
             </tr>`;
@@ -192,13 +194,15 @@
     };
 
     const acOpen = async (editDoc = null) => {
+        // ใบสถานะ "รอการนับสต็อก" ยังไม่มีรายการ ต้องโหลดรายการอุปกรณ์ของสาขามาให้กรอก (เหมือนนับใหม่) แต่ส่งผลเข้าใบเดิม
+        const loadList = !editDoc || editDoc.status === 'waiting';
         acEditing = editDoc;
         $('ac-modal-branch').textContent = currentBranchName();
-        $('ac-modal-title-text').textContent = editDoc ? `นับใหม่ ${editDoc.count_no}` : 'นับสต็อกอุปกรณ์เสริม';
-        $('ac-recheck-note').classList.toggle('hidden', !editDoc);
+        $('ac-modal-title-text').textContent = editDoc && editDoc.status === 'recheck' ? `นับใหม่ ${editDoc.count_no}` : 'นับสต็อกอุปกรณ์เสริม';
+        $('ac-recheck-note').classList.toggle('hidden', !editDoc || editDoc.status !== 'recheck');
         $('ac-item-search').value = '';
-        $('ac-submit').textContent = editDoc ? 'ส่งผลการนับใหม่' : 'ส่งผลการนับ';
-        if (editDoc) {
+        $('ac-submit').textContent = editDoc && editDoc.status === 'recheck' ? 'ส่งผลการนับใหม่' : 'ส่งผลการนับ';
+        if (!loadList) {
             acRenderItems(editDoc.items || []);
             acUpdateSummary();
             openModal('ac-modal');
@@ -264,13 +268,12 @@
     window.initAccessoryCount = function () {
         if (!acBound) {
             acBound = true;
-            $('btn-ac-open')?.addEventListener('click', () => acOpen(null));
             $('ac-status-filter')?.addEventListener('change', acRender);
             $('ac-table-body')?.addEventListener('click', (e) => {
                 const btn = e.target.closest('[data-ac-manage]');
                 if (!btn || btn.disabled) return;
                 const doc = acRows.find(r => r._id === btn.dataset.acManage);
-                if (doc && doc.status === 'recheck') acOpen(doc);
+                if (doc && (doc.status === 'recheck' || doc.status === 'waiting')) acOpen(doc);
             });
             $('ac-items')?.addEventListener('input', acUpdateSummary);
             $('ac-item-search')?.addEventListener('input', acFilterItems);
@@ -313,6 +316,7 @@
         $('acr-table-body').innerHTML = list.map((r, idx) => {
             const s = r.summary || {};
             const isPending = r.status === 'pending';
+            const isWaiting = r.status === 'waiting';
             return `
             <tr class="hover:bg-divider transition-colors">
                 <td class="px-6 py-4 text-body-muted">${idx + 1}</td>
@@ -322,18 +326,19 @@
                 </td>
                 <td class="px-6 py-4">
                     <p class="text-ink font-medium">${esc(r.branch_name)}</p>
-                    <p class="text-xs text-body-muted mt-1">ผู้นับ ${esc(r.counted_by_name)}</p>
+                    <p class="text-xs text-body-muted mt-1">${isWaiting ? 'รอสาขานับ' : `ผู้นับ ${esc(r.counted_by_name)}`}</p>
                 </td>
                 <td class="px-6 py-4 text-xs">
+                    ${isWaiting ? '<span class="text-body-muted">-</span>' : `
                     <span class="text-ink">${s.total || 0} รายการ</span>
                     <span class="text-state-ok ml-2">ครบ ${s.ok || 0}</span>
                     <span class="text-state-danger ml-2">ขาด ${s.short || 0}</span>
-                    <span class="text-state-pending ml-2">เกิน ${s.over || 0}</span>
+                    <span class="text-state-pending ml-2">เกิน ${s.over || 0}</span>`}
                 </td>
                 <td class="px-6 py-4">${badge(r.status)}</td>
                 <td class="px-6 py-4 text-right">
-                    <button type="button" data-acr-open="${esc(r._id)}"
-                        class="px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${isPending ? 'bg-primary text-on-primary hover:bg-primary-pressed' : 'bg-chip text-ink hover:bg-skeleton'}">
+                    <button type="button" data-acr-open="${esc(r._id)}" ${isWaiting ? 'disabled title="รอสาขานับสต็อกก่อน"' : ''}
+                        class="${isWaiting ? 'opacity-50 cursor-not-allowed ' : ''}"px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${isPending ? 'bg-primary text-on-primary hover:bg-primary-pressed' : 'bg-chip text-ink hover:bg-skeleton'}">
                         <i class="fa-solid ${isPending ? 'fa-clipboard-check' : 'fa-magnifying-glass'} mr-1"></i> ${isPending ? 'ตรวจสอบ' : 'ดูผล'}
                     </button>
                 </td>
@@ -404,7 +409,7 @@
 
     const acrOpen = (id) => {
         const doc = acrRows.find(r => r._id === id);
-        if (!doc) return;
+        if (!doc || doc.status === 'waiting') return;
         acrCurrent = doc;
         const editable = doc.status === 'pending';
         $('acr-modal-meta').textContent = `${doc.count_no} · สาขา ${doc.branch_name} · ผู้นับ ${doc.counted_by_name} · ส่งเมื่อ ${fmtDateTime(doc.submitted_at || doc.createdAt)}`;
@@ -477,6 +482,57 @@
         }
     };
 
+    // เปิดนับสต็อก: ติ๊กเลือกสาขา (ค่าเริ่มต้น = ทุกสาขาที่เปิดได้) → สร้างใบ "รอการนับสต็อก"
+    let acrOpening = false;
+    const acrOpenBoxes = () => Array.from(document.querySelectorAll('#acr-open-list input[type=checkbox]:not(:disabled)'));
+    const acrOpenSync = () => {
+        const boxes = acrOpenBoxes();
+        const n = boxes.filter(b => b.checked).length;
+        const all = $('acr-open-all');
+        all.checked = boxes.length > 0 && n === boxes.length;
+        all.indeterminate = n > 0 && n < boxes.length;
+        all.disabled = !boxes.length;
+        $('acr-open-count').textContent = `เลือก ${n} จาก ${boxes.length} สาขา`;
+        $('acr-open-submit').disabled = n === 0;
+    };
+    const acrOpenCountModal = async () => {
+        $('acr-open-list').innerHTML = '<p class="px-3 py-4 text-body-muted"><i class="fa-solid fa-spinner fa-spin mr-2"></i>กำลังโหลดสาขา...</p>';
+        $('acr-open-count').textContent = '';
+        $('acr-open-submit').disabled = true;
+        openModal('acr-open-modal');
+        try {
+            const json = await api('/accessory-counts/open-options');
+            $('acr-open-list').innerHTML = (json.data || []).map((b, i) => `
+                <label for="acr-open-b${i}" class="flex items-center gap-3 px-3 py-2 rounded-lg ${b.busy_status ? 'opacity-50 cursor-not-allowed' : 'hover:bg-divider cursor-pointer'}">
+                    <input type="checkbox" id="acr-open-b${i}" value="${esc(b._id)}" class="accent-primary w-4 h-4" ${b.busy_status ? 'disabled' : 'checked'}>
+                    <span class="text-ink">${esc(b.name)}</span>
+                    ${b.busy_status ? `<span class="ml-auto text-xs text-body-muted">มีใบค้าง: ${esc(b.busy_label)}</span>` : ''}
+                </label>`).join('') || '<p class="px-3 py-4 text-body-muted">ไม่พบสาขา</p>';
+            acrOpenSync();
+        } catch (err) {
+            $('acr-open-list').innerHTML = `<p class="px-3 py-4 text-state-danger">${esc(err.message)}</p>`;
+            showToast(err.message, 'error');
+        }
+    };
+    const acrOpenCountSubmit = async () => {
+        if (acrOpening) return;
+        const ids = acrOpenBoxes().filter(b => b.checked).map(b => b.value);
+        if (!ids.length) return showToast('กรุณาเลือกสาขาอย่างน้อย 1 สาขา', 'warning');
+        acrOpening = true;
+        $('acr-open-submit').disabled = true;
+        try {
+            const json = await api('/accessory-counts/open', { method: 'POST', body: { branch_ids: ids } });
+            showToast(json.message || 'เปิดนับสต็อกแล้ว', 'success');
+            closeModal('acr-open-modal');
+            await acrLoad();
+        } catch (err) {
+            showToast(err.message, 'error');
+        } finally {
+            acrOpening = false;
+            acrOpenSync();
+        }
+    };
+
     window.initAccessoryCountReview = function () {
         if (!acrBound) {
             acrBound = true;
@@ -487,12 +543,20 @@
             $('acr-branch-filter')?.addEventListener('change', acrRender);
             $('acr-table-body')?.addEventListener('click', (e) => {
                 const btn = e.target.closest('[data-acr-open]');
-                if (btn) acrOpen(btn.dataset.acrOpen);
+                if (btn && !btn.disabled) acrOpen(btn.dataset.acrOpen);
             });
             $('acr-items')?.addEventListener('input', acrUpdateSummary);
             $('acr-done')?.addEventListener('click', () => acrSubmit('done'));
             $('acr-recheck')?.addEventListener('click', () => acrSubmit('recheck'));
             bindModalClose('acr-modal', ['acr-modal-close', 'acr-cancel']);
+            $('btn-acr-open-count')?.addEventListener('click', acrOpenCountModal);
+            $('acr-open-submit')?.addEventListener('click', acrOpenCountSubmit);
+            $('acr-open-list')?.addEventListener('change', acrOpenSync);
+            $('acr-open-all')?.addEventListener('change', (e) => {
+                acrOpenBoxes().forEach(b => { b.checked = e.target.checked; });
+                acrOpenSync();
+            });
+            bindModalClose('acr-open-modal', ['acr-open-close', 'acr-open-cancel']);
         }
         acrLoad();
     };

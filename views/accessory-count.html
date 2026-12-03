@@ -13,11 +13,6 @@
                 </span>
             </div>
         </div>
-        <button id="btn-ac-open" type="button"
-            class="px-4 py-2 bg-primary hover:bg-primary-pressed text-on-primary font-medium rounded-xl transition-all flex items-center gap-2 w-fit cursor-pointer">
-            <i class="fa-solid fa-plus"></i>
-            <p>นับสต็อกใหม่</p>
-        </button>
     </div>
 
     <div class="bg-panel/40 rounded-2xl shadow-lg overflow-hidden backdrop-blur-sm">
@@ -27,7 +22,8 @@
             <select id="ac-status-filter"
                 class="bg-panel/40 cursor-pointer text-sm rounded-[0.5rem] px-3 py-2 text-ink focus:outline-none focus:ring-1 focus:ring-primary w-full sm:w-auto [&>option]:bg-panel">
                 <option value="">ทุกสถานะ</option>
-                <option value="pending">กำลังรอตรวจสอบ</option>
+                <option value="waiting">รอการนับสต็อก</option>
+                    <option value="pending">กำลังรอตรวจสอบ</option>
                 <option value="recheck">ตรวจสอบใหม่</option>
                 <option value="done">เสร็จสิ้น</option>
             </select>
@@ -111,6 +107,40 @@
             <i class="fa-solid fa-clipboard-check text-ink w-5 text-2xl text-center"></i>
             <h3 class="text-2xl text-ink">ตรวจนับสต็อกอุปกรณ์เสริม</h3>
         </div>
+        <button id="btn-acr-open-count" type="button"
+            class="px-4 py-2 bg-primary hover:bg-primary-pressed text-on-primary font-medium rounded-xl transition-all flex items-center gap-2 w-fit cursor-pointer">
+            <i class="fa-solid fa-plus"></i>
+            <p>เปิดนับสต็อก</p>
+        </button>
+    </div>
+
+    <!-- โมดัลเปิดนับสต็อก: ติ๊กเลือกสาขา (ค่าเริ่มต้น = ทุกสาขาที่เปิดได้) -->
+    <div id="acr-open-modal" class="fixed inset-0 z-50 hidden items-center justify-center backdrop-blur-sm opacity-0 pointer-events-none transition-opacity duration-300 p-4"
+        role="dialog" aria-modal="true" aria-labelledby="acr-open-title">
+        <div class="modal-content relative w-[95%] md:w-[480px] max-h-[90vh] flex flex-col overflow-hidden bg-elevated rounded-2xl shadow-lg border border-line-strong">
+            <div class="flex items-start justify-between gap-4 px-8 py-5 border-b border-hairline bg-panel/40">
+                <h3 id="acr-open-title" class="text-lg text-ink flex items-center gap-2">
+                    <i class="fa-solid fa-boxes-stacked text-primary"></i> เปิดนับสต็อก
+                </h3>
+                <button id="acr-open-close" type="button" aria-label="ปิด" class="text-state-danger hover:text-state-danger-soft transition-colors">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+            <div class="flex-1 overflow-y-auto px-8 py-5 space-y-3 text-sm custom-scrollbar" tabindex="0">
+                <p class="text-ink font-medium">เลือกสาขาที่ต้องการให้นับสต็อกอุปกรณ์เสริม</p>
+                <label class="flex items-center gap-3 px-3 py-2 rounded-lg bg-field border border-line cursor-pointer">
+                    <input type="checkbox" id="acr-open-all" class="accent-primary w-4 h-4" checked>
+                    <span class="text-ink font-semibold">ทุกสาขา</span>
+                    <span id="acr-open-count" class="ml-auto text-xs text-body-muted"></span>
+                </label>
+                <div id="acr-open-list" class="space-y-1"></div>
+                <p class="text-xs text-body-muted">สาขาที่มีใบนับค้างอยู่เปิดซ้อนไม่ได้ ระบบจึงปิดช่องไว้ให้</p>
+            </div>
+            <div class="flex justify-end gap-3 px-8 py-4 border-t border-hairline bg-panel/20">
+                <button id="acr-open-cancel" type="button" class="px-6 py-2.5 rounded-xl bg-chip text-ink font-medium hover:bg-skeleton transition-colors">ยกเลิก</button>
+                <button id="acr-open-submit" type="button" class="px-8 py-2.5 rounded-xl bg-primary text-on-primary font-bold hover:bg-primary-pressed transition-colors">เปิดนับสต็อก</button>
+            </div>
+        </div>
     </div>
 
     <div class="bg-panel/40 rounded-2xl shadow-lg overflow-hidden backdrop-blur-sm">
@@ -131,6 +161,7 @@
                 <select id="acr-status-filter"
                     class="bg-panel/40 cursor-pointer text-sm rounded-[0.5rem] px-3 py-2 text-ink focus:outline-none focus:ring-1 focus:ring-primary w-full sm:w-auto [&>option]:bg-panel">
                     <option value="">ทุกสถานะ</option>
+                    <option value="waiting">รอการนับสต็อก</option>
                     <option value="pending">กำลังรอตรวจสอบ</option>
                     <option value="recheck">ตรวจสอบใหม่</option>
                     <option value="done">เสร็จสิ้น</option>
@@ -160,7 +191,7 @@
     <!-- โมดัลตรวจสอบ: เทียบจำนวนที่นับได้กับสต็อกในระบบ -->
     <div id="acr-modal" class="fixed inset-0 z-50 hidden items-center justify-center backdrop-blur-sm opacity-0 pointer-events-none transition-opacity duration-300 p-4"
         role="dialog" aria-modal="true" aria-labelledby="acr-modal-title">
-        <div class="modal-content relative w-[95%] xl:w-[1180px] max-h-[90vh] flex flex-col overflow-hidden bg-elevated rounded-2xl shadow-lg border border-line-strong">
+        <div class="modal-content relative w-[96%] max-w-[1480px] max-h-[90vh] flex flex-col overflow-hidden bg-elevated rounded-2xl shadow-lg border border-line-strong">
             <div class="flex items-start justify-between gap-4 px-8 py-5 border-b border-hairline bg-panel/40">
                 <div class="space-y-2">
                     <h3 id="acr-modal-title" class="text-lg text-ink flex items-center gap-2">
@@ -179,11 +210,11 @@
                         <thead class="bg-panel/40 text-ink">
                             <tr>
                                 <th class="px-3 py-3 font-semibold">ชื่ออุปกรณ์</th>
-                                <th class="px-3 py-3 font-semibold text-right w-24">จำนวนที่นับได้</th>
-                                <th class="px-3 py-3 font-semibold text-right w-28">สต็อกในระบบ</th>
+                                <th class="px-3 py-3 font-semibold text-right whitespace-nowrap">จำนวนที่นับได้</th>
+                                <th class="px-3 py-3 font-semibold text-right whitespace-nowrap">สต็อกในระบบ</th>
                                 <th class="px-3 py-3 font-semibold w-28">ย้ายสินค้า</th>
                                 <th class="px-3 py-3 font-semibold w-28">สถานะ</th>
-                                <th class="px-3 py-3 font-semibold w-56">หมายเหตุ</th>
+                                <th class="px-3 py-3 font-semibold w-72">หมายเหตุ</th>
                                 <th class="px-3 py-3 font-semibold w-32">หักเงิน (บาท)</th>
                             </tr>
                         </thead>

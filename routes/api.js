@@ -9426,7 +9426,7 @@ router.put('/stock-requests/:id/ship', async (req, res) => {
 // ==========================================
 // สาขานับของจริง → ผู้ตรวจเทียบกับสต็อกในระบบ → "เสร็จสิ้น" หรือส่งกลับ "ตรวจสอบใหม่" ให้สาขานับใหม่
 // เป็นการบันทึกผลอย่างเดียว ไม่ปรับสต็อก และช่อง "หักเงิน" ไม่เชื่อมกับบัญชี
-const ACC_COUNT_STATUS_LABEL = { pending: 'กำลังรอตรวจสอบ', recheck: 'ตรวจสอบใหม่', done: 'เสร็จสิ้น' };
+const ACC_COUNT_STATUS_LABEL = { waiting: 'รอการนับสต็อก', pending: 'กำลังรอตรวจสอบ', recheck: 'ตรวจสอบใหม่', done: 'เสร็จสิ้น' };
 const genAccessoryCountNo = () => {
     const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     return `ACC-${dateStr}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
@@ -9599,6 +9599,71 @@ router.get('/accessory-counts', async (req, res) => {
     }
 });
 
+// GET /api/accessory-counts/open-options — รายชื่อสาขาสำหรับป๊อปอัป "เปิดนับสต็อก" พร้อมบอกว่าสาขาไหนมีใบค้างอยู่ (เปิดซ้อนไม่ได้)
+router.get('/accessory-counts/open-options', async (req, res) => {
+    try {
+        if (!hasPerm(req, 'audit_accessory_stock')) {
+            return res.status(403).json({ success: false, message: 'คุณไม่มีสิทธิ์เปิดนับสต็อกอุปกรณ์เสริม' });
+        }
+        const md = await mdCache.get();
+        const openDocs = await AccessoryCount.find({ status: { $in: ['waiting', 'pending', 'recheck'] } }).select('branch_id status').lean();
+        const busy = new Map(openDocs.map(d => [String(d.branch_id), d.status]));
+        const data = [...md.maps.branches.values()]
+            .map(b => ({ _id: b._id, name: b.name, busy_status: busy.get(String(b._id)) || '', busy_label: ACC_COUNT_STATUS_LABEL[busy.get(String(b._id))] || '' }))
+            .sort((a, b) => String(a.name).localeCompare(String(b.name), 'th'));
+        res.status(200).json({ success: true, data });
+    } catch (error) {
+        console.error('API Error GET /api/accessory-counts/open-options:', error);
+        res.status(500).json({ success: false, message: 'เกิดข้อผิดพลาดในการดึงรายชื่อสาขา' });
+    }
+});
+
+// POST /api/accessory-counts/open — ผู้ตรวจกด "เปิดนับสต็อก": สร้างใบสถานะ "รอการนับสต็อก" ให้สาขา (ยังไม่มีรายการ)
+// สาขาเห็นเป็นแถวในหน้านับสต็อก แล้วกด "นับสต็อกใหม่" เพื่อกรอกจำนวน
+router.post('/accessory-counts/open', async (req, res) => {
+    try {
+        if (!hasPerm(req, 'audit_accessory_stock')) {
+            return res.status(403).json({ success: false, message: 'คุณไม่มีสิทธิ์เปิดนับสต็อกอุปกรณ์เสริม' });
+        }
+        // เปิดให้ทุกสาขาในครั้งเดียว — ข้ามสาขาที่มีใบค้างอยู่ (รอนับ/รอตรวจ/ตรวจสอบใหม่) กันใบซ้อนกัน
+        const md = await mdCache.get();
+        let branches = [...md.maps.branches.values()];
+        // ไม่ส่ง branch_ids = ทุกสาขา, ส่งมา = เฉพาะสาขาที่เลือก
+        if (req.body.branch_ids !== undefined) {
+            const picked = new Set((Array.isArray(req.body.branch_ids) ? req.body.branch_ids : []).map(String));
+            branches = branches.filter(b => picked.has(String(b._id)));
+            if (!branches.length) return res.status(400).json({ success: false, message: 'กรุณาเลือกสาขาอย่างน้อย 1 สาขา' });
+        }
+        if (!branches.length) return res.status(404).json({ success: false, message: 'ไม่พบสาขา' });
+        const openDocs = await AccessoryCount.find({ status: { $in: ['waiting', 'pending', 'recheck'] } }).select('branch_id').lean();
+        const busy = new Set(openDocs.map(d => String(d.branch_id)));
+        const targets = branches.filter(b => !busy.has(String(b._id)));
+        if (!targets.length) {
+            return res.status(409).json({ success: false, message: 'สาขาที่เลือกมีใบนับค้างอยู่แล้ว ต้องปิดใบเดิมก่อนจึงเปิดนับใหม่ได้' });
+        }
+        const date = bangkokDateStr();
+        const docs = await AccessoryCount.insertMany(targets.map(b => ({
+            count_no: genAccessoryCountNo(),
+            branch_id: b._id,
+            count_date: date,
+            status: 'waiting',
+            items: [],
+            opened_by: req.user.employee_id || null,
+            submitted_at: new Date()
+        })));
+        const skipped = branches.length - targets.length;
+        await logActivity(req, 'CREATE', 'AccessoryCount', `เปิดนับสต็อกอุปกรณ์เสริมให้ ${docs.length} สาขา${skipped ? ` (ข้าม ${skipped} สาขาที่มีใบค้างอยู่)` : ''}`, docs[0].count_no, docs[0]._id);
+        res.status(201).json({
+            success: true,
+            message: `เปิดนับสต็อกให้ ${docs.length} สาขาแล้ว${skipped ? ` (ข้าม ${skipped} สาขาที่มีใบนับค้างอยู่)` : ''}`,
+            data: { opened: docs.length, skipped }
+        });
+    } catch (error) {
+        console.error('API Error POST /api/accessory-counts/open:', error);
+        res.status(500).json({ success: false, message: 'เกิดข้อผิดพลาดในการเปิดนับสต็อก' });
+    }
+});
+
 // POST /api/accessory-counts — ส่งใบนับใหม่ของสาขาผู้ใช้ (สถานะเริ่มต้น "กำลังรอตรวจสอบ")
 router.post('/accessory-counts', async (req, res) => {
     try {
@@ -9609,9 +9674,11 @@ router.post('/accessory-counts', async (req, res) => {
         if (!branchId) return res.status(400).json({ success: false, message: 'บัญชีนี้ยังไม่ได้ผูกกับสาขา' });
 
         // ใบที่ยังไม่จบ (รอตรวจ/ตรวจสอบใหม่) ต้องปิดก่อน กันใบซ้อนกันจนผู้ตรวจสับสน
-        const open = await AccessoryCount.findOne({ branch_id: branchId, status: { $in: ['pending', 'recheck'] } }).select('count_no status').lean();
+        const open = await AccessoryCount.findOne({ branch_id: branchId, status: { $in: ['waiting', 'pending', 'recheck'] } }).select('count_no status').lean();
         if (open) {
-            const msg = open.status === 'recheck'
+            const msg = open.status === 'waiting'
+                ? `ผู้ตรวจเปิดใบนับ ${open.count_no} รอสาขานับอยู่ กรุณากด "นับสต็อกใหม่" ที่แถวนั้นแทนการสร้างใบใหม่`
+                : open.status === 'recheck'
                 ? `มีใบนับ ${open.count_no} ที่ต้องตรวจสอบใหม่อยู่ กรุณากด "จัดการ" ที่ใบนั้นแทนการสร้างใบใหม่`
                 : `ใบนับ ${open.count_no} ยังรอตรวจสอบอยู่ ส่งใบใหม่ได้หลังผู้ตรวจดำเนินการแล้ว`;
             return res.status(409).json({ success: false, message: msg });
@@ -9658,35 +9725,53 @@ router.put('/accessory-counts/:id', async (req, res) => {
 
         const doc = await AccessoryCount.findOne({ _id: req.params.id, branch_id: branchId }).lean();
         if (!doc) return res.status(404).json({ success: false, message: 'ไม่พบใบนับนี้ในสาขาของคุณ' });
-        if (doc.status !== 'recheck') return res.status(409).json({ success: false, message: 'แก้ไขได้เฉพาะใบที่สถานะ "ตรวจสอบใหม่" เท่านั้น' });
+        const wasWaiting = doc.status === 'waiting';
+        if (doc.status !== 'recheck' && !wasWaiting) {
+            return res.status(409).json({ success: false, message: 'แก้ไขได้เฉพาะใบที่สถานะ "รอการนับสต็อก" หรือ "ตรวจสอบใหม่" เท่านั้น' });
+        }
 
         const parsed = parseAccCountItems(req.body.items);
         if (parsed.error) return res.status(400).json({ success: false, message: parsed.error });
-        // นับใหม่เฉพาะรายการเดิมในใบ และต้องครบทุกรายการ
-        const byId = new Map(parsed.items.map(i => [i.product_id, i]));
-        if (byId.size !== doc.items.length || doc.items.some(it => !byId.has(String(it.product_id)))) {
-            return res.status(400).json({ success: false, message: 'รายการในใบนับไม่ตรงกับใบเดิม กรุณาเปิดหน้าต่างใหม่' });
+
+        let items;
+        if (wasWaiting) {
+            // ใบที่ผู้ตรวจเพิ่งเปิดยังไม่มีรายการ — ถ่ายรายการและสต็อกในระบบของสาขา ณ ตอนส่ง
+            const accMap = await loadBranchAccessories(branchId, parsed.items.map(i => i.product_id));
+            items = [];
+            for (const it of parsed.items) {
+                const acc = accMap.get(it.product_id);
+                if (!acc) return res.status(400).json({ success: false, message: 'รายการอุปกรณ์เสริมของสาขาเปลี่ยนไปแล้ว กรุณาเปิดฟอร์มใหม่' });
+                items.push({ ...acc, counted_qty: it.counted_qty, note: it.note });
+            }
+        } else {
+            // นับใหม่เฉพาะรายการเดิมในใบ และต้องครบทุกรายการ
+            const byId = new Map(parsed.items.map(i => [i.product_id, i]));
+            if (byId.size !== doc.items.length || doc.items.some(it => !byId.has(String(it.product_id)))) {
+                return res.status(400).json({ success: false, message: 'รายการในใบนับไม่ตรงกับใบเดิม กรุณาเปิดหน้าต่างใหม่' });
+            }
+            // สต็อกในระบบเปลี่ยนได้ระหว่างรอ (มีขาย/โอน) — ถ่ายค่าใหม่ ณ ตอนส่ง ให้เทียบกับของที่เพิ่งนับ
+            const qtyMap = await loadBranchQtyMap(branchId, doc.items.map(it => it.product_id));
+            items = doc.items.map(it => {
+                const n = byId.get(String(it.product_id));
+                return { ...it, counted_qty: n.counted_qty, note: n.note, system_qty: qtyMap.get(String(it.product_id)) || 0 };
+            });
         }
-        // สต็อกในระบบเปลี่ยนได้ระหว่างรอ (มีขาย/โอน) — ถ่ายค่าใหม่ ณ ตอนส่ง ให้เทียบกับของที่เพิ่งนับ
-        const qtyMap = await loadBranchQtyMap(branchId, doc.items.map(it => it.product_id));
-        const items = doc.items.map(it => {
-            const n = byId.get(String(it.product_id));
-            return { ...it, counted_qty: n.counted_qty, note: n.note, system_qty: qtyMap.get(String(it.product_id)) || 0 };
-        });
 
         // จองสถานะแบบ atomic กันกดส่งซ้ำ
+        const set = {
+            items, status: 'pending', count_date: bangkokDateStr(), submitted_at: new Date(),
+            note: cleanText(req.body.note !== undefined ? req.body.note : doc.note, 500)
+        };
+        if (wasWaiting) set.counted_by = req.user.employee_id;
         const updated = await AccessoryCount.findOneAndUpdate(
-            { _id: doc._id, branch_id: branchId, status: 'recheck' },
-            { $set: {
-                items, status: 'pending', count_date: bangkokDateStr(), submitted_at: new Date(),
-                note: cleanText(req.body.note !== undefined ? req.body.note : doc.note, 500)
-            } },
+            { _id: doc._id, branch_id: branchId, status: doc.status },
+            { $set: set },
             { new: true }
         ).lean();
         if (!updated) return res.status(409).json({ success: false, message: 'ใบนับนี้ถูกดำเนินการไปแล้ว กรุณารีเฟรช' });
 
-        await logActivity(req, 'UPDATE', 'AccessoryCount', `ส่งผลนับใหม่ใบนับอุปกรณ์เสริม ${doc.count_no}`, doc.count_no, doc._id);
-        res.status(200).json({ success: true, message: 'ส่งผลการนับใหม่สำเร็จ รอผู้ตรวจสอบ' });
+        await logActivity(req, 'UPDATE', 'AccessoryCount', `${wasWaiting ? 'ส่งผลนับ' : 'ส่งผลนับใหม่'}ใบนับอุปกรณ์เสริม ${doc.count_no}`, doc.count_no, doc._id);
+        res.status(200).json({ success: true, message: wasWaiting ? 'ส่งผลการนับสำเร็จ รอผู้ตรวจสอบ' : 'ส่งผลการนับใหม่สำเร็จ รอผู้ตรวจสอบ' });
     } catch (error) {
         console.error('API Error PUT /api/accessory-counts/:id:', error);
         res.status(500).json({ success: false, message: 'เกิดข้อผิดพลาดในการบันทึกผลการนับ' });
