@@ -157,7 +157,9 @@ const entries = [
         process.exit(1);
     }
     const hidden = new Set([...hideListMatch[1].matchAll(/\bview[A-Z]\w*/g)].map(m => m[0]));
-    const activated = new Set([...scriptSrc.matchAll(/activateView\(\s*(view[A-Z]\w*)/g)].map(m => m[1]));
+    // นับเฉพาะ view ที่ประกาศเป็นค่าคงที่ระดับหน้า (const viewXxx = document.getElementById) — ตัวแปรในเครื่องอย่าง viewEl ที่ destructure จาก map ไม่ใช่หน้าใหม่
+    const declaredViews = new Set([...scriptSrc.matchAll(/const (view[A-Z]\w*)\s*=\s*document\.getElementById/g)].map(m => m[1]));
+    const activated = new Set([...scriptSrc.matchAll(/activateView\(\s*(view[A-Z]\w*)/g)].map(m => m[1]).filter(v => declaredViews.has(v)));
     const neverHidden = [...activated].filter(v => !hidden.has(v));
     if (neverHidden.length) {
         console.error('\n❌ view เหล่านี้ถูกเปิดด้วย activateView แต่ไม่อยู่ในอาเรย์ที่ใช้ซ่อน จะค้างอยู่ทุกหน้า:', neverHidden.join(', '));

@@ -1460,6 +1460,8 @@
                 if (json.success) {
                     const wasEditing = !!editingPOId;
                     showToast(wasEditing ? 'แก้ไขใบสั่งซื้อสำเร็จ' : 'สร้างใบสั่งซื้อสำเร็จ');
+                    // วงเงินซัพ: เตือนอย่างเดียว ไม่ห้ามสร้างใบ
+                    if (json.credit_warning) showToast(`⚠ ${json.credit_warning}`, 'warning');
 
                     // เซิร์ฟเวอร์เพิ่งจดรหัสอุปกรณ์เสริมใหม่ลง master data — ล้างแคชฝั่งหน้าเว็บ
                     // ไม่งั้นรหัสที่เพิ่งตั้งจะยังไม่โผล่ใน dropdown จนกว่าจะรีเฟรชหน้า
@@ -5967,19 +5969,26 @@
             }
 
             // ---------- สรุปรายการให้ตรวจทานก่อนนำเข้าสต็อกจริง ----------
-            let sumCount = 0, sumTotal = 0, sumRemaining = 0;
+            let sumTotal = 0;
+            const sumQty = { dev: 0, acc: 0 };       // จำนวนที่รับรอบนี้ แยกเครื่อง/ชิ้น
+            const remainingQty = { dev: 0, acc: 0 }; // จำนวนค้างรับ แยกเครื่อง/ชิ้น
+            const qtyText = (q) => [
+                q.dev ? `${q.dev.toLocaleString('th-TH')} เครื่อง` : '',
+                q.acc ? `${q.acc.toLocaleString('th-TH')} ชิ้น` : ''
+            ].filter(Boolean).join(' + ');
             const sumRows = [];
             rows.forEach(row => {
                 const count = rcRowCount(row);
                 const pending = Number(row.dataset.pendingQty || 0);
-                if (count < pending) sumRemaining += pending - count;
+                const unitKey = row.dataset.trackImei === 'true' ? 'dev' : 'acc';
+                if (count < pending) remainingQty[unitKey] += pending - count;
                 if (count <= 0) return;
                 const price = Number(row.dataset.price || 0);
                 const detail = [row.dataset.productName, row.dataset.capacity, row.dataset.color].filter(Boolean).map(rcEsc).join(' · ');
                 const imeis = row.dataset.trackImei === 'true'
                     ? Array.from(row.querySelectorAll('.imei-tag-text')).map(t => rcEsc(t.textContent.trim())).join(', ')
                     : '';
-                sumCount += count;
+                sumQty[unitKey] += count;
                 sumTotal += count * price;
                 sumRows.push(`
                     <div class="py-3 border-b border-divider last:border-b-0">
@@ -6000,10 +6009,10 @@
                     </div>
                     <div class="max-h-64 overflow-y-auto rounded-sm bg-field px-4" tabindex="0">${sumRows.join('')}</div>
                     <div class="mt-3 flex items-baseline justify-between">
-                        <span class="text-sm text-body-muted">รวม ${sumCount.toLocaleString('th-TH')} รายการ · ราคาขายรวม</span>
+                        <span class="text-sm text-body-muted">รวม ${sumRows.length.toLocaleString('th-TH')} รายการ ${qtyText(sumQty)} · ราคาขายรวม</span>
                         <span class="text-lg font-semibold text-ink font-mono">${rcBaht(sumTotal)}</span>
                     </div>
-                    ${sumRemaining > 0 ? `<div class="mt-2 text-xs text-accent-ink">ยังเหลือค้างรับอีก ${sumRemaining.toLocaleString('th-TH')} รายการ — รับรอบถัดไปได้</div>` : ''}
+                    ${qtyText(remainingQty) ? `<div class="mt-2 text-xs text-accent-ink">ยังเหลือค้างรับอีก ${qtyText(remainingQty)} — รับรอบถัดไปได้</div>` : ''}
                     <div class="mt-3 text-xs text-body-muted">เมื่อยืนยัน ระบบจะนำเข้าสต็อกทันทีและส่งข้อมูลไปบัญชี ย้อนกลับไม่ได้</div>
                 </div>`;
 

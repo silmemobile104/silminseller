@@ -128,7 +128,11 @@
         ACCOUNT_BOOK_LINK: { label: 'เชื่อมสมุดบัญชีกับเอกสาร', icon: 'fa-sitemap' },
         STOCK_AUDIT: { label: 'ตรวจนับสต็อก', icon: 'fa-clipboard-check' },
         PNL_CONFIG: { label: 'ตั้งค่างบกำไรขาดทุน', icon: 'fa-chart-pie' },
-        DISBURSEMENT: { label: 'ใบสำคัญจ่าย', icon: 'fa-file-invoice' }
+        DISBURSEMENT: { label: 'ใบสำคัญจ่าย', icon: 'fa-file-invoice' },
+        BRANCH: { label: 'สาขา', icon: 'fa-sitemap' },
+        MASTER: { label: 'ข้อมูลหลัก', icon: 'fa-box' },
+        MEMBER: { label: 'สมาชิก', icon: 'fa-users' },
+        IMPORT: { label: 'แจ้งสินค้าถึงสาขา', icon: 'fa-truck-ramp-box' }
     };
 
     const getActionBadgeHtml = (action) => {

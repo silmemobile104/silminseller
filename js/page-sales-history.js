@@ -364,7 +364,7 @@
                 { hour: '2-digit', minute: '2-digit' });
             const memberName = txn.member_id
                 ? `${txn.member_id.first_name || ''} ${txn.member_id.last_name || ''}`.trim() || 'ลูกค้าทั่วไป'
-                : 'ลูกค้าทั่วไป';
+                : (txn.deposit_customer && txn.deposit_customer.name) || 'ลูกค้าทั่วไป';
             const empName = txn.employee_id && txn.employee_id.name ? txn.employee_id.name : '-';
             const payType = txn.payment_type || txn.payment_method || '-';
             const payColor = DS_PAY_COLOR[payType] || '#8E8E93';
@@ -431,7 +431,8 @@
                         <p class="text-xs mt-1 flex items-center gap-1 text-ink/70">
                             <span class="text-state-ok">รับ ${dsBaht(salesCash)}</span> ·
                             <span class="text-state-danger">จ่าย ${dsBaht(outCash)}</span>
-                        </p>`),
+                        </p>
+                        <p class="text-xs mt-1 text-ink/70">รับเงินโอนวันนี้ ${dsBaht(data.transfer_received || 0)} (ไม่รวมในเงินสด)</p>`),
                     dsKpiCard('fa-hand-holding-dollar', '#0A84FF', 'เงินดาวน์ไฟแนนซ์',
                         dsBaht(data.finance_downpayment),
                         `<p class="text-xs text-ink/50 mt-1">ยอดรวมเงินดาวน์วันนี้</p>`),
@@ -667,12 +668,15 @@
             minute: '2-digit'
         });
         const paymentType = txn.payment_type || txn.payment_method || '-';
+        const dep = txn.deposit_customer;
         const memberCell = txn.member_id
             ? twoLineCell(
                 `${txn.member_id.first_name} ${txn.member_id.last_name}`,
                 `<span class="font-mono">${txn.member_id.phone || '-'}</span>`
             )
-            : '<span class="text-ink/50">-</span>';
+            : dep
+                ? twoLineCell(dsEsc(dep.name), `<span class="font-mono">${dsEsc(dep.phone || '-')}</span>`)
+                : '<span class="text-ink/50">-</span>';
         return { isCancelled, dateStr, paymentType, memberCell };
     };
 
@@ -896,6 +900,9 @@
             if (txn.member_id) {
                 const m = txn.member_id;
                 transactionDetailMember.innerHTML = `${m.prefix || ''}${m.first_name} ${m.last_name} <span class="text-body-muted text-xs font-mono">(${m.phone || 'ไม่ทราบเบอร์'} | ${m.member_number || 'ไม่มีเลขสมาชิก'})</span>`;
+            } else if (txn.deposit_customer) {
+                const d = txn.deposit_customer;
+                transactionDetailMember.textContent = `${d.name} (${d.phone || 'ไม่ทราบเบอร์'} | ลูกค้ามัดจำ)`;
             } else {
                 transactionDetailMember.textContent = 'ไม่ระบุสมาชิก (ขายเงินสด)';
             }
@@ -971,7 +978,9 @@
             }
 
             if (isFinancing) {
-                const balance = txn.total_amount - (Number(txn.down_payment) || 0);
+                // ยอดคงเหลือ = ยอดที่ไฟแนนซ์ต้องโอนให้ร้าน (ตรงกับลูกหนี้จัดไฟแนนซ์) จึงหักค่าสัญญาและค่า iCloud ที่ร้านเก็บจากลูกค้าแล้วด้วย
+                const balance = Math.max(0, txn.total_amount - (Number(txn.down_payment) || 0)
+                    - (Number(txn.icloud_fee) || 0) - (Number(txn.contract_fee) || 0));
                 transactionDetailBalance.textContent = `฿${balance.toLocaleString()}`;
                 transactionDetailBalance.parentElement.classList.remove('hidden');
 

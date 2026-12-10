@@ -194,7 +194,9 @@ function buildTransactionEvents(t, ctx) {
 function buildDepositEvents(d) {
     const date = d.createdAt || d.created_at || new Date();
     const ev = [{ item_key: 'deposit_receive', amount: num(d.deposit_amount), date }];
-    if (d.status === 'ยกเลิก') ev.push({ item_key: 'deposit_refund', amount: num(d.deposit_amount), date: d.cancelled_at || d.updatedAt || date });
+    // ยกเลิกแบบไม่คืนเงิน (cancel_refund = false) = ร้านยึดมัดจำเป็นรายได้ ณ วันที่ยกเลิก · ใบเก่าไม่มีฟิลด์นี้ถือว่าคืน
+    if (d.status === 'ยกเลิก' && d.cancel_refund === false) ev.push({ item_key: 'deposit_forfeit', amount: num(d.deposit_amount), date: d.cancelled_at || d.updatedAt || date });
+    else if (d.status === 'ยกเลิก') ev.push({ item_key: 'deposit_refund', amount: num(d.deposit_amount), date: d.cancelled_at || d.updatedAt || date });
     if (d.status === 'ยึดมัดจำ') ev.push({ item_key: 'deposit_forfeit', amount: num(d.deposit_amount), date: d.forfeited_at || d.updatedAt || date });
     return { events: finish(ev, date), branch_id: d.branch_id || null, ref: d.deposit_number || '' };
 }
@@ -328,7 +330,12 @@ function buildOtherEntryEvents(o) {
     const date = o.entry_date || o.createdAt || new Date();
     const key = o.kind === 'income' ? 'other_income' : 'other_expense';
     // รหัสบัญชีที่เลือกตอนบันทึกเป็นตัวกำหนดว่ายอดไปลงรหัสไหน
-    return { events: finish([{ item_key: key, amount: num(o.amount), date, account_id: o.account_id }], date), branch_id: o.branch_id || null, ref: o.source || '' };
+    const ev = [{ item_key: key, amount: num(o.amount), date, account_id: o.account_id }];
+    // เงินสด/เงินโอนที่เข้า-ออกจริง: ใช้รายการ sale_receive_cash / sale_receive_transfer (ที่ผูกกับ 11100 / 11200 อยู่แล้ว)
+    // รายจ่ายใส่ flow 'out' ให้ยอดคงเหลือของรหัสเงินสด/ธนาคารลดลง
+    const cashKey = o.payment_method === 'cash' ? 'sale_receive_cash' : (o.payment_method === 'transfer' ? 'sale_receive_transfer' : null);
+    if (cashKey) ev.push({ item_key: cashKey, amount: num(o.amount), date, flow: o.kind === 'income' ? 'in' : 'out' });
+    return { events: finish(ev, date), branch_id: o.branch_id || null, ref: o.source || '' };
 }
 
 // ---------------------------------------------------------------------------------------------

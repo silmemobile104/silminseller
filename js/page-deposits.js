@@ -894,6 +894,8 @@
         detailPickupCashAmount.value = '';
         detailPickupTransferAmount.value = '';
         detailCancelReason.value = '';
+        const refundRadio = document.querySelector('input[name="detail-cancel-refund"][value="refund"]');
+        if (refundRadio) refundRadio.checked = true; // ค่าเริ่มต้น = คืนเงิน กันกดยืนยันโดยไม่ได้ตั้งใจเลือกยึด
         if (detailForfeitReason) detailForfeitReason.value = '';
 
         if (deposit.status === 'รอดำเนินการ') {
@@ -1514,7 +1516,11 @@
                 return;
             }
 
-            if (!confirm('ยืนยันในการยกเลิกใบมัดจำสินค้าใบนี้?')) return;
+            const keepDeposit = document.querySelector('input[name="detail-cancel-refund"]:checked')?.value === 'keep';
+            const amountText = '฿' + Number(activeDeposit.deposit_amount || 0).toLocaleString();
+            if (!confirm(keepDeposit
+                ? `ยืนยันยกเลิกใบมัดจำนี้แบบ "ไม่คืนเงิน"?\nร้านจะยึดเงินมัดจำ ${amountText} เป็นรายได้ (ย้อนกลับไม่ได้)`
+                : `ยืนยันยกเลิกใบมัดจำนี้และคืนเงินมัดจำ ${amountText} ให้ลูกค้าเต็มจำนวน?`)) return;
 
             btnSubmitCancelDeposit.disabled = true;
             btnSubmitCancelDeposit.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> กำลังดำเนินการ...';
@@ -1527,11 +1533,11 @@
                         'Authorization': `Bearer ${token}`,
                         'Content-Type': 'application/json'
                     },
-                    body: JSON.stringify({ reason })
+                    body: JSON.stringify({ reason, refund: !keepDeposit })
                 });
                 const result = await response.json();
                 if (result.success) {
-                    showToast('ยกเลิกใบจองมัดจำสินค้าเรียบร้อยแล้ว');
+                    showToast(keepDeposit ? 'ยกเลิกใบมัดจำแล้ว (ไม่คืนเงิน ยึดเป็นรายได้)' : 'ยกเลิกใบจองมัดจำสินค้าเรียบร้อยแล้ว (คืนเงินมัดจำ)');
                     closeDepositDetailsModal();
                     loadDeposits();
                 } else {

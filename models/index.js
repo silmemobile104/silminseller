@@ -810,6 +810,8 @@ const depositSchema = new mongoose.Schema({
     cancelled_by: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee', default: null },
     cancelled_at: { type: Date, default: null },
     cancel_reason: { type: String, default: '' },
+    // ยกเลิกแล้วคืนเงินมัดจำให้ลูกค้าหรือไม่ (true = คืนเต็ม เช่น ของไม่มีตามนัด · false = ร้านยึดเป็นรายได้ เช่น ลูกค้ายกเลิกเอง) ใบเก่าไม่มีฟิลด์นี้ = คืน
+    cancel_refund: { type: Boolean, default: true },
     forfeited_by: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee', default: null },
     forfeited_at: { type: Date, default: null },
     forfeit_reason: { type: String, default: '' },
@@ -942,6 +944,8 @@ const otherEntrySchema = new mongoose.Schema({
     category_id: { type: mongoose.Schema.Types.ObjectId, ref: 'AccountCategory', required: true },
     group_id: { type: mongoose.Schema.Types.ObjectId, ref: 'AccountGroup', required: true },
     account_id: { type: mongoose.Schema.Types.ObjectId, ref: 'AccountChart', required: true },
+    // ช่องทางรับ/จ่ายเงิน: cash = เงินสดในมือ, transfer = เงินโอน/ธนาคาร (รายการเก่าก่อนมีช่องนี้เป็น '' = ไม่นับเข้าเงินสด/ธนาคาร)
+    payment_method: { type: String, enum: ['', 'cash', 'transfer'], default: '' },
     remark: { type: String, default: '', trim: true },
     branch_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Branch' },
     created_by: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee', required: true }

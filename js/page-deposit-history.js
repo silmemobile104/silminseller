@@ -28,6 +28,7 @@
         'รับเครื่อง': ['bg-state-ok', 'bg-state-ok-tint/[0.12]', 'text-state-ok'],
         'เปลี่ยนเป็นอุปกรณ์เสริม': ['bg-state-ok', 'bg-state-ok-tint/[0.12]', 'text-state-ok'],
         'ยกเลิก (คืนเงิน)': ['bg-state-danger', 'bg-state-danger/[0.12]', 'text-state-danger'],
+        'ยกเลิก (ไม่คืนเงิน)': ['bg-ink/40', 'bg-chip/60', 'text-ink'],
         'รอดำเนินการ': ['bg-orange-500', 'bg-orange-500/[0.12]', 'text-orange-400'],
         'ยึดมัดจำ': ['bg-ink/40', 'bg-chip/60', 'text-ink'],
         'สำเร็จ (ไม่พบบิลขาย)': ['bg-ink/40', 'bg-chip/60', 'text-ink']

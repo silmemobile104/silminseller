@@ -171,7 +171,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // โหลดสคริปต์เฉพาะหน้า (js/page-<name>.js) แบบ dynamic ครั้งเดียว แล้ว cache ไว้
     // PAGE_SCRIPT_VERSION: บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน js/ เพื่อไม่ให้เบราว์เซอร์ใช้ของเก่าที่ cache ไว้
-    const PAGE_SCRIPT_VERSION = 'apple_active_v333';
+    const PAGE_SCRIPT_VERSION = 'apple_active_v350';
     const __loadedPageScripts = {};
     function loadPageScript(name) {
         if (__loadedPageScripts[name]) return __loadedPageScripts[name];
@@ -224,7 +224,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // ไม่ได้รอ init function ถ้า HTML ยังไม่ถูกแทรกเข้า DOM ก่อน ตัวแปรที่ query ไว้จะเป็น null ถาวร
     // ชื่อ name ต้องตรงกับชื่อที่ใช้ใน loadPageScript — ไฟล์เดียวอาจมีหลาย <div id="view-XXX"> รวมกัน
     // ถ้าหน้านั้นถูก share โดยสคริปต์เดียวกันหลาย view (ดูตาราง mapping ในแผน)
-    const VIEW_FRAGMENT_VERSION = 'v267'; // บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน views/
+    const VIEW_FRAGMENT_VERSION = 'v271'; // บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน views/
     const __loadedPageViews = {};
     function loadPageView(name) {
         if (__loadedPageViews[name]) return __loadedPageViews[name];
@@ -298,7 +298,15 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     // Helper to determine if a category/product is a device
+    // อุปกรณ์เสริม = ไม่มี IMEI และหน่วยนับเป็น "ชิ้น" (แม้จะเคยถูกใส่ความจุติดมาก็ตาม)
+    const isPieceAccessory = (product) => {
+        if (!product) return false;
+        if (Array.isArray(product.imeis) && product.imeis.length > 0) return false;
+        return !!(product.unit_id && product.unit_id.name === 'ชิ้น');
+    };
+
     const checkIsDevice = (categoryName, product = null) => {
+        if (isPieceAccessory(product)) return false;
         if (product) {
             const hasCapacity = product.capacity_id && (typeof product.capacity_id === 'object' ? Object.keys(product.capacity_id).length > 0 : String(product.capacity_id).trim() !== '');
             const hasCondition = product.condition_id && (typeof product.condition_id === 'object' ? Object.keys(product.condition_id).length > 0 : String(product.condition_id).trim() !== '');
@@ -451,6 +459,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const navOtherEntries = document.getElementById('nav-other-entries');
     const navAccountBooks = document.getElementById('nav-account-books');
     const navAccountSummary = document.getElementById('nav-account-summary');
+    const navPnlReport = document.getElementById('nav-pnl-report');
 
     const viewDashboard = document.getElementById('view-dashboard');
     const viewStock = document.getElementById('view-stock');
@@ -494,6 +503,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const viewOtherEntries = document.getElementById('view-other-entries');
     const viewAccountBooks = document.getElementById('view-account-books');
     const viewAccountSummary = document.getElementById('view-account-summary');
+    const viewPnlReport = document.getElementById('view-pnl-report');
 
     const settingsTabBtns = document.querySelectorAll('.settings-tab-btn');
     const masterDataInput = document.getElementById('master-data-input');
@@ -1459,6 +1469,18 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
+    // ป๊อปอัปแก้ไขแบบอุปกรณ์เสริม: ซ่อนช่องสีและความจุ (เหมือนแบบฟอร์มอุปกรณ์เสริมในใบสั่งซื้อ)
+    let accessoryFormMode = false;
+    const setAccessoryFormMode = (on) => {
+        accessoryFormMode = on;
+        ['product-color-container', 'product-capacity-container'].forEach(id => {
+            const section = document.getElementById(id)?.parentElement;
+            if (section) section.classList.toggle('hidden', on);
+        });
+        const hint = document.getElementById('product-detail-hint');
+        if (hint) hint.textContent = on ? 'ประเภท' : 'ประเภท สี ความจุ';
+    };
+
     const openModal = () => {
         if (addProductModal) {
             addProductModal.classList.remove('opacity-0', 'pointer-events-none');
@@ -1501,6 +1523,8 @@ document.addEventListener('DOMContentLoaded', () => {
             // โหลดข้อมูล master data ก่อนเปิด modal
             await fetchMasterData();
 
+            // คืนฟอร์มเป็นแบบเต็มตอนเปิด (ไม่คืนตอนปิด ไม่งั้นช่องสี/ความจุจะแวบขึ้นระหว่างป๊อปอัปกำลังจาง)
+            setAccessoryFormMode(false);
             openModal();
         });
     }
@@ -2384,6 +2408,7 @@ document.addEventListener('DOMContentLoaded', () => {
         setVisible(navOtherEntries, permissions.manage_finance);
         setVisible(navAccountBooks, permissions.manage_finance);
         setVisible(navAccountSummary, permissions.manage_finance);
+        setVisible(navPnlReport, permissions.manage_finance);
         setVisible(navPnlConfig, permissions.manage_finance);
         setVisible(navBalanceSheetConfig, permissions.manage_finance);
         setVisible(navAccountDocLinks, permissions.manage_finance);
@@ -2910,8 +2935,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Handle field visibility based on category
         const categoryName = product.type_id && product.type_id.name ? product.type_id.name : '';
-        const hasDeviceAttributes = checkIsDevice(categoryName, product);
-        handleCategoryFields(categoryName, hasDeviceAttributes);
+        const isAccessory = isPieceAccessory(product);
+        setAccessoryFormMode(isAccessory);
+        if (isAccessory) {
+            handleCategoryFields('');
+            if (modalTitle) modalTitle.innerHTML = `<i class="fa-solid fa-headphones text-cyan-400"></i> แก้ไขอุปกรณ์เสริม`;
+            // ไฮไลต์ประเภทและหน่วยนับเดิมให้เห็นว่าเลือกอะไรอยู่
+            [['product-category-container', productCategory], ['product-unit-container', productUnit]].forEach(([id, input]) => {
+                if (input && input.value) document.querySelector(`#${id} [data-value="${input.value}"]`)?.click();
+            });
+        } else {
+            handleCategoryFields(categoryName, checkIsDevice(categoryName, product));
+        }
 
         openModal();
     };
@@ -3374,13 +3409,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     highlightInvalidInput(productCategory, 'กรุณาเลือกหมวดหมู่สินค้า (Category)');
                     return;
                 }
-                if (productColor && !productColor.value) {
+                if (!accessoryFormMode && productColor && !productColor.value) {
                     highlightInvalidInput(productColor, 'กรุณาเลือกสีสินค้า (Color)');
                     return;
                 }
 
                 // For custom UI, we might always validate these if they are relevant
-                if (productCapacity && !productCapacity.value) {
+                if (!accessoryFormMode && productCapacity && !productCapacity.value) {
                     highlightInvalidInput(productCapacity, 'กรุณาเลือกความจุอุปกรณ์ (Capacity)');
                     return;
                 }
@@ -3422,7 +3457,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     cost_price: Number(document.getElementById('cost-price') ? document.getElementById('cost-price').value : 0),
                     selling_price: Number(document.getElementById('selling-price') ? document.getElementById('selling-price').value : 0),
                     unit_id: productUnit ? productUnit.value : null,
-                    capacity_id: productCapacity ? productCapacity.value : null,
+                    capacity_id: (productCapacity && !accessoryFormMode) ? productCapacity.value : null,
                     condition_id: productCondition ? productCondition.value : null,
                     branch_id: branch_id || null,
                     quantity: Number(productQuantity ? productQuantity.value : 1) || 1,
@@ -3494,7 +3529,7 @@ document.addEventListener('DOMContentLoaded', () => {
         'stock-request', 'stock-request-manage', 'stock-request-tech',
         'accessory-count', 'accessory-count-review',
         'accounting-settings', 'disbursement', 'pnl-config', 'balance-sheet-config', 'account-doc-links', 'account-tree', 'database',
-        'order-verification', 'finance-companies', 'other-entries', 'account-books', 'account-summary'
+        'order-verification', 'finance-companies', 'other-entries', 'account-books', 'account-summary', 'pnl-report'
     ]);
     // อ่านชื่อ view จาก URL hash (เช่น #deposits) — คืนค่า null ถ้าไม่มีหรือไม่ใช่ view ที่รู้จัก
     const getViewFromHash = () => {
@@ -3543,6 +3578,7 @@ document.addEventListener('DOMContentLoaded', () => {
             'disbursement': 'manage_finance',
             'other-entries': 'manage_finance',
             'account-summary': 'manage_finance',
+            'pnl-report': 'manage_finance',
             'account-books': 'manage_finance',
             'pnl-config': 'manage_finance',
             'balance-sheet-config': 'manage_finance',
@@ -3605,6 +3641,7 @@ document.addEventListener('DOMContentLoaded', () => {
             'disbursement': 'manage_finance',
             'other-entries': 'manage_finance',
             'account-summary': 'manage_finance',
+            'pnl-report': 'manage_finance',
             'account-books': 'manage_finance',
             'pnl-config': 'manage_finance',
             'balance-sheet-config': 'manage_finance',
@@ -3690,7 +3727,7 @@ document.addEventListener('DOMContentLoaded', () => {
             viewAuditLogs, viewAccounting, viewDailySummary,
             viewStockAudit, viewStockAuditReview, viewDeposits, viewDepositHistory,
             viewAccountingSettings, viewDisbursement, viewPnlConfig, viewBalanceSheetConfig, viewAccountDocLinks, viewAccountTree, viewDatabase,
-            viewOrderVerification, viewFinanceCompanies, viewOtherEntries, viewAccountBooks, viewAccountSummary
+            viewOrderVerification, viewFinanceCompanies, viewOtherEntries, viewAccountBooks, viewAccountSummary, viewPnlReport
         ];
         views.forEach(view => {
             if (view) {
@@ -3984,6 +4021,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 await loadPageScript('other-entries');
                 if (typeof initOtherEntries === 'function') initOtherEntries();
             }
+            else if (viewName === 'pnl-report') {
+                activateView(viewPnlReport, navPnlReport);
+                await loadPageView('pnl-report');
+                await loadPageScript('pnl-report');
+                if (typeof initPnlReport === 'function') initPnlReport();
+            }
             else if (viewName === 'order-verification') {
                 activateView(viewOrderVerification, navOrderVerification);
                 await loadPageView('order-verification');
@@ -4057,6 +4100,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (navAccountBooks) navAccountBooks.addEventListener('click', (e) => { e.preventDefault(); switchView('account-books'); });
     if (navAccountSummary) navAccountSummary.style.display = 'none'; // Will be managed by applyPermissions
     if (navAccountSummary) navAccountSummary.addEventListener('click', (e) => { e.preventDefault(); switchView('account-summary'); });
+    if (navPnlReport) navPnlReport.style.display = 'none'; // Will be managed by applyPermissions
+    if (navPnlReport) navPnlReport.addEventListener('click', (e) => { e.preventDefault(); switchView('pnl-report'); });
     if (navOtherEntries) navOtherEntries.style.display = 'none'; // Will be managed by applyPermissions
     if (navOtherEntries) navOtherEntries.addEventListener('click', (e) => { e.preventDefault(); switchView('other-entries'); });
     if (navOrderVerification) navOrderVerification.style.display = 'none'; // Will be managed by applyPermissions
@@ -4804,7 +4849,8 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         try {
-            const response = await authFetch(`${API_BASE_URL}/products`);
+            // ?pos=1 = ให้เซิร์ฟเวอร์ล็อกรายการตามสาขาของผู้ใช้ (สำนักงานใหญ่เห็นทุกสาขา)
+            const response = await authFetch(`${API_BASE_URL}/products?pos=1`);
             const json = await response.json();
             if (json.success) {
                 posProductsCache = json.data;
@@ -5030,6 +5076,8 @@ document.addEventListener('DOMContentLoaded', () => {
         // 1) มี IMEI = เครื่องแน่นอน
         if (Array.isArray(p.imeis) && p.imeis.length > 0) return true;
 
+        if (isPieceAccessory(p)) return false;
+
         // 2) มีความจุ = เครื่อง (อุปกรณ์เสริมไม่มีความจุ)
         const cap = p.capacity_id;
         if (cap && (typeof cap !== 'object' ? String(cap).trim() !== '' : Object.keys(cap).length > 0)) return true;
@@ -5213,11 +5261,28 @@ document.addEventListener('DOMContentLoaded', () => {
             <i class="fa-solid fa-plus text-[10px]"></i> เพิ่ม
         </button>`;
 
+    // ป้าย "จองแล้ว" บนสินค้าที่มีเครื่องติดใบมัดจำ — คืนค่าว่างถ้าไม่มีการจอง
+    // ใช้ style ตรงๆ (#FFE169) เพื่อไม่ต้องพึ่งคลาส Tailwind ใหม่
+    const posReservedBadgeMarkup = (product) => {
+        const list = Object.values(product.reserved_imeis || {});
+        if (list.length === 0) return '';
+        const total = Array.isArray(product.imeis) ? product.imeis.length : 0;
+        const text = total > 1
+            ? `มีคนจองแล้ว ${list.length} จาก ${total} เครื่อง`
+            : `มีคนจองแล้ว: ${list[0].customer_name || ''}`;
+        const title = list.map(r => `${r.deposit_number} ${r.customer_name || ''}`).join(', ');
+        return `<span class="pos-reserved-badge inline-flex items-center gap-1.5 max-w-full px-2.5 py-1 mt-2 rounded-pill text-[11px] font-bold" style="background:#FFE169;color:#111" title="${escapeAttr(title)}">
+            <i class="fa-solid fa-lock text-[10px] shrink-0"></i><span class="truncate">${escapeAttr(text)}</span>
+        </span>`;
+    };
+
     const renderPosProductCard = (product) => {
         const d = buildPosCardData(product);
+        const reservedBadge = posReservedBadgeMarkup(product);
         const card = document.createElement('div');
         card.className = `elev-card pos-card relative bg-surface-tile-3 rounded-md p-3.5 transition-all hover:-translate-y-1 hover:shadow-2xl border-none`;
         card.setAttribute('data-product-id', product._id);
+        if (reservedBadge) card.style.outline = '2px solid #FFE169';
         card.innerHTML = `
             <div class="flex items-start gap-3">
                 <div class="min-w-0 flex-1">
@@ -5237,6 +5302,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <span class="font-mono font-extrabold text-[12px] text-accent-ink tracking-widest truncate">${product.product_code || '-'}</span>
                         </span>
                     </div>
+                    ${reservedBadge ? `<div class="min-w-0">${reservedBadge}</div>` : ''}
                 </div>
             </div>
             <div class="flex items-center gap-2 mt-3.5">
@@ -5252,13 +5318,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const posTableRowMarkup = (product) => {
         const d = buildPosCardData(product);
+        const reservedBadge = posReservedBadgeMarkup(product);
         return `
-            <tr class="pos-card bg-canvas-elevated hover:bg-surface-tile-2 transition-colors ${d.isOutOfStock ? 'opacity-60' : ''}" data-product-id="${product._id}">
+            <tr class="pos-card bg-canvas-elevated hover:bg-surface-tile-2 transition-colors ${d.isOutOfStock ? 'opacity-60' : ''}" data-product-id="${product._id}" ${reservedBadge ? 'style="outline:2px solid #FFE169;outline-offset:-2px"' : ''}>
                 <td class="px-4 py-3.5 align-middle">
                     <div class="flex items-center gap-3">
                         ${d.colorDot}
                         <div class="min-w-0">
                             <p class="font-bold text-ink text-[13px] leading-snug truncate">${d.nameFull}</p>
+                            ${reservedBadge}
                         </div>
                     </div>
                 </td>
@@ -5606,6 +5674,46 @@ document.addEventListener('DOMContentLoaded', () => {
         modalConfirmAddCart.children[0].classList.remove('scale-95');
     };
 
+    // เตือนเมื่อเครื่องที่เพิ่งใส่ตะกร้าติดใบมัดจำอยู่ (ข้อมูลมาจาก /products?pos=1)
+    // กด "เอาออกจากตะกร้า" = ถอดเครื่องนั้นออก, กดยืนยัน = ขายให้ลูกค้าที่จอง แล้วใส่ใบมัดจำให้หักตอนชำระเงิน
+    const warnIfImeiReserved = (product, imei) => {
+        const code = String(imei || '').trim();
+        const dep = product.reserved_imeis && product.reserved_imeis[code.toUpperCase()];
+        if (!dep) return;
+        const esc = (v) => String(v || '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+        showConfirm(
+            'เครื่องนี้ติดจองอยู่',
+            `IMEI <b>${esc(code)}</b> ถูกจองไว้ในใบมัดจำ <b>${esc(dep.deposit_number)}</b><br>ลูกค้า: <b>${esc(dep.customer_name)}</b><br>ถ้าขายให้ลูกค้าที่จอง ระบบจะหักมัดจำ <b>฿${Number(dep.deposit_amount || 0).toLocaleString()}</b> ตอนชำระเงิน<br>ถ้าผู้ซื้อไม่ใช่ลูกค้าที่จอง ให้เอาออกจากตะกร้า`,
+            () => {
+                if (!dep._id) return;
+                // หนึ่งบิลใช้ใบมัดจำได้ใบเดียว — ถ้ามีใบอื่นใส่ไว้แล้วไม่ทับ แต่ต้องบอกพนักงาน
+                const current = pendingPosDeposit ? pendingPosDeposit.dep : posAppliedDeposit;
+                if (current) {
+                    if (current._id !== dep._id) {
+                        showToast(`บิลนี้ใส่ใบมัดจำ ${current.deposit_number} อยู่แล้ว ใบ ${dep.deposit_number} ยังไม่ถูกหัก`, 'error', true);
+                    }
+                    return;
+                }
+                // auto_imei = ใบที่ใส่ให้เองจากเครื่องติดจอง ถ้าเครื่องถูกเอาออกจากตะกร้าต้องเอาใบมัดจำออกด้วย
+                posAppliedDeposit = { ...dep, auto_imei: code };
+            },
+            'ขายให้ลูกค้าที่จอง',
+            'warning'
+        );
+        const cancelBtn = document.getElementById('confirm-cancel-btn');
+        if (!cancelBtn) return;
+        cancelBtn.textContent = 'เอาออกจากตะกร้า';
+        const closeModal = cancelBtn.onclick;
+        cancelBtn.onclick = () => {
+            const idx = cart.findIndex(i => i.product_id === product._id && i.imei_sold === code);
+            if (idx !== -1) {
+                cart.splice(idx, 1);
+                renderCart();
+            }
+            closeModal();
+        };
+    };
+
     // Actual Add to Cart Logic
     const processAddToCart = (product) => {
         const hasImeis = Array.isArray(product.imeis) && product.imeis.length > 0;
@@ -5647,6 +5755,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
                 showToast(`เพิ่ม ${product.name} (IMEI: ...${imei.slice(-4)}) ลงตะกร้าแล้ว`);
                 renderCart();
+                warnIfImeiReserved(product, imei);
             } else if (availableImeis.length > 1) {
                 // Show IMEI selection modal only if multiple IMEIs available
                 openImeiModal(product);
@@ -5738,6 +5847,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     </div>
                     <i class="fa-solid fa-plus text-accent-ink opacity-0 group-hover:opacity-100 transition-opacity"></i>
                 `;
+                // เครื่องที่ติดจอง: กรอบเหลืองและป้ายบอกในรายการเลือก IMEI
+                if (product.reserved_imeis && product.reserved_imeis[String(imei).trim().toUpperCase()]) {
+                    item.style.outline = '2px solid #FFE169';
+                    item.insertAdjacentHTML('beforeend', '<span class="px-2 py-1 rounded-pill text-[11px] font-bold flex-shrink-0" style="background:#FFE169;color:#111">มีคนจองแล้ว</span>');
+                }
                 item.addEventListener('click', () => {
                     // Add specific IMEI to cart
                     cart.push({
@@ -5756,6 +5870,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     showToast(`เพิ่ม ${product.name} (IMEI: ...${imei.slice(-4)}) ลงตะกร้าแล้ว`);
                     closeImeiModal();
                     renderCart();
+                    warnIfImeiReserved(product, imei);
                 });
                 imeiListContainer.appendChild(item);
             });
@@ -6505,6 +6620,7 @@ document.addEventListener('DOMContentLoaded', () => {
             unit_name: product.unit_id ? (product.unit_id.name || '') : '',
             original_price: product.selling_price
         });
+        warnIfImeiReserved(product, imei.toString().trim());
         return true;
     };
 
@@ -7233,6 +7349,9 @@ document.addEventListener('DOMContentLoaded', () => {
         // มาจากปุ่ม "เปลี่ยนเป็นอุปกรณ์เสริม" ในหน้ามัดจำ: ใส่ใบมัดจำนั้นให้เลย (พนักงานกดเอาออกได้ด้วยปุ่มเดิม)
         // ใช้แค่ครั้งเดียวและหมดอายุใน 30 นาที กันไปติดบิลของลูกค้าคนอื่นที่มาทีหลัง
         // ถ้าไม่มีใบใหม่รอใส่ แต่เคยใส่ใบมัดจำไว้แล้ว (แล้วกด X ปิดหน้าต่างชำระเงินไป) ให้ใส่ใบเดิมกลับมา
+        if (posAppliedDeposit && posAppliedDeposit.auto_imei && !cart.some(i => i.imei_sold === posAppliedDeposit.auto_imei)) {
+            posAppliedDeposit = null;
+        }
         let depositToApply = posAppliedDeposit;
         if (pendingPosDeposit) {
             const pending = pendingPosDeposit;
@@ -7916,9 +8035,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // ⚠️ receipt-rc.html ถูกเสิร์ฟด้วย maxAge 1 ปี เหมือน static อื่น (ดู server.js) และไม่มี ?v= ห่อ
     //    จาก index.html เหมือนไฟล์อื่น จึงต้องแปะเวอร์ชันตอนเปิดหน้าต่างเอง
     //    บัมพ์เลขนี้ทุกครั้งที่แก้ receipt-rc.html ไม่งั้นผู้ใช้จะยังเห็นใบเสร็จแบบเดิม
-    const RECEIPT_RC_VERSION = 'v6';
+    const RECEIPT_RC_VERSION = 'v7';
     // เหตุผลเดียวกัน สำหรับใบเสร็จไฟล์แยก (receipt-template.html)
-    const RECEIPT_TEMPLATE_VERSION = 'v3';
+    const RECEIPT_TEMPLATE_VERSION = 'v4';
 
     // opts.autoPrint === false: เปิดดูอย่างเดียว ไม่เด้ง print dialog (หน้าใบเสร็จมีปุ่มพิมพ์ของตัวเอง)
     const openReceiptRcWindow = (txnData, opts = {}) => {

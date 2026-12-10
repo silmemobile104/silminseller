@@ -33,6 +33,7 @@ const {
     PurchaseOrder,
     AuditLog,
     CashMovement,
+    OtherEntry,
     FinanceReceivable,
     StockAuditSession,
     StockAuditItem,
@@ -78,6 +79,8 @@ async function attachLedgerBooks(ledger) {
 const { uploadBufferToDriveInFolder } = require('../utils/googleDrive');
 const paymentProof = require('../utils/paymentProof');
 const mdCache = require('../utils/masterDataCache');
+const { nextDocNo } = require('../utils/docNumber');
+const { requireActiveAccount, clearAccountStatusCache } = require('../utils/accountStatus');
 // บันทึกยอดเข้า-ออกต่อรายการ (AccountItemEvent) — เรียกหลังเอกสารเปลี่ยน ไม่รอผลและไม่ทำให้เส้นทางหลักล้ม (utils/accountEntries.js)
 const { queueRefresh: queueAcctRefresh, analyzeBill, loadTransactionContext, rebuildAll: rebuildAcctEntries } = require('../utils/accountEntries');
 
@@ -177,7 +180,7 @@ const verifyToken = (req, res, next) => {
             }
         }
         req.user = decoded; // { employee_id, role, branch_id }
-        next();
+        requireActiveAccount(req, res, next);
     } catch (error) {
         console.error('JWT verification failed:', error.message);
         return res.status(401).json({
@@ -221,6 +224,43 @@ async function logActivity(req, action, module, description, referenceNo = null,
         console.error('[AUDIT] Failed to log activity:', err);
     }
 }
+
+// ==========================================
+// ตัวตรวจสิทธิ์ฝั่งเซิร์ฟเวอร์ (ใช้กับ route เดี่ยว)
+// ==========================================
+// การซ่อนเมนูบนหน้าจอไม่ใช่การป้องกัน — ใครก็เรียก API ตรงๆ ได้ จึงต้องตรวจจาก req.user.permissions (JWT) เสมอ
+// requirePerm('a', 'b') = ผ่านถ้ามีสิทธิ์ใดสิทธิ์หนึ่ง · ไม่ผ่านตอบ 403 ตามกติกา "403 = ไม่มีสิทธิ์ทำสิ่งนี้"
+const requirePerm = (...keys) => (req, res, next) => {
+    const perms = (req.user && req.user.permissions) || {};
+    if (keys.some(k => perms[k])) return next();
+    return res.status(403).json({ success: false, message: 'คุณไม่มีสิทธิ์ใช้งานส่วนนี้' });
+};
+// ข้อมูลหลัก: ต้องมีสิทธิ์ตั้งค่า (manage_settings) · บริษัทไฟแนนซ์แก้ได้จากหน้าตรวจสอบออเดอร์ด้วย (verify_orders)
+// ตำแหน่งที่จะมอบให้ผู้อื่น ผู้มอบต้องมีสิทธิ์ครบทุกข้อของตำแหน่งนั้น (กันผู้จัดการสร้าง/เลื่อนใครเป็นแอดมิน)
+const canAssignRole = async (req, roleName) => {
+    const perms = (req.user && req.user.permissions) || {};
+    if (!roleName) return true;
+    if (roleName === 'แอดมิน' || roleName === 'Administrator') return !!perms.manage_roles;
+    const roleDoc = await Role.findOne({ name: roleName }).lean();
+    if (!roleDoc) return true;
+    const rp = roleDoc.permissions || {};
+    // เทียบเฉพาะสิทธิ์อ่อนไหว (สิทธิ์ใช้งานทั่วไปของหน้าร้านไม่ต้องเทียบ ไม่งั้นผู้จัดการตั้งพนักงานขายไม่ได้)
+    const SENSITIVE = ['manage_roles', 'manage_personnel', 'manage_branches', 'manage_settings', 'manage_finance', 'manage_database', 'manage_po', 'pay_po', 'verify_orders', 'delete_stock'];
+    return SENSITIVE.every(k => !rp[k] || perms[k]);
+};
+// เลขบัตรประชาชน: เห็นเต็มเฉพาะผู้มีสิทธิ์จัดการ นอกนั้นปิดเหลือ 3 หลักท้าย
+const canSeeFullCitizenId = (req) => {
+    const p = (req.user && req.user.permissions) || {};
+    return !!(p.manage_personnel || p.manage_settings || p.manage_finance || p.verify_orders || p.manage_roles);
+};
+const maskCitizenId = (v) => (v && String(v).length > 3) ? 'x'.repeat(String(v).length - 3) + String(v).slice(-3) : v;
+const maskMembers = (req, list) => canSeeFullCitizenId(req) ? list : list.map(m => ({ ...m, citizen_id: maskCitizenId(m.citizen_id) }));
+const requireMasterWrite = (req, res, next) => {
+    const perms = (req.user && req.user.permissions) || {};
+    if (perms.manage_settings) return next();
+    if (perms.verify_orders && String(req.params.collection || '').toLowerCase() === 'financecompany') return next();
+    return res.status(403).json({ success: false, message: 'คุณไม่มีสิทธิ์แก้ไขข้อมูลหลัก' });
+};
 
 // ==========================================
 // ERP Helpers (Stock Balances + Movement)
@@ -447,6 +487,19 @@ const ensureBranchBalance = (productDoc, branchId) => {
 // จำนวนคงเหลือรวมทุกสาขาของสินค้าหนึ่งตัว
 const totalStockQty = (productDoc) =>
     ((productDoc && productDoc.stock_balances) || []).reduce((s, b) => s + (Number(b.quantity) || 0), 0);
+
+// ราคา/จำนวนของสินค้าต้องไม่ติดลบ — คืนข้อความผิดพลาด หรือ '' ถ้าผ่าน (ช่องที่ไม่ส่งมาไม่ตรวจ)
+const productNumberError = (data) => {
+    const fields = { cost_price: 'ราคาทุน', selling_price: 'ราคาขาย', quantity: 'จำนวน' };
+    for (const [key, label] of Object.entries(fields)) {
+        const raw = data ? data[key] : undefined;
+        if (raw === undefined || raw === null || raw === '') continue;
+        const n = Number(raw);
+        if (!Number.isFinite(n) || n < 0) return `${label}ต้องเป็นตัวเลขไม่ติดลบ`;
+        if (key === 'quantity' && !Number.isInteger(n)) return 'จำนวนต้องเป็นจำนวนเต็ม';
+    }
+    return '';
+};
 
 // บันทึกใบปรับสต็อก (StockAdjustment) จากหน้าจัดการสต็อก แล้วสั่งลงยอดบัญชี — ดูสูตรที่ buildStockAdjustmentEvents (utils/accountEntries.js)
 // เรียกหลังบันทึกสินค้าสำเร็จแล้วเท่านั้น · ไม่ throw: สต็อกเปลี่ยนไปแล้ว ใบนี้ล้มต้องไม่ทำให้ผู้ใช้เห็นว่าบันทึกสินค้าไม่สำเร็จ
@@ -845,6 +898,9 @@ router.post('/products', async (req, res) => {
             });
         }
 
+        const numberError = productNumberError(productData);
+        if (numberError) return res.status(400).json({ success: false, message: numberError });
+
         const branchId = productData.branch_id || (req.user && req.user.branch_id ? req.user.branch_id : null);
         if (!branchId) {
             return res.status(400).json({ success: false, message: 'กรุณาระบุสาขาที่ต้องการรับเข้าสินค้า' });
@@ -984,7 +1040,7 @@ router.get('/products/direct-imports-history', async (req, res) => {
 
         // If a search query is provided, search in description or user_name or reference_no
         if (req.query.search && req.query.search.trim() !== '') {
-            const searchRegex = new RegExp(req.query.search.trim(), 'i');
+            const searchRegex = new RegExp(escapeRegexText(req.query.search.trim()), 'i');
             filter.$or = [
                 { description: searchRegex },
                 { user_name: searchRegex },
@@ -1038,7 +1094,7 @@ router.get('/products/check-existence', async (req, res) => {
 
 // POST /api/products/validate-prices
 // หน้าที่: ตรวจสอบราคาต้นทุนและราคาขายแนะนำของสินค้าในตะกร้าจากฐานข้อมูลเพื่อความปลอดภัย
-router.post('/products/validate-prices', async (req, res) => {
+router.post('/products/validate-prices', requirePerm('do_pos'), async (req, res) => {
     try {
         const { product_ids } = req.body;
         if (!product_ids || !Array.isArray(product_ids)) {
@@ -1068,19 +1124,28 @@ router.post('/products/validate-prices', async (req, res) => {
 // หน้าที่: ดึงข้อมูลสินค้าทั้งหมดพร้อมข้อมูล Master Data ที่เกี่ยวข้อง
 router.get('/products', async (req, res) => {
     try {
-        const branchId = getRequestedBranchId(req);
+        let branchId = getRequestedBranchId(req);
         if (!branchId) {
             return res.status(400).json({ success: false, message: 'ไม่พบข้อมูลสาขาที่ต้องการใช้งาน' });
         }
 
         // Master Data มาจากแคชใน RAM (ดู utils/masterDataCache.js) ไม่ต้องยิง query ทุกครั้ง
         const md = await mdCache.get();
+
+        // หน้าขาย (#transactions ส่ง ?pos=1): เห็นเฉพาะสินค้าของสาขาตัวเอง ยกเว้นสำนักงานใหญ่ที่เห็นได้ทุกสาขา
+        // แม้ผู้ใช้จะมีสิทธิ์ดูหลายสาขา (filter_stock_branch/แอดมิน) หน้าขายก็ล็อกตามสาขาที่ผู้ใช้สังกัด — หน้าสต็อกไม่ส่ง pos จึงไม่กระทบ
+        if (req.query.pos === '1' && req.user && req.user.branch_id) {
+            const own = md.maps.branches.get(String(req.user.branch_id));
+            const isHq = !!own && String(own.name || '').trim() === 'สำนักงานใหญ่';
+            if (!isHq) branchId = String(req.user.branch_id);
+        }
         const branchMap = {};
         md.lists.branches.forEach(b => { branchMap[b._id.toString()] = { _id: b._id, name: b.name }; });
 
         // Step A: Build In-Transit Map
         // ไม่ populate สาขาแล้ว — เปิดชื่อสาขาจากแคชแทน (สาขาทั้งหมดมีแค่ ~22 แถว)
-        const pendingTransfers = await Transfer.find({ status: 'รอดำเนินการ' }).lean();
+        // หน้าขาย (pos=1) ไม่รวมของที่กำลังโอน — ปลายทางยังไม่กดรับ จึงต้องไม่เห็นและขายไม่ได้
+        const pendingTransfers = req.query.pos === '1' ? [] : await Transfer.find({ status: 'รอดำเนินการ' }).lean();
         const inTransitItems = {};
         const transitCodes = new Set();
 
@@ -1180,6 +1245,31 @@ router.get('/products', async (req, res) => {
             }
         });
 
+        // หน้าขาย (pos=1) แนบข้อมูลเครื่องที่ติดใบมัดจำรอดำเนินการ ให้หน้าเว็บเตือนตอนหยิบใส่ตะกร้า
+        if (req.query.pos === '1') {
+            const deposits = await Deposit.find({ status: 'รอดำเนินการ', imei: { $nin: ['', null] } })
+                .select('imei deposit_number customer_name customer_phone product_name deposit_amount').lean();
+            const reservedMap = new Map(deposits.map(d => [String(d.imei).trim().toUpperCase(), d]));
+            if (reservedMap.size > 0) {
+                products.forEach(row => {
+                    [...(row.imeis || []), row.product_code].forEach(code => {
+                        const key = String(code || '').trim().toUpperCase();
+                        const dep = reservedMap.get(key);
+                        if (!dep) return;
+                        row.reserved_imeis = row.reserved_imeis || {};
+                        row.reserved_imeis[key] = {
+                            _id: dep._id,
+                            deposit_number: dep.deposit_number,
+                            customer_name: dep.customer_name,
+                            customer_phone: dep.customer_phone,
+                            product_name: dep.product_name,
+                            deposit_amount: dep.deposit_amount
+                        };
+                    });
+                });
+            }
+        }
+
         res.status(200).json({
             success: true,
             message: 'ดึงข้อมูลสินค้าสำเร็จ',
@@ -1197,7 +1287,7 @@ router.get('/products', async (req, res) => {
 
 // GET /api/products/global-stock
 // หน้าที่: ดึงข้อมูลสินค้าทั้งหมดทุกสาขา เพื่อใช้สำหรับดูราคากลางและสต็อกรวม (Read-only)
-router.get('/products/global-stock', async (req, res) => {
+router.get('/products/global-stock', requirePerm('view_branch_inventory', 'manage_stock', 'filter_stock_branch', 'manage_transfers'), async (req, res) => {
     try {
         const productsRaw = hydrateProducts(
             await Product.find({}).sort({ createdAt: -1 }).lean(),
@@ -1302,6 +1392,8 @@ router.put('/products/:id', async (req, res) => {
             return res.status(403).json({ success: false, message: 'ไม่มีสิทธิ์แก้ไขสินค้า' });
         }
         const productData = req.body;
+        const numberError = productNumberError(productData);
+        if (numberError) return res.status(400).json({ success: false, message: numberError });
 
         const product = await Product.findById(req.params.id);
         if (!product) {
@@ -2353,7 +2445,27 @@ router.get('/movements/search', async (req, res) => {
 
 // POST /api/auth/login
 // หน้าที่: ตรวจสอบพนักงาน → ส่งคืน JWT Token
-router.post('/auth/login', async (req, res) => {
+// จำกัดการเดารหัสผ่าน: ต่อ (เครื่อง + รหัสพนักงาน) ลองได้ 5 ครั้งใน 5 นาที เข้าสำเร็จแล้วเริ่มนับใหม่
+// นับก่อนตรวจรหัส คำขอที่ยิงพร้อมกันจึงหลบไม่ได้ · เก็บใน RAM (รีสตาร์ทเซิร์ฟเวอร์แล้วนับใหม่)
+const LOGIN_MAX_TRIES = 5;
+const LOGIN_WINDOW_MS = 5 * 60 * 1000;
+const loginTries = new Map();
+const loginLimiter = (req, res, next) => {
+    const now = Date.now();
+    const key = `${req.socket.remoteAddress}|${String((req.body && req.body.username) || '').trim().toLowerCase()}`;
+    if (loginTries.size > 5000) loginTries.forEach((v, k) => { if (now - v.since > LOGIN_WINDOW_MS) loginTries.delete(k); });
+    let t = loginTries.get(key);
+    if (!t || now - t.since > LOGIN_WINDOW_MS) { t = { count: 0, since: now }; loginTries.set(key, t); }
+    if (t.count >= LOGIN_MAX_TRIES) {
+        const mins = Math.ceil((LOGIN_WINDOW_MS - (now - t.since)) / 60000);
+        return res.status(429).json({ success: false, message: `ลองเข้าสู่ระบบผิดหลายครั้งเกินไป กรุณารออีก ${mins} นาที` });
+    }
+    t.count++;
+    res.on('finish', () => { if (res.statusCode === 200) loginTries.delete(key); });
+    next();
+};
+
+router.post('/auth/login', loginLimiter, async (req, res) => {
     try {
         const { username, password } = req.body;
 
@@ -2400,14 +2512,7 @@ router.post('/auth/login', async (req, res) => {
             cancel_sale: false, report_arrival: false, approve_import: false,
             view_audit_logs: false, view_daily_summary: true
         };
-        const dbPerms = roleDoc ? roleDoc.permissions.toObject() : {
-            view_dashboard: true, manage_stock: true, delete_stock: true,
-            do_pos: true, manage_personnel: true, manage_branches: true,
-            manage_settings: true, manage_roles: true,
-            filter_stock_branch: true, cancel_sale: true,
-            report_arrival: true, approve_import: true,
-            view_audit_logs: true, view_daily_summary: true
-        };
+        const dbPerms = roleDoc ? roleDoc.permissions.toObject() : {};
         // Merge: DB values override defaults. For old roles missing new fields,
         // fall back to related existing permissions (do_pos → report_arrival, manage_stock → approve_import)
         const permissions = {
@@ -2429,6 +2534,8 @@ router.post('/auth/login', async (req, res) => {
             count_accessory_stock: dbPerms.count_accessory_stock !== undefined && dbPerms.count_accessory_stock !== null ? dbPerms.count_accessory_stock : (dbPerms.do_stock_audit !== undefined ? !!dbPerms.do_stock_audit : (employee.role === 'แอดมิน' || employee.role === 'ผู้จัดการ' || dbPerms.do_pos || false)),
             audit_accessory_stock: dbPerms.audit_accessory_stock !== undefined && dbPerms.audit_accessory_stock !== null ? dbPerms.audit_accessory_stock : (dbPerms.manage_stock_audit !== undefined ? !!dbPerms.manage_stock_audit : (employee.role === 'แอดมิน' || employee.role === 'ผู้จัดการ' || dbPerms.manage_settings || false))
         };
+        // หาตำแหน่งไม่เจอ (ถูกลบ/เปลี่ยนชื่อ) = ไม่ให้สิทธิ์ใดเลย
+        if (!roleDoc) Object.keys(permissions).forEach(k => { permissions[k] = false; });
 
         // สร้าง JWT Token (รวม permissions)
         const tokenPayload = {
@@ -2507,14 +2614,7 @@ router.get('/auth/me', async (req, res) => {
             cancel_sale: false, report_arrival: false, approve_import: false,
             view_audit_logs: false, view_daily_summary: true
         };
-        const dbPerms = roleDoc ? roleDoc.permissions.toObject() : {
-            view_dashboard: true, manage_stock: true, delete_stock: true,
-            do_pos: true, manage_personnel: true, manage_branches: true,
-            manage_settings: true, manage_roles: true,
-            filter_stock_branch: true, cancel_sale: true,
-            report_arrival: true, approve_import: true,
-            view_audit_logs: true, view_daily_summary: true
-        };
+        const dbPerms = roleDoc ? roleDoc.permissions.toObject() : {};
         const permissions = {
             ...defaultPermissions,
             ...dbPerms,
@@ -2534,6 +2634,8 @@ router.get('/auth/me', async (req, res) => {
             count_accessory_stock: dbPerms.count_accessory_stock !== undefined && dbPerms.count_accessory_stock !== null ? dbPerms.count_accessory_stock : (dbPerms.do_stock_audit !== undefined ? !!dbPerms.do_stock_audit : (employee.role === 'แอดมิน' || employee.role === 'ผู้จัดการ' || dbPerms.do_pos || false)),
             audit_accessory_stock: dbPerms.audit_accessory_stock !== undefined && dbPerms.audit_accessory_stock !== null ? dbPerms.audit_accessory_stock : (dbPerms.manage_stock_audit !== undefined ? !!dbPerms.manage_stock_audit : (employee.role === 'แอดมิน' || employee.role === 'ผู้จัดการ' || dbPerms.manage_settings || false))
         };
+        // หาตำแหน่งไม่เจอ (ถูกลบ/เปลี่ยนชื่อ) = ไม่ให้สิทธิ์ใดเลย
+        if (!roleDoc) Object.keys(permissions).forEach(k => { permissions[k] = false; });
 
         // ออก token ใหม่ที่มีสิทธิ์ล่าสุดด้วย
         // เดิม /auth/me ซิงก์เฉพาะ permissions ลง localStorage แต่ไม่ได้ออก token ใหม่
@@ -2587,6 +2689,14 @@ router.get('/auth/me', async (req, res) => {
 // GET /api/employees
 router.get('/employees', async (req, res) => {
     try {
+        const perms = req.user.permissions || {};
+        // ผู้ไม่มีสิทธิ์จัดการบุคลากร เห็นเฉพาะชื่อพนักงานในสาขาตัวเอง (ใช้เป็นตัวกรองรายงาน)
+        if (!perms.manage_personnel && !perms.manage_roles) {
+            const bid = getRequestedBranchId(req);
+            const filter = (bid && bid !== 'ALL') ? { branch_id: bid } : {};
+            const rows = await Employee.find(filter).select('name branch_id').lean();
+            return res.status(200).json({ success: true, data: rows });
+        }
         const employees = await Employee.find()
             .select('-password')
             .populate('branch_id', 'name')
@@ -2601,9 +2711,12 @@ router.get('/employees', async (req, res) => {
 });
 
 // POST /api/employees
-router.post('/employees', async (req, res) => {
+router.post('/employees', requirePerm('manage_personnel'), async (req, res) => {
     try {
         const { name, emp_id, password, role, branch_id, status } = req.body;
+        if (!(await canAssignRole(req, role))) {
+            return res.status(403).json({ success: false, message: 'คุณไม่มีสิทธิ์กำหนดตำแหน่งนี้ (ตำแหน่งนี้มีสิทธิ์สำคัญที่คุณไม่มี)' });
+        }
 
         if (!name || !emp_id || !password) {
             return res.status(400).json({ success: false, message: 'กรุณากรอกข้อมูลให้ครบถ้วน (ชื่อ, รหัสพนักงาน, รหัสผ่าน)' });
@@ -2645,9 +2758,19 @@ router.post('/employees', async (req, res) => {
 });
 
 // PUT /api/employees/:id
-router.put('/employees/:id', async (req, res) => {
+router.put('/employees/:id', requirePerm('manage_personnel'), async (req, res) => {
+    res.on('finish', clearAccountStatusCache); // สถานะบัญชีเปลี่ยนต้องมีผลทันที
     try {
         const { name, emp_id, password, role, branch_id, status } = req.body;
+
+        // ทั้งตำแหน่งใหม่และตำแหน่งเดิมของคนที่ถูกแก้ ต้องอยู่ในขอบเขตสิทธิ์ของผู้แก้
+        const before = await Employee.findById(req.params.id).select('role').lean();
+        if (before && !(await canAssignRole(req, before.role))) {
+            return res.status(403).json({ success: false, message: 'คุณไม่มีสิทธิ์แก้ไขพนักงานตำแหน่งนี้' });
+        }
+        if (!(await canAssignRole(req, role))) {
+            return res.status(403).json({ success: false, message: 'คุณไม่มีสิทธิ์กำหนดตำแหน่งนี้ (ตำแหน่งนี้มีสิทธิ์สำคัญที่คุณไม่มี)' });
+        }
 
         if (!name || !emp_id) {
             return res.status(400).json({ success: false, message: 'กรุณากรอกข้อมูลให้ครบถ้วน' });
@@ -2686,7 +2809,8 @@ router.put('/employees/:id', async (req, res) => {
 });
 
 // DELETE /api/employees/:id
-router.delete('/employees/:id', async (req, res) => {
+router.delete('/employees/:id', requirePerm('manage_personnel'), async (req, res) => {
+    res.on('finish', clearAccountStatusCache);
     try {
         const deleted = await Employee.findByIdAndDelete(req.params.id);
         if (!deleted) return res.status(404).json({ success: false, message: 'ไม่พบพนักงานที่ระบุ' });
@@ -2718,15 +2842,38 @@ router.get('/branches', async (req, res) => {
     }
 });
 
+// ชื่อสาขาที่ใช้เทียบว่าซ้ำ: ไม่สนช่องว่างเกินและตัวพิมพ์เล็ก/ใหญ่
+const branchNameKey = (name) => String(name || '').normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+
+const isBranchNameTaken = async (name, excludeId) => {
+    const key = branchNameKey(name);
+    const branches = await Branch.find({}, 'name').lean();
+    return branches.some(b => String(b._id) !== String(excludeId || '') && branchNameKey(b.name) === key);
+};
+
+// ต่อคิวการบันทึกสาขาทีละรายการ กันกดบันทึกรัว ๆ แล้วผ่านการตรวจชื่อซ้ำพร้อมกัน
+let branchWriteQueue = Promise.resolve();
+const withBranchWriteLock = (task) => {
+    const run = branchWriteQueue.then(task);
+    branchWriteQueue = run.catch(() => {});
+    return run;
+};
+
 // POST /api/branches
-router.post('/branches', async (req, res) => {
+router.post('/branches', requirePerm('manage_branches'), async (req, res) => {
     try {
-        const { name, address, phone } = req.body;
+        const { address, phone } = req.body;
+        const name = String(req.body.name || '').trim();
         if (!name) return res.status(400).json({ success: false, message: 'กรุณาระบุชื่อสาขา' });
 
-        const newBranch = new Branch({ name, address, phone });
-        const savedBranch = await newBranch.save();
+        const savedBranch = await withBranchWriteLock(async () => {
+            if (await isBranchNameTaken(name)) return null;
+            return new Branch({ name, address, phone }).save();
+        });
+        if (!savedBranch) return res.status(400).json({ success: false, message: `มีสาขาชื่อ "${name}" อยู่แล้ว กรุณาใช้ชื่ออื่น` });
+
         mdCache.invalidate();
+        await logActivity(req, 'CREATE', 'BRANCH', `เพิ่มสาขาใหม่ ${savedBranch.name}`, null, savedBranch._id);
         res.status(201).json({ success: true, message: 'เพิ่มสาขาใหม่สำเร็จ', data: savedBranch });
     } catch (error) {
         console.error('API Error POST /api/branches:', error);
@@ -2735,20 +2882,33 @@ router.post('/branches', async (req, res) => {
 });
 
 // PUT /api/branches/:id
-router.put('/branches/:id', async (req, res) => {
+router.put('/branches/:id', requirePerm('manage_branches'), async (req, res) => {
     try {
-        const { name, address, phone } = req.body;
+        const { address, phone } = req.body;
+        const name = String(req.body.name || '').trim();
         if (!name) return res.status(400).json({ success: false, message: 'กรุณาระบุชื่อสาขา' });
 
-        const updatedBranch = await Branch.findByIdAndUpdate(
-            req.params.id,
-            { name, address, phone },
-            { returnDocument: 'after' }
-        );
+        let duplicated = false;
+        const updatedBranch = await withBranchWriteLock(async () => {
+            const current = await Branch.findById(req.params.id, 'name').lean();
+            if (!current) return null;
+            // ตรวจเฉพาะตอนเปลี่ยนชื่อ สาขาที่ชื่อซ้ำค้างอยู่เดิมยังแก้ที่อยู่/เบอร์โทรได้
+            if (branchNameKey(current.name) !== branchNameKey(name) && await isBranchNameTaken(name, req.params.id)) {
+                duplicated = true;
+                return null;
+            }
+            return Branch.findByIdAndUpdate(
+                req.params.id,
+                { name, address, phone },
+                { returnDocument: 'after' }
+            );
+        });
 
+        if (duplicated) return res.status(400).json({ success: false, message: `มีสาขาชื่อ "${name}" อยู่แล้ว กรุณาใช้ชื่ออื่น` });
         if (!updatedBranch) return res.status(404).json({ success: false, message: 'ไม่พบสาขาที่ระบุ' });
 
         mdCache.invalidate();
+        await logActivity(req, 'UPDATE', 'BRANCH', `แก้ไขข้อมูลสาขา ${updatedBranch.name}`, null, updatedBranch._id, { name, address, phone });
         res.status(200).json({ success: true, message: 'แก้ไขข้อมูลสาขาสำเร็จ', data: updatedBranch });
     } catch (error) {
         console.error('API Error PUT /api/branches:', error);
@@ -2757,12 +2917,13 @@ router.put('/branches/:id', async (req, res) => {
 });
 
 // DELETE /api/branches/:id
-router.delete('/branches/:id', async (req, res) => {
+router.delete('/branches/:id', requirePerm('manage_branches'), async (req, res) => {
     try {
         const deletedBranch = await Branch.findByIdAndDelete(req.params.id);
         if (!deletedBranch) return res.status(404).json({ success: false, message: 'ไม่พบสาขาที่ระบุ' });
 
         mdCache.invalidate();
+        await logActivity(req, 'DELETE', 'BRANCH', `ลบสาขา ${deletedBranch.name}`, null, deletedBranch._id);
         res.status(200).json({ success: true, message: 'ลบสาขาสำเร็จ' });
     } catch (error) {
         console.error('API Error DELETE /api/branches:', error);
@@ -2808,9 +2969,15 @@ const normalizeCommissionRates = async (input) => {
     return { rates };
 };
 
+// ชื่อข้อมูลหลักที่แสดงใน log
+const MASTER_LABELS = {
+    producttype: 'ประเภทสินค้า', productunit: 'หน่วยนับ', productcolor: 'สี', productcapacity: 'ความจุ',
+    productcondition: 'สภาพสินค้า', productname: 'ชื่อสินค้า', supplier: 'ผู้จัดจำหน่าย', financecompany: 'บริษัทไฟแนนซ์'
+};
+
 // 4. POST /api/master/:collection
 // หน้าที่: เพิ่มข้อมูล Master Data ใหม่
-router.post('/master/:collection', async (req, res) => {
+router.post('/master/:collection', requireMasterWrite, async (req, res) => {
     try {
         const collection = req.params.collection.toLowerCase();
         const { name, code, type_id, color_code, credit_limit, commission_rate, commission_rates } = req.body;
@@ -2873,6 +3040,7 @@ router.post('/master/:collection', async (req, res) => {
 
         mdCache.invalidate();
         console.log(`[MASTER] เพิ่มข้อมูลสำเร็จ: ${collection} -> ${name} (ID: ${savedItem._id})`);
+        await logActivity(req, 'CREATE', 'MASTER', `เพิ่ม${MASTER_LABELS[collection] || collection} "${savedItem.name}"`, null, savedItem._id, { collection });
         res.status(201).json({
             success: true,
             message: 'เพิ่มข้อมูลสำเร็จ',
@@ -2949,7 +3117,7 @@ const getSupplierCreditUsage = async (supplierNames) => {
 };
 
 // GET /api/suppliers/credit-usage — รวมทุกรายในรอบเดียวด้วย aggregate ไม่วนยิงทีละราย
-router.get('/suppliers/credit-usage', async (req, res) => {
+router.get('/suppliers/credit-usage', requirePerm('manage_settings', 'manage_po', 'pay_po', 'receive_po', 'view_po_dashboard', 'verify_orders', 'approve_import', 'manage_finance'), async (req, res) => {
     try {
         res.status(200).json({ success: true, data: await getSupplierCreditUsage() });
     } catch (error) {
@@ -2960,7 +3128,7 @@ router.get('/suppliers/credit-usage', async (req, res) => {
 
 // 5. DELETE /api/master/:collection/:id
 // หน้าที่: ลบข้อมูล Master Data
-router.delete('/master/:collection/:id', async (req, res) => {
+router.delete('/master/:collection/:id', requireMasterWrite, async (req, res) => {
     try {
         const collection = req.params.collection.toLowerCase();
         const id = req.params.id;
@@ -2987,6 +3155,7 @@ router.delete('/master/:collection/:id', async (req, res) => {
 
         mdCache.invalidate();
         queueTxnAcctRebuild(collection);
+        await logActivity(req, 'DELETE', 'MASTER', `ลบ${MASTER_LABELS[collection] || collection} "${deletedItem.name}"`, null, deletedItem._id, { collection });
         res.status(200).json({
             success: true,
             message: 'ลบข้อมูลสำเร็จ'
@@ -2999,7 +3168,7 @@ router.delete('/master/:collection/:id', async (req, res) => {
 
 // 6. PUT /api/master/:collection/:id
 // หน้าที่: แก้ไขข้อมูล Master Data
-router.put('/master/:collection/:id', async (req, res) => {
+router.put('/master/:collection/:id', requireMasterWrite, async (req, res) => {
     try {
         const collection = req.params.collection.toLowerCase();
         const id = req.params.id;
@@ -3074,6 +3243,7 @@ router.put('/master/:collection/:id', async (req, res) => {
 
         mdCache.invalidate();
         queueTxnAcctRebuild(collection);
+        await logActivity(req, 'UPDATE', 'MASTER', `แก้ไข${MASTER_LABELS[collection] || collection} "${updatedItem.name}"`, null, updatedItem._id, { collection, fields: Object.keys(updateFields), old_name: oldSupplier ? oldSupplier.name : undefined });
         res.status(200).json({
             success: true,
             message: 'แก้ไขข้อมูลสำเร็จ',
@@ -3257,6 +3427,9 @@ router.post('/transfers', async (req, res) => {
             return res.status(400).json({ success: false, message: 'กรุณาเพิ่มสินค้าอย่างน้อย 1 รายการเพื่อทำการโอนย้าย' });
         }
 
+        if (!mongoose.Types.ObjectId.isValid(to_branch)) {
+            return res.status(400).json({ success: false, message: 'สาขาปลายทางไม่ถูกต้อง' });
+        }
         if (to_branch.toString() === fromBranch.toString()) {
             return res.status(400).json({ success: false, message: 'ไม่สามารถโอนย้ายไปสาขาเดียวกันได้' });
         }
@@ -3271,82 +3444,95 @@ router.post('/transfers', async (req, res) => {
             product_name: (it.product_name || '').toString(),
             product_code: (it.product_code || '').toString(),
             imeis: Array.isArray(it.imeis) ? it.imeis.map(x => x.toString().trim()).filter(Boolean) : [],
-            quantity: Number(it.quantity) || 1,
+            // ไม่ส่งจำนวนมา = 1 แต่ถ้าส่งมาต้องเป็นตัวเลขจริง (0 / ตัวหนังสือ ไม่ถูกแปลงเป็น 1 เงียบๆ)
+            quantity: (it.quantity === undefined || it.quantity === null || it.quantity === '') ? 1 : Number(it.quantity),
             unit: (it.unit || 'ชิ้น').toString(),
             color: (it.color || '').toString(),
             capacity: (it.capacity || '').toString(),
             condition: (it.condition || '').toString()
         }));
 
-        // ตัดสต็อกจากสาขาต้นทางแบบปลอดภัย
+        // ตรวจทุกรายการก่อนแตะสต็อก
         for (const item of normalizedItems) {
             if (!item.product_code) {
                 return res.status(400).json({ success: false, message: 'พบรายการที่ไม่มีรหัสสินค้า' });
             }
-
-            const product = await Product.findOne({ product_code: item.product_code });
-            if (!product) {
-                return res.status(404).json({ success: false, message: `ไม่พบสินค้าในสาขาต้นทาง: ${item.product_name || item.product_code}` });
+            if (!isPositiveIntQty(item.quantity) || item.quantity > MAX_QTY) {
+                return res.status(400).json({ success: false, message: `จำนวนโอนของ ${item.product_name || item.product_code} ต้องเป็นจำนวนเต็มตั้งแต่ 1 ขึ้นไป` });
             }
-
-            const fromBal = ensureBranchBalance(product, fromBranch);
-            const hasImeisInStock = Array.isArray(fromBal.imeis) && fromBal.imeis.length > 0;
-            if (hasImeisInStock) {
-                // โอนแบบระบุ IMEI
-                if (!item.imeis || item.imeis.length === 0) {
-                    return res.status(400).json({ success: false, message: `กรุณาระบุ IMEI สำหรับสินค้า: ${product.name}` });
-                }
-
-                // กันโอนเกินจำนวน
-                if (item.imeis.length !== item.quantity) {
-                    return res.status(400).json({ success: false, message: `จำนวน IMEI ไม่ตรงกับจำนวนที่โอนสำหรับสินค้า: ${product.name}` });
-                }
-
-                for (const imei of item.imeis) {
-                    const idx = (fromBal.imeis || []).indexOf(imei);
-                    if (idx === -1) {
-                        return res.status(400).json({ success: false, message: `ไม่พบ IMEI: ${imei} ในสต็อกสาขาต้นทาง (${product.name})` });
-                    }
-                    fromBal.imeis.splice(idx, 1);
-                }
-                fromBal.quantity = Math.max(0, Number(fromBal.quantity || 0) - item.quantity);
-            } else {
-                // อุปกรณ์เสริม: ตัดตามจำนวน
-                if (Number(fromBal.quantity || 0) < item.quantity) {
-                    return res.status(400).json({ success: false, message: `สินค้า ${product.name} มีไม่เพียงพอสำหรับโอนย้าย (คงเหลือ: ${Number(fromBal.quantity || 0)})` });
-                }
-                fromBal.quantity = Math.max(0, Number(fromBal.quantity || 0) - item.quantity);
-            }
-
-            await product.save();
-
-            // Movement: ส่งโอนย้าย
-            await createMovementsForItem({
-                productId: product._id,
-                action: 'ส่งโอนย้าย',
-                fromBranch,
-                toBranch: to_branch,
-                referenceNo: transfer_number,
-                createdBy: req.user.employee_id,
-                transitHours: 0,
-                imeis: item.imeis,
-                quantity: item.imeis && item.imeis.length > 0 ? item.imeis.length : item.quantity
-            });
         }
 
-        const transfer = new Transfer({
-            transfer_number,
-            from_branch: fromBranch,
-            to_branch,
-            items: normalizedItems,
-            status: 'รอดำเนินการ',
-            note,
-            created_by: req.user.employee_id,
-            received_by: null,
-            created_at: now
-        });
+        // ตัดสต็อกจากสาขาต้นทางแบบ atomic — ผิดพลาดกลางทางต้องคืนทุกรายการที่ตัดไปแล้ว
+        const applied = [];
+        const rollback = async () => {
+            for (const a of applied.splice(0)) {
+                await restoreBranchStock(a.productId, fromBranch, a.opts)
+                    .catch(err => console.error('[โอนย้ายสินค้า] คืนสต็อกไม่สำเร็จ:', err));
+            }
+            await Movement.deleteMany({ reference_no: transfer_number })
+                .catch(err => console.error('[โอนย้ายสินค้า] ลบ movement ไม่สำเร็จ:', err));
+        };
+        const fail = async (status, message) => {
+            await rollback();
+            return res.status(status).json({ success: false, message });
+        };
 
-        const saved = await transfer.save();
+        let saved;
+        try {
+            for (const item of normalizedItems) {
+                const product = await Product.findOne({ product_code: item.product_code }).lean();
+                if (!product) return await fail(404, `ไม่พบสินค้าในสาขาต้นทาง: ${item.product_name || item.product_code}`);
+
+                const fromBal = (product.stock_balances || []).find(b => String(b.branch_id) === String(fromBranch));
+                const hasImeisInStock = !!(fromBal && Array.isArray(fromBal.imeis) && fromBal.imeis.length > 0);
+                if (hasImeisInStock) {
+                    // โอนแบบระบุ IMEI
+                    if (!item.imeis || item.imeis.length === 0) return await fail(400, `กรุณาระบุ IMEI สำหรับสินค้า: ${product.name}`);
+                    // กันโอนเกินจำนวน
+                    if (item.imeis.length !== item.quantity) return await fail(400, `จำนวน IMEI ไม่ตรงกับจำนวนที่โอนสำหรับสินค้า: ${product.name}`);
+                    for (const imei of item.imeis) {
+                        if (!(await deductBranchStock(product._id, fromBranch, { imei }))) {
+                            return await fail(409, `ไม่พบ IMEI: ${imei} ในสต็อกสาขาต้นทาง (${product.name})`);
+                        }
+                        applied.push({ productId: product._id, opts: { imei } });
+                    }
+                } else {
+                    // อุปกรณ์เสริม: ตัดตามจำนวน (ตัดได้เฉพาะเมื่อยังเหลือพอ ณ วินาทีที่ตัด)
+                    if (!(await deductBranchStock(product._id, fromBranch, { quantity: item.quantity }))) {
+                        return await fail(409, `สินค้า ${product.name} มีไม่เพียงพอสำหรับโอนย้าย กรุณาตรวจสอบยอดคงเหลือแล้วลองใหม่`);
+                    }
+                    applied.push({ productId: product._id, opts: { quantity: item.quantity } });
+                }
+
+                // Movement: ส่งโอนย้าย
+                await createMovementsForItem({
+                    productId: product._id,
+                    action: 'ส่งโอนย้าย',
+                    fromBranch,
+                    toBranch: to_branch,
+                    referenceNo: transfer_number,
+                    createdBy: req.user.employee_id,
+                    transitHours: 0,
+                    imeis: item.imeis,
+                    quantity: item.imeis && item.imeis.length > 0 ? item.imeis.length : item.quantity
+                });
+            }
+
+            saved = await new Transfer({
+                transfer_number,
+                from_branch: fromBranch,
+                to_branch,
+                items: normalizedItems,
+                status: 'รอดำเนินการ',
+                note,
+                created_by: req.user.employee_id,
+                received_by: null,
+                created_at: now
+            }).save();
+        } catch (err) {
+            await rollback();
+            throw err;
+        }
 
         // Log transfer creation
         await logActivity(req, 'CREATE', 'TRANSFER', `ส่งคำขอโอนย้ายสินค้า เลขที่ ${transfer_number}`, transfer_number, saved._id);
@@ -3360,6 +3546,56 @@ router.post('/transfers', async (req, res) => {
     }
 });
 
+// ปิดใบโอน (รับเข้า หรือ ยกเลิก): จองสถานะแบบ atomic ก่อนเติมสต็อก ใบหนึ่งจึงถูกดำเนินการได้ครั้งเดียว
+// แม้กดซ้ำหรือสองฝั่งกดพร้อมกัน · เติมไม่สำเร็จกลางทางจะถอยสต็อกและคืนสถานะเป็นรอดำเนินการ
+async function settleTransfer(transfer, { status, fields, stockBranch, movement, userId }) {
+    const codes = (transfer.items || []).map(i => String(i.product_code || '')).filter(Boolean);
+    const products = await Product.find({ product_code: { $in: codes } }).select('product_code').lean();
+    const byCode = new Map();
+    products.forEach(p => { if (!byCode.has(p.product_code)) byCode.set(p.product_code, p._id); });
+    const missing = codes.find(c => !byCode.has(c));
+    if (missing) return { status: 400, error: `ไม่พบสินค้าในระบบ: ${missing}` };
+
+    const claimed = await Transfer.findOneAndUpdate(
+        { _id: transfer._id, status: 'รอดำเนินการ' },
+        { $set: { status, ...fields } },
+        { new: true }
+    );
+    if (!claimed) return { status: 409, error: 'รายการโอนนี้ถูกดำเนินการไปแล้ว กรุณารีเฟรชหน้าจอ' };
+
+    const applied = [];
+    const startedAt = new Date();
+    try {
+        for (const item of transfer.items || []) {
+            const productId = byCode.get(String(item.product_code || ''));
+            if (!productId) continue;
+            const imeis = Array.isArray(item.imeis) ? item.imeis.map(x => x.toString().trim()).filter(Boolean) : [];
+            const steps = imeis.length ? imeis.map(imei => ({ imei })) : [{ quantity: Number(item.quantity) }];
+            for (const opts of steps) {
+                if ((await restoreBranchStock(productId, stockBranch, opts)) === 'restored') applied.push({ productId, opts });
+            }
+            await createMovementsForItem({
+                productId,
+                ...movement,
+                referenceNo: transfer.transfer_number,
+                createdBy: userId,
+                imeis,
+                quantity: imeis.length > 0 ? imeis.length : Number(item.quantity || 0)
+            });
+        }
+    } catch (err) {
+        for (const a of applied) {
+            await deductBranchStock(a.productId, stockBranch, a.opts).catch(e => console.error('[โอนย้ายสินค้า] ถอยสต็อกไม่สำเร็จ:', e));
+        }
+        await Movement.deleteMany({ reference_no: transfer.transfer_number, action: movement.action, created_at: { $gte: startedAt } }).catch(() => { });
+        await Transfer.updateOne({ _id: transfer._id, status }, { $set: { status: 'รอดำเนินการ' } }).catch(() => { });
+        throw err;
+    }
+    return claimed;
+}
+
+const isAdminRole = (req) => ['Administrator', 'แอดมิน'].includes(req.user && req.user.role);
+
 // PUT /api/transfers/:id/receive
 // หน้าที่: รับเข้าสินค้าจากรายการโอนย้าย และเพิ่มสต็อกเข้าที่สาขาปลายทาง
 router.put('/transfers/:id/receive', async (req, res) => {
@@ -3370,75 +3606,30 @@ router.put('/transfers/:id/receive', async (req, res) => {
         const transfer = await Transfer.findById(req.params.id);
         if (!transfer) return res.status(404).json({ success: false, message: 'ไม่พบรายการโอนย้ายที่ระบุ' });
 
-        if (transfer.status === 'รับเข้าแล้ว') {
-            return res.status(400).json({ success: false, message: 'รายการนี้ถูกรับเข้าแล้ว' });
+        if (transfer.status !== 'รอดำเนินการ') {
+            return res.status(400).json({ success: false, message: transfer.status === 'รับเข้าแล้ว' ? 'รายการนี้ถูกรับเข้าแล้ว' : 'รายการนี้ถูกยกเลิกไปแล้ว' });
         }
 
         const userBranchId = req.user && req.user.branch_id ? req.user.branch_id.toString() : '';
         const toBranchId = transfer.to_branch ? transfer.to_branch.toString() : '';
 
-        // ตรวจสอบสิทธิ์: แอดมิน/ผู้จัดการ สามารถรับเข้าได้จากทุกสาขา
-        // พนักงานทั่วไปต้องอยู่ที่สาขาปลายทาง
-        // หมายเหตุ: ห้ามใช้สิทธิ์ filter_stock_branch แทน role เช็คตรงนี้ เพราะ filter_stock_branch
-        // คือสิทธิ์กรองสาขาในเมนูดูสต็อก (read-only) ไม่ใช่สิทธิ์ย้ายสต็อกเข้าข้ามสาขา
-        const userRole = req.user && req.user.role ? req.user.role : '';
-        const canReceiveAnyBranch = userRole === 'Administrator' || userRole === 'แอดมิน' || userRole === 'ผู้จัดการ';
-        if (!canReceiveAnyBranch) {
-            if (!userBranchId || userBranchId !== toBranchId) {
-                return res.status(403).json({ success: false, message: 'คุณไม่มีสิทธิ์รับเข้าสินค้ารายการนี้' });
-            }
+        // กฎของระบบ: สาขาปลายทางเท่านั้นที่กดรับได้ แม้เป็นผู้จัดการ · ยกเว้นแอดมิน (เจ้าของกำหนด) ที่ทำแทนได้ทุกสาขา
+        if (!isAdminRole(req) && (!userBranchId || userBranchId !== toBranchId)) {
+            return res.status(403).json({ success: false, message: 'คุณไม่มีสิทธิ์รับเข้าสินค้ารายการนี้ (เฉพาะสาขาปลายทางเท่านั้น)' });
         }
 
         const transitHours = transfer.created_at
             ? (Date.now() - new Date(transfer.created_at).getTime()) / (1000 * 60 * 60)
             : 0;
 
-        // รับเข้า: เพิ่มสต็อกเข้าปลายทาง (อัปเดต master product ที่เดียว)
-        for (const item of transfer.items || []) {
-            const productCode = (item.product_code || '').toString();
-            if (!productCode) continue;
-
-            const product = await Product.findOne({ product_code: productCode });
-            if (!product) {
-                return res.status(400).json({ success: false, message: `ไม่พบสินค้าในระบบ: ${productCode}` });
-            }
-
-            const toBal = ensureBranchBalance(product, transfer.to_branch);
-
-            const incomingImeis = Array.isArray(item.imeis) ? item.imeis.map(x => x.toString().trim()).filter(Boolean) : [];
-            if (incomingImeis.length > 0) {
-                const set = new Set((toBal.imeis || []).map(x => x.toString().trim()));
-                for (const imei of incomingImeis) {
-                    if (!set.has(imei)) {
-                        toBal.imeis.push(imei);
-                        set.add(imei);
-                    }
-                }
-                toBal.quantity = (toBal.imeis || []).length;
-            } else {
-                toBal.quantity = Number(toBal.quantity || 0) + Number(item.quantity || 0);
-            }
-
-            await product.save();
-
-            // Movement: รับโอนย้าย
-            await createMovementsForItem({
-                productId: product._id,
-                action: 'รับโอนย้าย',
-                fromBranch: transfer.from_branch,
-                toBranch: transfer.to_branch,
-                referenceNo: transfer.transfer_number,
-                createdBy: req.user.employee_id,
-                transitHours,
-                imeis: incomingImeis,
-                quantity: incomingImeis.length > 0 ? incomingImeis.length : Number(item.quantity || 0)
-            });
-        }
-
-        transfer.status = 'รับเข้าแล้ว';
-        transfer.received_by = req.user.employee_id;
-        transfer.updatedAt = new Date();
-        const saved = await transfer.save();
+        const saved = await settleTransfer(transfer, {
+            status: 'รับเข้าแล้ว',
+            fields: { received_by: req.user.employee_id },
+            stockBranch: transfer.to_branch,
+            movement: { action: 'รับโอนย้าย', fromBranch: transfer.from_branch, toBranch: transfer.to_branch, transitHours },
+            userId: req.user.employee_id
+        });
+        if (saved.error) return res.status(saved.status).json({ success: false, message: saved.error });
 
         // Log transfer receipt
         await logActivity(req, 'APPROVE', 'TRANSFER', `รับเข้าสินค้าจากการโอนย้ายสำเร็จ เลขที่ ${transfer.transfer_number}`, transfer.transfer_number, saved._id);
@@ -3473,62 +3664,20 @@ router.put('/transfers/:id/cancel', async (req, res) => {
         const userBranchId = req.user && req.user.branch_id ? req.user.branch_id.toString() : '';
         const fromBranchId = transfer.from_branch ? transfer.from_branch.toString() : '';
 
-        // ตรวจสอบสิทธิ์: แอดมิน/ผู้จัดการ ยกเลิกได้ทุกสาขา, พนักงานทั่วไปต้องอยู่สาขาต้นทางเท่านั้น
-        const userRole = req.user && req.user.role ? req.user.role : '';
-        const canCancelAnyBranch = userRole === 'Administrator' || userRole === 'แอดมิน' || userRole === 'ผู้จัดการ';
-        if (!canCancelAnyBranch) {
-            if (!userBranchId || userBranchId !== fromBranchId) {
-                return res.status(403).json({ success: false, message: 'คุณไม่มีสิทธิ์ยกเลิกรายการโอนย้ายนี้ (เฉพาะสาขาต้นทางเท่านั้น)' });
-            }
+        // กฎของระบบ: สาขาต้นทางเท่านั้นที่ยกเลิกได้ แม้เป็นผู้จัดการ · ยกเว้นแอดมิน (เจ้าของกำหนด) ที่ทำแทนได้ทุกสาขา
+        if (!isAdminRole(req) && (!userBranchId || userBranchId !== fromBranchId)) {
+            return res.status(403).json({ success: false, message: 'คุณไม่มีสิทธิ์ยกเลิกรายการโอนย้ายนี้ (เฉพาะสาขาต้นทางเท่านั้น)' });
         }
 
         // คืนสต็อกกลับเข้าสาขาต้นทาง
-        for (const item of transfer.items || []) {
-            const productCode = (item.product_code || '').toString();
-            if (!productCode) continue;
-
-            const product = await Product.findOne({ product_code: productCode });
-            if (!product) {
-                return res.status(400).json({ success: false, message: `ไม่พบสินค้าในระบบ: ${productCode}` });
-            }
-
-            const fromBal = ensureBranchBalance(product, transfer.from_branch);
-
-            const returnedImeis = Array.isArray(item.imeis) ? item.imeis.map(x => x.toString().trim()).filter(Boolean) : [];
-            if (returnedImeis.length > 0) {
-                const set = new Set((fromBal.imeis || []).map(x => x.toString().trim()));
-                for (const imei of returnedImeis) {
-                    if (!set.has(imei)) {
-                        fromBal.imeis.push(imei);
-                        set.add(imei);
-                    }
-                }
-                fromBal.quantity = (fromBal.imeis || []).length;
-            } else {
-                fromBal.quantity = Number(fromBal.quantity || 0) + Number(item.quantity || 0);
-            }
-
-            await product.save();
-
-            // Movement: ยกเลิกการโอนย้ายสินค้า (คืนสต็อกกลับสาขาต้นทาง)
-            await createMovementsForItem({
-                productId: product._id,
-                action: 'ยกเลิกการโอนย้ายสินค้า',
-                fromBranch: transfer.to_branch,
-                toBranch: transfer.from_branch,
-                referenceNo: transfer.transfer_number,
-                createdBy: req.user.employee_id,
-                transitHours: 0,
-                imeis: returnedImeis,
-                quantity: returnedImeis.length > 0 ? returnedImeis.length : Number(item.quantity || 0)
-            });
-        }
-
-        transfer.status = 'ยกเลิกแล้ว';
-        transfer.cancelled_by = req.user.employee_id;
-        transfer.cancelled_at = new Date();
-        transfer.updatedAt = new Date();
-        const saved = await transfer.save();
+        const saved = await settleTransfer(transfer, {
+            status: 'ยกเลิกแล้ว',
+            fields: { cancelled_by: req.user.employee_id, cancelled_at: new Date() },
+            stockBranch: transfer.from_branch,
+            movement: { action: 'ยกเลิกการโอนย้ายสินค้า', fromBranch: transfer.to_branch, toBranch: transfer.from_branch, transitHours: 0 },
+            userId: req.user.employee_id
+        });
+        if (saved.error) return res.status(saved.status).json({ success: false, message: saved.error });
 
         // Log transfer cancellation
         await logActivity(req, 'CANCEL', 'TRANSFER', `ยกเลิกการโอนย้ายสินค้า เลขที่ ${transfer.transfer_number}`, transfer.transfer_number, saved._id);
@@ -3545,6 +3694,9 @@ router.put('/transfers/:id/cancel', async (req, res) => {
 // เพราะจะเขียนทับการขาย/โอนที่แทรกเข้ามาระหว่างอ่านกับบันทึก · คืน true เมื่อตัดได้จริง
 // จำนวนต้องเป็นจำนวนเต็มบวกเสมอ — ถ้าหลุดค่าติดลบมา $inc: -(-5) จะกลายเป็น "เพิ่ม" สต็อกแทน
 const isPositiveIntQty = (q) => Number.isInteger(q) && q >= 1;
+// เพดานกันค่าผิดปกติ (พิมพ์เลขเกิน / ยิง API ตรง): เงินต่อรายการ ≤ 100 ล้านบาท, จำนวนต่อรายการ ≤ 9,999
+const MAX_MONEY = 100000000;
+const MAX_QTY = 9999;
 
 async function deductBranchStock(productId, branchId, { imei = '', quantity = 1 } = {}) {
     if (!imei && !isPositiveIntQty(quantity)) return false; // ป้องกันชั้นสุดท้าย: ผู้เรียกต้องตรวจมาก่อนแล้ว
@@ -3654,13 +3806,13 @@ router.post('/transactions', async (req, res) => {
             const name = (it && it.product_name) || 'ไม่ทราบชื่อ';
             const rawQty = it ? it.quantity : undefined;
             const qty = (rawQty === undefined || rawQty === null || rawQty === '') ? 1 : Number(rawQty);
-            if (!isPositiveIntQty(qty)) {
-                return res.status(400).json({ success: false, message: `จำนวนของ ${name} ไม่ถูกต้อง (ต้องเป็นจำนวนเต็มตั้งแต่ 1 ขึ้นไป)` });
+            if (!isPositiveIntQty(qty) || qty > MAX_QTY) {
+                return res.status(400).json({ success: false, message: `จำนวนของ ${name} ไม่ถูกต้อง (ต้องเป็นจำนวนเต็มตั้งแต่ 1 ถึง ${MAX_QTY.toLocaleString('th-TH')})` });
             }
             const rawPrice = it ? it.price : undefined;
             const price = (rawPrice === undefined || rawPrice === null || rawPrice === '') ? 0 : Number(rawPrice);
-            if (!Number.isFinite(price) || price < 0) {
-                return res.status(400).json({ success: false, message: `ราคาของ ${name} ไม่ถูกต้อง (ต้องไม่ติดลบ)` });
+            if (!Number.isFinite(price) || price < 0 || price > MAX_MONEY) {
+                return res.status(400).json({ success: false, message: `ราคาของ ${name} ไม่ถูกต้อง (ต้องไม่ติดลบและไม่เกิน ${MAX_MONEY.toLocaleString('th-TH')} บาท)` });
             }
             // รายการที่ระบุ IMEI ตัดสต็อกได้ครั้งละ 1 เครื่อง — จำนวนมากกว่า 1 จะทำให้บิลกับสต็อกไม่ตรงกัน
             const imei = ((it && (it.imei_sold || it.imei || it.imeiSold || it.serial || it.serial_number)) || '').toString().trim();
@@ -3675,9 +3827,14 @@ router.post('/transactions', async (req, res) => {
             const raw = req.body[field];
             if (raw === undefined || raw === null || raw === '') continue;
             const n = Number(raw);
-            if (!Number.isFinite(n) || n < 0) {
-                return res.status(400).json({ success: false, message: `${label}ไม่ถูกต้อง (ต้องเป็นตัวเลขไม่ติดลบ)` });
+            if (!Number.isFinite(n) || n < 0 || n > MAX_MONEY) {
+                return res.status(400).json({ success: false, message: `${label}ไม่ถูกต้อง (ต้องเป็นตัวเลขไม่ติดลบและไม่เกิน ${MAX_MONEY.toLocaleString('th-TH')} บาท)` });
             }
+        }
+
+        // ประเภทการซื้อต้องเป็นค่าที่ระบบรู้จัก (ไม่งั้นไปพังตอนบันทึกเป็น 500 หลังตัดสต็อกแล้ว)
+        if (payment_type && !['ซื้อสด', 'จัดไฟแนนซ์'].includes(payment_type)) {
+            return res.status(400).json({ success: false, message: 'ประเภทการซื้อไม่ถูกต้อง (ซื้อสด / จัดไฟแนนซ์)' });
         }
 
         // ยอดสุทธิคำนวณใหม่ที่เซิร์ฟเวอร์ด้วยสูตรเดียวกับหน้าขาย (script.js ตอนกดยืนยันชำระเงิน):
@@ -4000,8 +4157,7 @@ router.post('/transactions', async (req, res) => {
                 String(now.getDate()).padStart(2, '0');
             const todayStart = new Date(now); todayStart.setHours(0, 0, 0, 0);
             const todayEnd = new Date(now); todayEnd.setHours(23, 59, 59, 999);
-            const count = await CashMovement.countDocuments({ created_at: { $gte: todayStart, $lte: todayEnd } });
-            const txn_id = `TXN-${dateStr}-${String(count + 1).padStart(4, '0')}`;
+            const txn_id = await nextDocNo(CashMovement, 'transaction_id', `TXN-${dateStr}-`);
 
             const cashMove = new CashMovement({
                 transaction_id: txn_id,
@@ -4065,6 +4221,29 @@ router.post('/transactions', async (req, res) => {
     }
 });
 
+// บิลที่ไม่ได้เลือกสมาชิกแต่มาจากใบมัดจำ → แนบชื่อ/เบอร์ผู้มัดจำ (deposit_customer) ไว้แสดงผลเท่านั้น ไม่บันทึกลงบิล
+// จับคู่ได้สองทาง: บิลจากหน้าขายมี applied_deposit_id · บิลส่งมอบจากหน้ามัดจำ ใบมัดจำจำเลขบิลไว้ใน bill_number
+const attachDepositCustomer = async (bills) => {
+    const targets = (bills || []).filter(b => b && !b.member_id);
+    if (!targets.length) return;
+    try {
+        const ids = targets.map(b => b.applied_deposit_id).filter(Boolean);
+        const receipts = targets.map(b => b.receipt_number).filter(Boolean);
+        const deposits = await Deposit.find({ $or: [{ _id: { $in: ids } }, { bill_number: { $in: receipts } }] })
+            .select('customer_name customer_phone bill_number').lean();
+        if (!deposits.length) return;
+        const byId = new Map(deposits.map(d => [String(d._id), d]));
+        const byBill = new Map(deposits.filter(d => d.bill_number).map(d => [d.bill_number, d]));
+        targets.forEach(b => {
+            const dep = (b.applied_deposit_id && byId.get(String(b.applied_deposit_id))) || byBill.get(b.receipt_number);
+            if (dep && dep.customer_name) b.deposit_customer = { name: dep.customer_name, phone: dep.customer_phone || '' };
+        });
+    } catch (e) {
+        // หาชื่อไม่ได้ก็ส่งบิลตามปกติ
+        console.error('[attachDepositCustomer] ดึงชื่อผู้มัดจำไม่สำเร็จ:', e.message);
+    }
+};
+
 // GET /api/transactions
 // หน้าที่: ดึงประวัติรายการขายทั้งหมด รองรับการกรองข้อมูล
 router.get('/transactions', async (req, res) => {
@@ -4074,7 +4253,7 @@ router.get('/transactions', async (req, res) => {
         if (!req.user.permissions.view_sales_history) {
             return res.status(403).json({ success: false, message: 'ไม่มีสิทธิ์ดูประวัติการขาย' });
         }
-        const { date, branch_id, search, employee_id, payment_type, status, startDate, endDate } = req.query;
+        const { date, search, employee_id, payment_type, status, startDate, endDate } = req.query;
         let filter = {};
 
         // Date filtering (presets or custom date range)
@@ -4110,9 +4289,13 @@ router.get('/transactions', async (req, res) => {
             }
         }
 
-        // Branch filtering
-        if (branch_id) {
-            filter.branch_id = branch_id;
+        // สาขา: ต้องผ่าน getRequestedBranchId เสมอ — คนที่ไม่มีสิทธิ์เลือกสาขาเห็นเฉพาะบิลสาขาตัวเอง
+        const branchScope = getRequestedBranchId(req);
+        if (!branchScope) {
+            return res.status(403).json({ success: false, message: 'บัญชีนี้ยังไม่ได้ผูกกับสาขา จึงดูประวัติการขายไม่ได้' });
+        }
+        if (branchScope !== 'ALL') {
+            filter.branch_id = branchScope;
         }
 
         // Employee filtering
@@ -4132,7 +4315,7 @@ router.get('/transactions', async (req, res) => {
 
         // Search filtering (receipt_number, items.imei_sold, items.product_name, or member details)
         if (search) {
-            const searchRegex = { $regex: search, $options: 'i' };
+            const searchRegex = { $regex: escapeRegexText(search), $options: 'i' };
             const orQuery = [
                 { receipt_number: searchRegex },
                 { 'items.imei_sold': searchRegex },
@@ -4189,6 +4372,7 @@ router.get('/transactions', async (req, res) => {
             }
             return doc;
         });
+        await attachDepositCustomer(resolvedTransactions);
 
         res.status(200).json({
             success: true,
@@ -4220,6 +4404,13 @@ router.get('/transactions/:id', async (req, res) => {
             return res.status(404).json({ success: false, message: 'ไม่พบรายการที่ต้องการ' });
         }
 
+        // บิลของสาขาอื่นห้ามเปิดดู (มีชื่อ เบอร์ และเลขบัตรลูกค้า) เว้นแต่มีสิทธิ์ดูข้ามสาขา
+        const branchScope = getRequestedBranchId(req);
+        const txnBranchId = transaction.branch_id ? String(transaction.branch_id._id || transaction.branch_id) : '';
+        if (branchScope !== 'ALL' && (!branchScope || txnBranchId !== String(branchScope))) {
+            return res.status(403).json({ success: false, message: 'คุณไม่มีสิทธิ์ดูบิลของสาขาอื่น' });
+        }
+
         const doc = transaction;
         if (doc.finance_company && mongoose.Types.ObjectId.isValid(doc.finance_company)) {
             const fc = await FinanceCompany.findById(doc.finance_company).lean();
@@ -4240,6 +4431,7 @@ router.get('/transactions/:id', async (req, res) => {
         } catch (e) {
             console.error('[transactions/:id] คำนวณมัดจำ/ส่วนลดสำหรับแสดงผลไม่สำเร็จ:', e.message);
         }
+        await attachDepositCustomer([doc]);
 
         res.status(200).json({ success: true, data: doc });
     } catch (error) {
@@ -4304,7 +4496,7 @@ router.get('/order-verifications', async (req, res) => {
         if (payment_type) filter.payment_type = payment_type;
 
         if (search) {
-            const searchRegex = { $regex: search, $options: 'i' };
+            const searchRegex = { $regex: escapeRegexText(search), $options: 'i' };
             const orQuery = [
                 { receipt_number: searchRegex },
                 { 'items.imei_sold': searchRegex },
@@ -4845,8 +5037,7 @@ router.post('/expenses', async (req, res) => {
             String(now.getDate()).padStart(2, '0');
         const todayStart = new Date(now); todayStart.setHours(0, 0, 0, 0);
         const todayEnd = new Date(now); todayEnd.setHours(23, 59, 59, 999);
-        const count = await Expense.countDocuments({ created_at: { $gte: todayStart, $lte: todayEnd } });
-        const expense_number = `EXP-${dateStr}-${String(count + 1).padStart(4, '0')}`;
+        const expense_number = await nextDocNo(Expense, 'expense_number', `EXP-${dateStr}-`);
 
         const saved = await Expense.create({
             expense_number,
@@ -4965,6 +5156,30 @@ router.post('/transactions/:id/cancel', async (req, res) => {
             }
         }
 
+        // บิลที่มีลูกหนี้ไฟแนนซ์/เงินรับในบัญชีหมุนเวียน: ยกเลิกลูกหนี้ และลงรายการเงินออกกลับรายการ (เก็บประวัติเดิมไว้)
+        try {
+            await FinanceReceivable.updateMany(
+                { transaction_id: transaction._id, status: { $ne: 'ยกเลิก' } },
+                { $set: { status: 'ยกเลิก', settled_at: null } });
+            const incomes = await CashMovement.find({ reference_id: transaction._id, type: 'รายรับ' }).lean();
+            for (const income of incomes) {
+                const at = new Date();
+                const ymd = at.getFullYear() + String(at.getMonth() + 1).padStart(2, '0') + String(at.getDate()).padStart(2, '0');
+                await CashMovement.create({
+                    transaction_id: await nextDocNo(CashMovement, 'transaction_id', `TXN-${ymd}-`),
+                    type: 'รายจ่าย',
+                    category: income.category,
+                    amount: income.amount,
+                    reference_id: transaction._id,
+                    recorded_by: req.user.employee_id,
+                    created_at: at
+                });
+            }
+        } catch (err) {
+            console.error(`[POS] กลับรายการเงิน/ลูกหนี้ของบิล ${transaction.receipt_number} ไม่สำเร็จ:`, err);
+            await logActivity(req, 'UPDATE', 'POS', `ยกเลิกบิล ${transaction.receipt_number} แล้ว แต่กลับรายการเงิน/ลูกหนี้ไฟแนนซ์ไม่สำเร็จ ต้องตรวจสอบเอง`, transaction.receipt_number, transaction._id);
+        }
+
         queueAcctRefresh('transaction', transaction._id); // บิลยกเลิก = ยอดของบิลนี้หายทั้งหมด
 
         // Log cancellation
@@ -4986,6 +5201,19 @@ router.post('/transactions/:id/cancel', async (req, res) => {
         res.status(500).json({ success: false, message: 'เกิดข้อผิดพลาดในการยกเลิกบิลขาย' });
     }
 });
+
+// เงินสดที่ซัพจ่ายตอนปิดเคลม นับตามวันที่ได้รับเงิน — ปิดเคลมไม่ได้สร้าง CashMovement
+// หน้าบัญชีหลักและสรุปรายวันจึงต้องอ่านจากใบเคลมตรง ๆ (แหล่งเดียวกับ claim_cash ใน utils/accountEntries.js)
+function findClaimCash(start, end, branchId) {
+    const filter = {
+        status: 'ปิดเคลม',
+        claim_type: 'cash',
+        'resolution.cash_amount': { $gt: 0 },
+        'resolution.received_date': { $gte: start, $lte: end }
+    };
+    if (branchId) filter.branch_id = branchId;
+    return Claim.find(filter).select('claim_no resolution closed_by_name').lean();
+}
 
 // GET /api/sales/daily-summary
 // สรุปยอดขายรายวันสำหรับพนักงานขายตามสาขาของตนเอง
@@ -5024,6 +5252,7 @@ router.get('/sales/daily-summary', async (req, res) => {
 
         let totalSales = 0;
         let cashReceived = 0;
+        let transferReceived = 0; // เงินโอนที่รับวันนี้ (แยกจากเงินสด ไม่เข้าลิ้นชัก)
         let financeDownpayment = 0;
         let devicesSold = 0;
 
@@ -5046,11 +5275,23 @@ router.get('/sales/daily-summary', async (req, res) => {
         for (const txn of todayTransactions) {
             totalSales += txn.total_amount || 0;
 
+            // เงินสดหน้าร้านนับเฉพาะเงินสดจริง เงินโอนไม่เข้าลิ้นชัก
             if (txn.payment_method === 'จัดไฟแนนซ์' || txn.payment_type === 'จัดไฟแนนซ์') {
-                financeDownpayment += txn.down_payment || 0;
-                cashReceived += txn.down_payment || 0;
+                const down = Number(txn.down_payment) || 0;
+                const fees = (Number(txn.contract_fee) || 0) + (Number(txn.icloud_fee) || 0);
+                financeDownpayment += down;
+                // บิลที่ไม่ได้บันทึกว่าดาวน์จ่ายด้วยอะไร ถือเป็นเงินสดตามเดิม
+                const noSplit = !(Number(txn.finance_down_payment_cash) || Number(txn.finance_down_payment_transfer));
+                const fin = (noSplit && down > 0) ? { cash: down + fees, transfer: 0 } : splitFinanceReceived(txn, down + fees);
+                cashReceived += fin.cash;
+                transferReceived += fin.transfer;
             } else {
-                cashReceived += txn.total_amount || 0;
+                // cash_amount คือเงินสดที่หักเงินทอนแล้ว · บิลเก่าที่ไม่มีทั้งยอดสดและยอดโอน ใช้ยอดบิลเว้นแต่ระบุว่าโอน
+                const cash = Number(txn.cash_amount) || 0;
+                const transfer = Number(txn.transfer_amount) || 0;
+                if (cash || transfer) { cashReceived += cash; transferReceived += transfer; }
+                else if (txn.payment_method !== 'โอนเงิน') cashReceived += Number(txn.total_amount) || 0;
+                else transferReceived += Number(txn.total_amount) || 0;
             }
 
             // นับจำนวนเครื่องแยกรายบิลไว้ด้วย หน้าสรุปยอดขายรายวันเอาไปรวมเป็นยอดรายพนักงาน
@@ -5067,6 +5308,35 @@ router.get('/sales/daily-summary', async (req, res) => {
             txn.devices_count = txnDevices;
             devicesSold += txnDevices;
         }
+
+        // เงินสดจากการเคลมซัพที่รับวันนี้ เข้าลิ้นชักด้วย (ไม่นับเป็นยอดขาย)
+        const claimCashRows = await findClaimCash(todayStart, todayEnd, branchId);
+        cashReceived += claimCashRows.reduce((sum, c) => sum + (c.resolution.cash_amount || 0), 0);
+
+        // เงินมัดจำส่วนที่เป็นเงินสดเข้าลิ้นชักวันที่รับ · ใบที่ยกเลิกแบบคืนเงินวันนี้ หักเงินสดที่คืนออกจากลิ้นชัก
+        // ใบเก่าที่ไม่ได้แยกยอดสด/โอน ถือตามวิธีชำระ (เงินสด = ทั้งก้อน)
+        const depCashPart = (d) => {
+            const cash = Number(d.cash_amount) || 0;
+            const transfer = Number(d.transfer_amount) || 0;
+            if (cash || transfer) return cash;
+            return d.payment_method === 'เงินสด' ? (Number(d.deposit_amount) || 0) : 0;
+        };
+        const depBranch = branchId ? { branch_id: branchId } : {};
+        const [depReceivedToday, depRefundedToday] = await Promise.all([
+            Deposit.find({ ...depBranch, createdAt: { $gte: todayStart, $lte: todayEnd } }).lean(),
+            Deposit.find({ ...depBranch, status: 'ยกเลิก', cancel_refund: { $ne: false }, cancelled_at: { $gte: todayStart, $lte: todayEnd } }).lean()
+        ]);
+        cashReceived += depReceivedToday.reduce((sum, d) => sum + depCashPart(d), 0);
+        cashReceived -= depRefundedToday.reduce((sum, d) => sum + depCashPart(d), 0);
+        // เงินโอนของมัดจำ: ใบเก่าที่ไม่แยกยอด ถือตามวิธีชำระ (โอนเงิน = ทั้งก้อน) · ยกเลิกคืนเงินวันนี้หักออก
+        const depTransferPart = (d) => {
+            const cash = Number(d.cash_amount) || 0;
+            const transfer = Number(d.transfer_amount) || 0;
+            if (cash || transfer) return transfer;
+            return d.payment_method === 'โอนเงิน' ? (Number(d.deposit_amount) || 0) : 0;
+        };
+        transferReceived += depReceivedToday.reduce((sum, d) => sum + depTransferPart(d), 0);
+        transferReceived -= depRefundedToday.reduce((sum, d) => sum + depTransferPart(d), 0);
 
         const cashAccount = await AccountChart.findOne({ account_code: '111101' }).lean();
         let cashDisbursed = 0;
@@ -5087,11 +5357,14 @@ router.get('/sales/daily-summary', async (req, res) => {
             cashDisbursed = todayDisbursements.reduce((sum, v) => sum + ((v.net_amount || v.amount || 0) + (v.vat_amount || 0)), 0);
         }
 
+        await attachDepositCustomer(todayTransactions);
+
         res.json({
             success: true,
             data: {
                 total_sales: totalSales,
                 cash_received: cashReceived,
+                transfer_received: transferReceived,
                 finance_downpayment: financeDownpayment,
                 devices_sold: devicesSold,
                 cash_disbursed: cashDisbursed,
@@ -5122,6 +5395,10 @@ router.get('/sales/daily-summary', async (req, res) => {
 // ตัวเลข % เทียบกับ "ช่วงก่อนหน้าที่ยาวเท่ากัน" เสมอ เช่น ช่วงวันนี้ -> เทียบเมื่อวาน
 router.get('/dashboard-stats', async (req, res) => {
     try {
+        // ตรวจสิทธิ์ฝั่งเซิร์ฟเวอร์ ไม่พึ่งแค่การซ่อนเมนูบนหน้าจอ
+        if (!req.user.permissions || !req.user.permissions.view_dashboard) {
+            return res.status(403).json({ success: false, message: 'ไม่มีสิทธิ์ดูแดชบอร์ด' });
+        }
         const DEVICE_UNIT = 'เครื่อง'; // ProductUnit ที่ถือเป็น "เครื่อง" ที่เหลือนับเป็นอุปกรณ์เสริม
 
         // ---------- ช่วงเวลา ----------
@@ -5172,7 +5449,7 @@ router.get('/dashboard-stats', async (req, res) => {
         const [
             periodTxns, prevTxns, yearTxns,
             stockAgg, newMembers, prevNewMembers,
-            cashMovements, recentPOs, cache
+            cashMovements, otherEntries, recentPOs, cache
         ] = await Promise.all([
             txnQuery(periodStart, periodEnd),
             txnQuery(prevStart, prevEnd),
@@ -5207,6 +5484,10 @@ router.get('/dashboard-stats', async (req, res) => {
 
             CashMovement.find({ created_at: { $gte: periodStart, $lte: periodEnd } },
                 'type category amount created_at').lean(),
+
+            // รายได้/รายจ่ายอื่นๆ (เมนูบัญชีและการเงิน) อยู่คนละตารางกับ CashMovement — ต้องรวมให้การ์ดรายรับ-รายจ่าย
+            OtherEntry.find({ entry_date: { $gte: periodStart, $lte: periodEnd }, ...branchFilter },
+                'kind amount').lean(),
 
             PurchaseOrder.find(branchFilter.branch_id ? { branch_id: branchFilter.branch_id } : {},
                 'po_number supplier_name status items discount createdAt')
@@ -5316,8 +5597,14 @@ router.get('/dashboard-stats', async (req, res) => {
         const topProducts = [...productSales.values()].sort((a, b) => b.amount - a.amount).slice(0, 5);
 
         // ---------- รายรับ - รายจ่าย ----------
-        const cashIn = cashMovements.filter(c => c.type === 'รายรับ');
-        const cashOut = cashMovements.filter(c => c.type === 'รายจ่าย');
+        const otherAsCash = otherEntries.map(o => ({
+            type: o.kind === 'income' ? 'รายรับ' : 'รายจ่าย',
+            category: o.kind === 'income' ? 'รายได้อื่นๆ' : 'รายจ่ายอื่นๆ',
+            amount: o.amount
+        }));
+        const allCash = [...cashMovements, ...otherAsCash];
+        const cashIn = allCash.filter(c => c.type === 'รายรับ');
+        const cashOut = allCash.filter(c => c.type === 'รายจ่าย');
         const sumBy = (rows) => {
             const byCat = new Map();
             let total = 0;
@@ -5400,7 +5687,12 @@ router.get('/dashboard-stats', async (req, res) => {
 // GET /api/roles - ดึงรายการ Role ทั้งหมด
 router.get('/roles', async (req, res) => {
     try {
+        const perms = req.user.permissions || {};
         const roles = await Role.find().sort({ createdAt: 1 }).lean();
+        // ผู้ไม่มีสิทธิ์จัดการตำแหน่ง/บุคลากร เห็นแค่ชื่อตำแหน่ง ไม่เห็นตารางสิทธิ์
+        if (!perms.manage_roles && !perms.manage_personnel) {
+            return res.status(200).json({ success: true, data: roles.map(r => ({ _id: r._id, name: r.name })) });
+        }
         res.status(200).json({ success: true, data: roles });
     } catch (error) {
         console.error('API Error GET /api/roles:', error);
@@ -5409,7 +5701,7 @@ router.get('/roles', async (req, res) => {
 });
 
 // POST /api/roles - สร้าง Role ใหม่
-router.post('/roles', async (req, res) => {
+router.post('/roles', requirePerm('manage_roles'), async (req, res) => {
     try {
         const { name, permissions } = req.body;
         if (!name) return res.status(400).json({ success: false, message: 'กรุณาระบุชื่อตำแหน่ง' });
@@ -5432,7 +5724,7 @@ router.post('/roles', async (req, res) => {
 });
 
 // PUT /api/roles/:id - แก้ไข Role
-router.put('/roles/:id', async (req, res) => {
+router.put('/roles/:id', requirePerm('manage_roles'), async (req, res) => {
     try {
         const { name, permissions } = req.body;
         const updateData = {};
@@ -5454,7 +5746,7 @@ router.put('/roles/:id', async (req, res) => {
 });
 
 // DELETE /api/roles/:id - ลบ Role
-router.delete('/roles/:id', async (req, res) => {
+router.delete('/roles/:id', requirePerm('manage_roles'), async (req, res) => {
     try {
         const role = await Role.findByIdAndDelete(req.params.id);
         if (!role) return res.status(404).json({ success: false, message: 'ไม่พบตำแหน่งที่ต้องการลบ' });
@@ -5496,7 +5788,7 @@ router.get('/audit-logs', async (req, res) => {
 
         // ค้นหาข้อความ (ครอบคลุม description, reference_no, user_name)
         if (req.query.search && req.query.search.trim() !== '') {
-            const searchRegex = new RegExp(req.query.search.trim(), 'i');
+            const searchRegex = new RegExp(escapeRegexText(req.query.search.trim()), 'i');
             filter.$or = [
                 { description: searchRegex },
                 { reference_no: searchRegex },
@@ -5516,7 +5808,7 @@ router.get('/audit-logs', async (req, res) => {
 
         // กรองตามผู้ใช้
         if (req.query.user_name && req.query.user_name.trim() !== '') {
-            filter.user_name = new RegExp(req.query.user_name.trim(), 'i');
+            filter.user_name = new RegExp(escapeRegexText(req.query.user_name.trim()), 'i');
         }
 
         // กรองตามสาขา — log ใหม่มี branch_id ในตัว ส่วน log เก่าที่บันทึกก่อนมีฟิลด์นี้
@@ -5600,12 +5892,12 @@ router.get('/members/search', async (req, res) => {
                 { first_name: { $regex: query, $options: 'i' } },
                 { last_name: { $regex: query, $options: 'i' } },
                 { phone: { $regex: query, $options: 'i' } },
-                { citizen_id: { $regex: query, $options: 'i' } },
+                canSeeFullCitizenId(req) ? { citizen_id: { $regex: query, $options: 'i' } } : { citizen_id: query }, // ผู้ไม่มีสิทธิ์ ค้นด้วยเลขบัตรได้เฉพาะตรงทั้งหมด กันไล่เดาทีละหลัก
                 { member_number: { $regex: query, $options: 'i' } }
             ]
         }).limit(10).lean();
 
-        res.json({ success: true, data: members });
+        res.json({ success: true, data: maskMembers(req, members) });
     } catch (error) {
         console.error('API Error GET /api/members/search:', error);
         res.status(500).json({ success: false, message: 'Internal Server Error' });
@@ -5632,7 +5924,7 @@ router.get('/members', async (req, res) => {
 
         res.status(200).json({
             success: true,
-            data: members,
+            data: maskMembers(req, members),
             ...(usePagination ? { pagination: { page, limit, total } } : {})
         });
     } catch (error) {
@@ -5642,7 +5934,7 @@ router.get('/members', async (req, res) => {
 });
 
 // POST /api/members - เพิ่มสมาชิกใหม่
-router.post('/members', async (req, res) => {
+router.post('/members', requirePerm('do_pos'), async (req, res) => {
     try {
         const data = req.body;
 
@@ -5693,15 +5985,7 @@ router.post('/members', async (req, res) => {
         const photoUrl = await uploadMemberPhotoIfNeeded(data.photo, data.citizen_id);
 
         // Auto Generate Member Number: SMXXXXX (เช่น SM00001)
-        const lastMember = await Member.findOne({ member_number: { $regex: /^SM\d+$/ } }).sort({ member_number: -1 });
-        let nextSeq = 1;
-        if (lastMember && lastMember.member_number) {
-            const currentSeq = parseInt(lastMember.member_number.replace('SM', ''), 10);
-            if (!isNaN(currentSeq)) {
-                nextSeq = currentSeq + 1;
-            }
-        }
-        const member_number = `SM${String(nextSeq).padStart(5, '0')}`;
+        const member_number = await nextDocNo(Member, 'member_number', 'SM', 5);
 
         const newMember = new Member({
             member_number: member_number,
@@ -5727,6 +6011,7 @@ router.post('/members', async (req, res) => {
 
         const saved = await newMember.save();
         console.log(`[MEMBER] เพิ่มสมาชิกใหม่: ${data.first_name} ${data.last_name}`);
+        await logActivity(req, 'CREATE', 'MEMBER', `เพิ่มสมาชิกใหม่ ${saved.first_name} ${saved.last_name} (${saved.member_number})`, saved.member_number, saved._id);
         res.status(201).json({ success: true, message: 'เพิ่มสมาชิกใหม่สำเร็จ', data: saved });
     } catch (error) {
         console.error('API Error POST /api/members:', error);
@@ -5738,9 +6023,15 @@ router.post('/members', async (req, res) => {
 });
 
 // PUT /api/members/:id - แก้ไขข้อมูลสมาชิก
-router.put('/members/:id', async (req, res) => {
+router.put('/members/:id', requirePerm('do_pos'), async (req, res) => {
     try {
         const data = req.body;
+        // ฟอร์มแก้ไขของผู้ที่เห็นเลขบัตรแบบปิดบังจะส่งค่า xxx กลับมา → ใช้เลขเดิมในฐานข้อมูลแทน
+        if (typeof data.citizen_id === 'string' && /x/i.test(data.citizen_id)) {
+            const cur = await Member.findById(req.params.id).select('citizen_id').lean();
+            if (!cur) return res.status(404).json({ success: false, message: 'ไม่พบสมาชิก' });
+            data.citizen_id = cur.citizen_id;
+        }
 
         const requiredFields = [
             'citizen_id', 'prefix', 'first_name', 'last_name', 'first_name_en', 'last_name_en',
@@ -5811,6 +6102,7 @@ router.put('/members/:id', async (req, res) => {
         if (!updated) return res.status(404).json({ success: false, message: 'ไม่พบสมาชิกที่ระบุ' });
 
         console.log(`[MEMBER] แก้ไขข้อมูลสมาชิก: ${data.first_name} ${data.last_name}`);
+        await logActivity(req, 'UPDATE', 'MEMBER', `แก้ไขข้อมูลสมาชิก ${updated.first_name} ${updated.last_name} (${updated.member_number})`, updated.member_number, updated._id);
         res.status(200).json({ success: true, message: 'แก้ไขข้อมูลสมาชิกสำเร็จ', data: updated });
     } catch (error) {
         console.error('API Error PUT /api/members/:id:', error);
@@ -5822,12 +6114,13 @@ router.put('/members/:id', async (req, res) => {
 });
 
 // DELETE /api/members/:id - ลบสมาชิก
-router.delete('/members/:id', async (req, res) => {
+router.delete('/members/:id', requirePerm('do_pos'), async (req, res) => {
     try {
         const deleted = await Member.findByIdAndDelete(req.params.id);
         if (!deleted) return res.status(404).json({ success: false, message: 'ไม่พบสมาชิกที่ระบุ' });
 
         console.log(`[MEMBER] ลบสมาชิก: ${deleted.first_name} ${deleted.last_name}`);
+        await logActivity(req, 'DELETE', 'MEMBER', `ลบสมาชิก ${deleted.first_name} ${deleted.last_name} (${deleted.member_number})`, deleted.member_number, deleted._id);
         res.status(200).json({ success: true, message: 'ลบสมาชิกสำเร็จ' });
     } catch (error) {
         console.error('API Error DELETE /api/members/:id:', error);
@@ -5849,7 +6142,7 @@ const parseOptionalPrice = (v) => {
 };
 
 // POST /api/import-notifications - พนักงานขายแจ้งของถึงสาขา
-router.post('/import-notifications', async (req, res) => {
+router.post('/import-notifications', requirePerm('report_arrival'), async (req, res) => {
     try {
         const {
             product_name, imeis, color_name, capacity_name,
@@ -5888,6 +6181,7 @@ router.post('/import-notifications', async (req, res) => {
         });
 
         await notification.save();
+        await logActivity(req, 'CREATE', 'IMPORT', `แจ้งสินค้าถึงสาขา ${notification.product_name} (${cleanImeis.length} IMEI)`, null, notification._id);
 
         console.log(`[นำเข้า] แจ้งสินค้าถึงสาขาสำเร็จ: ${product_name} (${cleanImeis.length} IMEI) โดย ${req.user.employee_id}`);
         res.status(201).json({ success: true, message: 'แจ้งสินค้าถึงสาขาสำเร็จ', data: notification });
@@ -5927,7 +6221,7 @@ router.get('/import-notifications', async (req, res) => {
 });
 
 // POST /api/import-notifications/:id/approve - อนุมัตินำเข้าสต็อก
-router.post('/import-notifications/:id/approve', async (req, res) => {
+router.post('/import-notifications/:id/approve', requirePerm('approve_import'), async (req, res) => {
     try {
         // Express 5: ถ้าไม่ได้ส่ง body มาเลย req.body จะเป็น undefined (ไม่ใช่ {} เหมือน Express 4)
         // destructure ตรง ๆ จะโยน TypeError กลายเป็น 500 แทนที่จะเป็น 400 ที่บอกสาเหตุได้
@@ -6102,7 +6396,7 @@ router.post('/import-notifications/:id/approve', async (req, res) => {
 // PUT /api/import-notifications/:id - แก้ไขรายการแจ้งสินค้านอกระบบ PO ของตัวเอง
 // แก้ได้เฉพาะรายการที่ยัง "รอดำเนินการ" และเฉพาะคนที่แจ้งเอง
 // (อนุมัติแล้ว = สินค้าเข้าสต็อกไปแล้ว แก้ย้อนหลังจะทำให้สต็อกกับใบแจ้งไม่ตรงกัน)
-router.put('/import-notifications/:id', async (req, res) => {
+router.put('/import-notifications/:id', requirePerm('report_arrival', 'approve_import'), async (req, res) => {
     try {
         const notification = await ImportNotification.findById(req.params.id);
         if (!notification) {
@@ -6158,7 +6452,7 @@ router.put('/import-notifications/:id', async (req, res) => {
 
 // DELETE /api/import-notifications/:id - ลบรายการแจ้งสินค้านอกระบบ PO ของตัวเอง
 // เงื่อนไขเดียวกับการแก้ไข: เจ้าของรายการ และต้องยัง "รอดำเนินการ" เท่านั้น
-router.delete('/import-notifications/:id', async (req, res) => {
+router.delete('/import-notifications/:id', requirePerm('report_arrival', 'approve_import', 'manage_po'), async (req, res) => {
     try {
         const notification = await ImportNotification.findById(req.params.id);
         if (!notification) {
@@ -6206,7 +6500,7 @@ router.get('/warranty/check', async (req, res) => {
             return res.status(400).json({ success: false, message: 'กรุณาระบุคำค้นหา' });
         }
 
-        const qRegex = new RegExp(q, 'i');
+        const qRegex = new RegExp(escapeRegexText(q), 'i');
 
         // Find members that match the query
         const members = await Member.find({
@@ -6290,6 +6584,47 @@ const normalizePoItem = (item) => {
         selling_price: Number(item.selling_price) || 0, // ใบสั่งซื้อไม่กรอกราคาขาย — กำหนดตอนตรวจรับ/อนุมัตินำเข้า
         imeis_scanned: []
     };
+};
+
+// ตรวจรายการใบสั่งซื้อก่อนบันทึก — คืนข้อความผิดพลาดที่บอกว่ารายการไหนขาดอะไร หรือ '' ถ้าผ่าน
+const poItemsError = (items) => {
+    if (!Array.isArray(items)) return 'รายการสินค้าไม่ถูกต้อง';
+    let total = 0;
+    for (let i = 0; i < items.length; i++) {
+        const it = items[i] || {};
+        const label = `รายการที่ ${i + 1}${it.product_name ? ` (${it.product_name})` : ''}`;
+        if (!String(it.product_name || '').trim()) return `${label}: กรุณากรอกชื่อสินค้า`;
+        if (!String(it.product_code || '').trim()) return `${label}: กรุณากรอกรหัสสินค้า`;
+        const qty = Number(it.ordered_qty);
+        if (!Number.isInteger(qty) || qty < 1) return `${label}: จำนวนสั่งต้องเป็นจำนวนเต็มตั้งแต่ 1 ขึ้นไป`;
+        if (qty > MAX_QTY) return `${label}: จำนวนสั่งต้องไม่เกิน ${MAX_QTY.toLocaleString('th-TH')} ชิ้นต่อรายการ`;
+        const cost = Number(it.cost_price);
+        if (it.cost_price === '' || !Number.isFinite(cost) || cost < 0) return `${label}: ราคาทุนต้องเป็นตัวเลขไม่ติดลบ`;
+        if (cost > MAX_MONEY) return `${label}: ราคาทุนต้องไม่เกิน ${MAX_MONEY.toLocaleString('th-TH')} บาท`;
+        const sell = Number(it.selling_price || 0);
+        if (!Number.isFinite(sell) || sell < 0) return `${label}: ราคาขายต้องไม่ติดลบ`;
+        if (sell > MAX_MONEY) return `${label}: ราคาขายต้องไม่เกิน ${MAX_MONEY.toLocaleString('th-TH')} บาท`;
+        total += cost * qty;
+    }
+    if (total > MAX_MONEY) return `ยอดรวมของใบสั่งซื้อต้องไม่เกิน ${MAX_MONEY.toLocaleString('th-TH')} บาท`;
+    return '';
+};
+
+// เตือน (ไม่ห้าม) เมื่อยอดค้างจ่ายของซัพรวมใบที่เพิ่งสร้างแล้วเกินวงเงิน · เรียกหลังบันทึกใบ จึงรวมใบนี้ไว้ในยอดค้างแล้ว
+const poCreditWarning = async (supplierName) => {
+    try {
+        const sup = await Supplier.findOne({ name: supplierName }).select('credit_limit').lean();
+        const limit = Number(sup && sup.credit_limit);
+        if (!(limit > 0)) return '';
+        const usage = await getSupplierCreditUsage([supplierName]);
+        const used = (usage[supplierName] && usage[supplierName].used) || 0;
+        if (used <= limit) return '';
+        const fmt = (n) => Number(n).toLocaleString('th-TH', { maximumFractionDigits: 2 });
+        return `ยอดค้างจ่ายของ ${supplierName} รวม ฿${fmt(used)} เกินวงเงิน ฿${fmt(limit)} (เกิน ฿${fmt(used - limit)})`;
+    } catch (e) {
+        console.error('[PO] ตรวจวงเงินซัพไม่สำเร็จ:', e);
+        return '';
+    }
 };
 
 // แปลง "กำหนดจ่ายวันที่" จาก <input type="date"> (YYYY-MM-DD) เป็น Date
@@ -6444,6 +6779,8 @@ router.post('/purchase-orders', async (req, res) => {
         if (!supplier_name || !branch_id || !items || items.length === 0) {
             return res.status(400).json({ success: false, message: 'กรุณากรอกข้อมูลให้ครบถ้วน' });
         }
+        const itemsError = poItemsError(items);
+        if (itemsError) return res.status(400).json({ success: false, message: itemsError });
         const payment_due_date = parsePoDueDate(req.body.payment_due_date);
         if (payment_due_date === undefined) {
             return res.status(400).json({ success: false, message: 'รูปแบบวันที่กำหนดจ่ายไม่ถูกต้อง' });
@@ -6455,8 +6792,7 @@ router.post('/purchase-orders', async (req, res) => {
 
         // Auto-generate po_number: PO-YYYYMMDD-XXXX
         const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-        const count = await PurchaseOrder.countDocuments({ po_number: new RegExp(`^PO-${dateStr}`) });
-        const po_number = `PO-${dateStr}-${String(count + 1).padStart(4, '0')}`;
+        const po_number = await nextDocNo(PurchaseOrder, 'po_number', `PO-${dateStr}-`);
 
         const poItems = items.map(item => normalizePoItem(item));
 
@@ -6487,9 +6823,12 @@ router.post('/purchase-orders', async (req, res) => {
 
         await logActivity(req, 'CREATE', 'PO', `สร้างใบสั่งซื้อใหม่ เลขที่ ${po_number} สำหรับซัพพลายเออร์ ${supplier_name}`, po_number, newPO._id);
 
+        const credit_warning = await poCreditWarning(supplier_name);
+        if (credit_warning) await logActivity(req, 'UPDATE', 'PO', `คำเตือน: ${credit_warning} (ใบ ${po_number})`, po_number, newPO._id);
         res.status(201).json({
             success: true,
             message: 'สร้างใบสั่งซื้อสำเร็จ',
+            credit_warning,
             data: newPO
         });
     } catch (error) {
@@ -6510,6 +6849,8 @@ router.post('/po/create', async (req, res) => {
         if (!supplier_name || !branch_id || !items || items.length === 0) {
             return res.status(400).json({ success: false, message: 'กรุณากรอกข้อมูลให้ครบถ้วน' });
         }
+        const itemsError = poItemsError(items);
+        if (itemsError) return res.status(400).json({ success: false, message: itemsError });
         const payment_due_date = parsePoDueDate(req.body.payment_due_date);
         if (payment_due_date === undefined) {
             return res.status(400).json({ success: false, message: 'รูปแบบวันที่กำหนดจ่ายไม่ถูกต้อง' });
@@ -6521,8 +6862,7 @@ router.post('/po/create', async (req, res) => {
 
         // Auto-generate po_number: PO-YYYYMMDD-XXXX
         const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-        const count = await PurchaseOrder.countDocuments({ po_number: new RegExp(`^PO-${dateStr}`) });
-        const po_number = `PO-${dateStr}-${String(count + 1).padStart(4, '0')}`;
+        const po_number = await nextDocNo(PurchaseOrder, 'po_number', `PO-${dateStr}-`);
 
         const poItems = items.map(item => normalizePoItem(item));
 
@@ -6553,9 +6893,12 @@ router.post('/po/create', async (req, res) => {
 
         await logActivity(req, 'CREATE', 'PO', `สร้างใบสั่งซื้อใหม่ เลขที่ ${po_number} สำหรับซัพพลายเออร์ ${supplier_name}`, po_number, newPO._id);
 
+        const credit_warning = await poCreditWarning(supplier_name);
+        if (credit_warning) await logActivity(req, 'UPDATE', 'PO', `คำเตือน: ${credit_warning} (ใบ ${po_number})`, po_number, newPO._id);
         res.status(201).json({
             success: true,
             message: 'สร้างใบสั่งซื้อสำเร็จ',
+            credit_warning,
             data: newPO
         });
     } catch (error) {
@@ -6629,6 +6972,8 @@ router.post('/purchase-orders/:id/update', async (req, res) => {
         if (!supplier_name || !branch_id || !items || items.length === 0) {
             return res.status(400).json({ success: false, message: 'กรุณากรอกข้อมูลให้ครบถ้วน' });
         }
+        const itemsError = poItemsError(items);
+        if (itemsError) return res.status(400).json({ success: false, message: itemsError });
         const payment_due_date = parsePoDueDate(req.body.payment_due_date);
         if (payment_due_date === undefined) {
             return res.status(400).json({ success: false, message: 'รูปแบบวันที่กำหนดจ่ายไม่ถูกต้อง' });
@@ -6712,7 +7057,7 @@ router.post('/purchase-orders/:id/cancel', async (req, res) => {
 
 // POST /api/po/:id/report-arrival
 // หน้าที่: แจ้งของถึงสาขาแล้ว พร้อมสแกน/ระบุ IMEI ครบถ้วน (Sales / Front Store)
-router.post('/po/:id/report-arrival', async (req, res) => {
+router.post('/po/:id/report-arrival', requirePerm('report_arrival', 'receive_po', 'manage_po'), async (req, res) => {
     try {
         const po = await PurchaseOrder.findById(req.params.id);
         if (!po) {
@@ -7093,7 +7438,11 @@ router.get('/accounting/profit-loss', async (req, res) => {
             category: { $ne: 'ขายสินค้า' }
         }).populate('recorded_by', 'name emp_id').lean();
 
-        const otherRevenue = otherRevenuesMovements.reduce((sum, c) => sum + (c.amount || 0), 0);
+        // 2.1 เงินสดที่ได้จากการเคลมซัพ (ไม่มี CashMovement ดู findClaimCash)
+        const claimCashRows = await findClaimCash(start, end);
+        const claimCash = claimCashRows.reduce((sum, c) => sum + (c.resolution.cash_amount || 0), 0);
+
+        const otherRevenue = otherRevenuesMovements.reduce((sum, c) => sum + (c.amount || 0), 0) + claimCash;
 
         // 3. Purchase Cost from finalized POs
         const finalizedPOs = await PurchaseOrder.find({
@@ -7107,10 +7456,12 @@ router.get('/accounting/profit-loss', async (req, res) => {
         }, 0);
 
         // 4. Other expenses from CashMovement
+        // ไม่นับรายจ่ายหมวด 'ขายสินค้า' — เป็นรายการกลับรายการตอนยกเลิกบิล ซึ่งรายรับของบิลนั้นถูกตัดออกแล้ว
+        // (บิลยกเลิกไม่อยู่ในข้อ 1 และข้อ 2 ก็ไม่นับรายรับหมวดนี้) ถ้านับอีกจะหักซ้ำสองรอบ
         const otherExpensesMovements = await CashMovement.find({
             created_at: { $gte: start, $lte: end },
             type: 'รายจ่าย',
-            category: { $ne: 'ซื้อสินค้า (PO)' }
+            category: { $nin: ['ซื้อสินค้า (PO)', 'ขายสินค้า'] }
         }).populate('recorded_by', 'name emp_id').lean();
 
         const otherExpenses = otherExpensesMovements.reduce((sum, c) => sum + (c.amount || 0), 0);
@@ -7134,6 +7485,19 @@ router.get('/accounting/profit-loss', async (req, res) => {
                 doc_code: LEDGER_DOC_CODE.OTHER_INCOME,
                 amount: c.amount,
                 recorded_by: c.recorded_by ? c.recorded_by.name : 'ผู้บันทึก'
+            });
+        });
+
+        claimCashRows.forEach(c => {
+            ledger.push({
+                _id: c._id,
+                transaction_id: c.claim_no,
+                created_at: c.resolution.received_date,
+                type: 'รายรับ',
+                category: 'เงินสดจากการเคลมซัพ',
+                doc_code: LEDGER_DOC_CODE.OTHER_INCOME,
+                amount: c.resolution.cash_amount,
+                recorded_by: c.closed_by_name || 'ผู้บันทึก'
             });
         });
 
@@ -7221,8 +7585,7 @@ router.post('/accounting/expenses', async (req, res) => {
 
         const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
         const todayEnd = new Date(); todayEnd.setHours(23, 59, 59, 999);
-        const count = await CashMovement.countDocuments({ created_at: { $gte: todayStart, $lte: todayEnd } });
-        const txn_id = `TXN-${dateStr}-${String(count + 1).padStart(4, '0')}`;
+        const txn_id = await nextDocNo(CashMovement, 'transaction_id', `TXN-${dateStr}-`);
 
         const newMovement = new CashMovement({
             transaction_id: txn_id,
@@ -7320,7 +7683,16 @@ router.put('/accounting/po-pay/:id', async (req, res) => {
             po.payment_status = 'ชำระเงินบางส่วน';
         }
 
-        await po.save();
+        // เขียนได้เฉพาะเมื่อใบยังไม่ถูกแก้ตั้งแต่ตอนอ่าน — กดจ่ายซ้ำพร้อมกันมีคำขอเดียวที่สำเร็จ
+        await po.validate();
+        const $set = {};
+        po.modifiedPaths().forEach(p => { $set[p] = po.get(p); });
+        const paidOnce = await PurchaseOrder.updateOne(
+            { _id: po._id, updatedAt: po.updatedAt, payment_status: { $ne: 'ชำระเงินแล้ว' } },
+            { $set });
+        if (paidOnce.modifiedCount !== 1) {
+            return res.status(409).json({ success: false, message: 'ใบสั่งซื้อนี้เพิ่งถูกชำระหรือแก้ไข กรุณารีเฟรชแล้วตรวจสอบก่อนจ่ายอีกครั้ง' });
+        }
         queueAcctRefresh('purchase_order', po._id); // จ่ายเงิน/ส่วนลด: ยอดจ่าย ส่วนลด และค้างจ่ายของ PO เปลี่ยน
 
         // บันทึก CashMovement เฉพาะถ้ามียอดจ่ายจริง
@@ -7331,8 +7703,7 @@ router.put('/accounting/po-pay/:id', async (req, res) => {
 
             const todayStart = new Date(payDate); todayStart.setHours(0, 0, 0, 0);
             const todayEnd = new Date(payDate); todayEnd.setHours(23, 59, 59, 999);
-            const count = await CashMovement.countDocuments({ created_at: { $gte: todayStart, $lte: todayEnd } });
-            const txn_id = `TXN-${dateStr}-${String(count + 1).padStart(4, '0')}`;
+            const txn_id = await nextDocNo(CashMovement, 'transaction_id', `TXN-${dateStr}-`);
 
             const cashMove = new CashMovement({
                 transaction_id: txn_id,
@@ -7384,11 +7755,10 @@ router.put('/accounting/po-pay/:id', async (req, res) => {
 // GET /api/accounting/po-payments/:id
 router.get('/accounting/po-payments/:id', async (req, res) => {
     try {
-        if (!req.user.permissions.view_finance && !req.user.permissions.manage_finance) {
-            // ลองให้ผู้จัดการ/เจ้าของร้านหรือผู้มีสิทธิ์อื่นๆ ดูได้
-            if (req.user.role !== 'เจ้าของร้าน' && req.user.role !== 'ผู้จัดการ') {
-                return res.status(403).json({ success: false, message: 'ไม่มีสิทธิ์ในการดูข้อมูลการชำระเงิน' });
-            }
+        // ประวัติจ่ายเงิน PO: ต้องมีสิทธิ์ด้านการเงิน/PO จริง (เดิมเปิดให้ทั้งตำแหน่งผู้จัดการโดยไม่ดูสิทธิ์)
+        const pp = req.user.permissions || {};
+        if (!(pp.view_finance || pp.manage_finance || pp.pay_po || pp.manage_po || pp.view_po_dashboard || pp.receive_po)) {
+            return res.status(403).json({ success: false, message: 'ไม่มีสิทธิ์ในการดูข้อมูลการชำระเงิน' });
         }
 
         const payments = await CashMovement.find({ reference_id: req.params.id })
@@ -7462,6 +7832,10 @@ router.put('/accounting/receivables/:id/settle', async (req, res) => {
         const receivable = await FinanceReceivable.findById(req.params.id).populate('transaction_id');
         if (!receivable) {
             return res.status(404).json({ success: false, message: 'ไม่พบรายการลูกหนี้ที่ระบุ' });
+        }
+
+        if (receivable.transaction_id && receivable.transaction_id.status === 'ยกเลิกแล้ว') {
+            return res.status(400).json({ success: false, message: 'บิลของรายการนี้ถูกยกเลิกแล้ว รับเงินหรือเปลี่ยนสถานะไม่ได้' });
         }
 
         if (receivable.status === 'ชำระแล้ว' && targetStatus === 'ชำระแล้ว') {
@@ -7653,6 +8027,10 @@ router.post('/finance/payout/:id', async (req, res) => {
             return res.status(404).json({ success: false, message: 'ไม่พบรายการลูกหนี้ที่ระบุ' });
         }
 
+        if (receivable.transaction_id && receivable.transaction_id.status === 'ยกเลิกแล้ว') {
+            return res.status(400).json({ success: false, message: 'บิลของรายการนี้ถูกยกเลิกแล้ว รับเงินหรือเปลี่ยนสถานะไม่ได้' });
+        }
+
         if (receivable.status === 'ได้รับเงินครบแล้ว') {
             return res.status(400).json({ success: false, message: 'รายการนี้ได้รับการชำระเงินเรียบร้อยแล้ว' });
         }
@@ -7694,15 +8072,15 @@ router.post('/stock-audit/sessions', async (req, res) => {
         const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
         const todayEnd = new Date(); todayEnd.setHours(23, 59, 59, 999);
 
+        // 1 วัน 1 สาขา 1 รอบ — รอบที่อนุมัติ/ปิดแล้วก็นับว่าเปิดไปแล้ว
         const existingToday = await StockAuditSession.findOne({
             branch_id: branchId,
-            session_date: { $gte: todayStart, $lte: todayEnd },
-            status: { $in: ['กำลังตรวจนับ', 'รอการอนุมัติ'] }
+            session_date: { $gte: todayStart, $lte: todayEnd }
         });
         if (existingToday) {
             return res.status(400).json({
                 success: false,
-                message: 'มีรอบการตรวจนับสต็อกที่ยังไม่เสร็จสมบูรณ์ของวันนี้อยู่แล้ว กรุณาดำเนินการต่อจาก session เดิม',
+                message: 'วันนี้สาขานี้เปิดรอบตรวจนับแล้ว (เปิดได้วันละ 1 รอบ)',
                 data: existingToday
             });
         }
@@ -7954,6 +8332,7 @@ router.post('/stock-audit/sessions/:id/scan', async (req, res) => {
             scan_notes: scan_notes || '', scan_status: 'รอตรวจสอบ', is_expected: isExpected
         });
         if (!isRecheck) await StockAuditSession.findByIdAndUpdate(session._id, { $inc: { total_items_scanned: 1 } });
+        await logActivity(req, 'CREATE', 'STOCK_AUDIT', `${isRecheck ? 'สแกนตรวจใหม่' : 'สแกน'} IMEI ${imeiClean}${isExpected ? '' : ' (ไม่พบในคลังสาขา)'}`, null, newItem._id);
 
         res.status(201).json({
             success: true,
@@ -7980,6 +8359,7 @@ router.delete('/stock-audit/sessions/:id/scan/:imei', async (req, res) => {
         if (!item) return res.status(404).json({ success: false, message: 'ไม่พบรายการ IMEI ที่ระบุในรอบนี้' });
 
         await StockAuditSession.findByIdAndUpdate(session._id, { $inc: { total_items_scanned: -1 } });
+        await logActivity(req, 'DELETE', 'STOCK_AUDIT', `ลบรายการสแกน IMEI ${req.params.imei}`, null, item._id);
         res.json({ success: true, message: `ลบรายการ IMEI ${req.params.imei} สำเร็จ` });
     } catch (error) {
         console.error('API Error DELETE /api/stock-audit/sessions/:id/scan/:imei:', error);
@@ -8108,6 +8488,7 @@ router.post('/stock-audit/sessions/:id/close', async (req, res) => {
 
         const items = await StockAuditItem.find({ session_id: session._id });
         const summary = { passed: items.filter(i => i.scan_status === 'ผ่าน').length, failed: items.filter(i => i.scan_status === 'ไม่ผ่าน').length };
+        await logActivity(req, 'APPROVE', 'STOCK_AUDIT', `ปิดรอบตรวจนับสต็อก (ผ่าน ${summary.passed} · ไม่ผ่าน ${summary.failed})`, null, session._id, summary);
         res.json({ success: true, message: 'ปิดรอบตรวจนับสต็อกสำเร็จ', data: session, summary });
     } catch (error) {
         console.error('API Error POST /api/stock-audit/sessions/:id/close:', error);
@@ -8176,7 +8557,7 @@ router.get('/deposits', async (req, res) => {
 
         // ค้นหาตามชื่อลูกค้า หรือเบอร์โทร
         if (req.query.search) {
-            const searchRegex = new RegExp(req.query.search.trim(), 'i');
+            const searchRegex = new RegExp(escapeRegexText(req.query.search.trim()), 'i');
             query.$or = [
                 { customer_name: searchRegex },
                 { customer_phone: searchRegex }
@@ -8234,6 +8615,7 @@ router.get('/deposits/history', async (req, res) => {
             'รอดำเนินการ': 'รอดำเนินการ',
             'ยึดมัดจำ': 'ยึดมัดจำ',
             'ยกเลิก (คืนเงิน)': 'ยกเลิก',
+            'ยกเลิก (ไม่คืนเงิน)': 'ยกเลิก',
             'รับเครื่อง': 'สำเร็จ',
             'เปลี่ยนเป็นอุปกรณ์เสริม': 'สำเร็จ',
             'สำเร็จ (ไม่พบบิลขาย)': 'สำเร็จ'
@@ -8287,7 +8669,7 @@ router.get('/deposits/history', async (req, res) => {
 
                 if (d.status === 'รอดำเนินการ') outcome = 'รอดำเนินการ';
                 else if (d.status === 'ยึดมัดจำ') outcome = 'ยึดมัดจำ';
-                else if (d.status === 'ยกเลิก') outcome = 'ยกเลิก (คืนเงิน)';
+                else if (d.status === 'ยกเลิก') outcome = d.cancel_refund === false ? 'ยกเลิก (ไม่คืนเงิน)' : 'ยกเลิก (คืนเงิน)';
                 else if (!txn) outcome = 'สำเร็จ (ไม่พบบิลขาย)';
                 else {
                     billNumber = txn.receipt_number;
@@ -8323,8 +8705,8 @@ router.get('/deposits/history', async (req, res) => {
                     bill_cancelled: billCancelled,
                     applied_amount: appliedAmount,
                     excess_amount: excessAmount,
-                    forfeited_amount: d.status === 'ยึดมัดจำ' ? amount : 0,
-                    refunded_amount: d.status === 'ยกเลิก' ? amount : 0,
+                    forfeited_amount: (d.status === 'ยึดมัดจำ' || (d.status === 'ยกเลิก' && d.cancel_refund === false)) ? amount : 0,
+                    refunded_amount: (d.status === 'ยกเลิก' && d.cancel_refund !== false) ? amount : 0,
                     branch_name: d.branch_id && d.branch_id.name ? d.branch_id.name : '',
                     created_by_name: d.created_by && d.created_by.name ? d.created_by.name : ''
                 };
@@ -8386,6 +8768,29 @@ router.get('/deposits/history', async (req, res) => {
 });
 
 // POST /api/deposits — บันทึกใบจองมัดจำใหม่
+// ยอดเงินของใบมัดจำ: ราคาสินค้าและยอดมัดจำต้องมากกว่า 0 ยอดเงินสด/โอนต้องไม่ติดลบ (ตรวจเฉพาะช่องที่ส่งมา)
+const depositAmountError = (data) => {
+    const rules = [['product_price', 'ราคาสินค้า', true], ['deposit_amount', 'ยอดมัดจำ', true], ['cash_amount', 'ยอดเงินสด', false], ['transfer_amount', 'ยอดเงินโอน', false]];
+    for (const [key, label, positive] of rules) {
+        const raw = data[key];
+        if (raw === undefined || raw === null || raw === '') continue;
+        const n = Number(raw);
+        if (!Number.isFinite(n) || n < 0 || (positive && n === 0)) return `${label}ต้องเป็นตัวเลข${positive ? 'มากกว่า 0' : 'ไม่ติดลบ'}`;
+        if (n > MAX_MONEY) return `${label}ต้องไม่เกิน ${MAX_MONEY.toLocaleString('th-TH')} บาท`;
+    }
+    // ข้อความยาวเกินจริง
+    const lens = [['customer_name', 'ชื่อลูกค้า', 200], ['customer_phone', 'เบอร์โทร', 20], ['product_name', 'ชื่อสินค้า', 200], ['notes', 'หมายเหตุ', 1000]];
+    for (const [key, label, max] of lens) {
+        if (data[key] !== undefined && data[key] !== null && String(data[key]).length > max) return `${label}ยาวเกิน ${max} ตัวอักษร`;
+    }
+    const price = Number(data.product_price), dep = Number(data.deposit_amount);
+    if (Number.isFinite(price) && Number.isFinite(dep) && dep > price) return 'ยอดมัดจำต้องไม่มากกว่าราคาสินค้า';
+    // ถ้าระบุยอดเงินสด/โอนมา ผลรวมต้องเท่ายอดมัดจำ
+    const cash = Number(data.cash_amount) || 0, tr = Number(data.transfer_amount) || 0;
+    if ((cash > 0 || tr > 0) && Number.isFinite(dep) && Math.abs(cash + tr - dep) > 0.01) return 'ยอดเงินสด + เงินโอน ต้องเท่ากับยอดมัดจำ';
+    return '';
+};
+
 router.post('/deposits', async (req, res) => {
     try {
         if (!req.user.permissions || !req.user.permissions.manage_deposits) {
@@ -8405,6 +8810,8 @@ router.post('/deposits', async (req, res) => {
         if (product_id && !mongoose.Types.ObjectId.isValid(product_id)) {
             return res.status(400).json({ success: false, message: 'รหัสสินค้าไม่ถูกต้อง' });
         }
+        const amountError = depositAmountError(req.body);
+        if (amountError) return res.status(400).json({ success: false, message: amountError });
 
         const userBranchId = req.user.branch_id ? req.user.branch_id.toString() : '';
         if (!userBranchId) return res.status(400).json({ success: false, message: 'ไม่พบข้อมูลสาขาของผู้ใช้' });
@@ -8416,8 +8823,7 @@ router.post('/deposits', async (req, res) => {
             String(now.getDate()).padStart(2, '0');
         const todayStart = new Date(now); todayStart.setHours(0, 0, 0, 0);
         const todayEnd = new Date(now); todayEnd.setHours(23, 59, 59, 999);
-        const count = await Deposit.countDocuments({ createdAt: { $gte: todayStart, $lte: todayEnd } });
-        const deposit_number = `DEP-${dateStr}-${String(count + 1).padStart(4, '0')}`;
+        const deposit_number = await nextDocNo(Deposit, 'deposit_number', `DEP-${dateStr}-`);
 
         const remaining_amount = Math.max(0, Number(product_price) - Number(deposit_amount));
 
@@ -8446,8 +8852,7 @@ router.post('/deposits', async (req, res) => {
 
         // บันทึกเงินมัดจำลงในตารางเงินบัญชีหมุนเวียน (CashMovement)
         if (Number(deposit_amount) > 0) {
-            const countMove = await CashMovement.countDocuments({ created_at: { $gte: todayStart, $lte: todayEnd } });
-            const txn_id = `TXN-${dateStr}-${String(countMove + 1).padStart(4, '0')}`;
+            const txn_id = await nextDocNo(CashMovement, 'transaction_id', `TXN-${dateStr}-`);
 
             const cashMove = new CashMovement({
                 transaction_id: txn_id,
@@ -8489,6 +8894,9 @@ router.put('/deposits/:id', async (req, res) => {
         if (deposit.status !== 'รอดำเนินการ') {
             return res.status(400).json({ success: false, message: 'ไม่สามารถแก้ไขใบมัดจำที่เสร็จสมบูรณ์หรือยกเลิกแล้วได้' });
         }
+
+        const amountError = depositAmountError(req.body);
+        if (amountError) return res.status(400).json({ success: false, message: amountError });
 
         if (customer_name) deposit.customer_name = customer_name;
         if (customer_phone) deposit.customer_phone = customer_phone;
@@ -8674,9 +9082,8 @@ router.put('/deposits/:id/complete', async (req, res) => {
             if (diffAmount > 0) {
                 const todayStart = new Date(now); todayStart.setHours(0, 0, 0, 0);
                 const todayEnd = new Date(now); todayEnd.setHours(23, 59, 59, 999);
-                const count = await CashMovement.countDocuments({ created_at: { $gte: todayStart, $lte: todayEnd } });
                 const txnDateStr = now.getFullYear() + String(now.getMonth() + 1).padStart(2, '0') + String(now.getDate()).padStart(2, '0');
-                const txn_id = `TXN-${txnDateStr}-${String(count + 1).padStart(4, '0')}`;
+                const txn_id = await nextDocNo(CashMovement, 'transaction_id', `TXN-${txnDateStr}-`);
 
                 const cashMove = new CashMovement({
                     transaction_id: txn_id,
@@ -8722,6 +9129,8 @@ router.put('/deposits/:id/cancel', async (req, res) => {
             return res.status(403).json({ success: false, message: 'ไม่มีสิทธิ์ในการยกเลิกรายการมัดจำ' });
         }
         const { reason } = req.body;
+        // refund: true/ไม่ส่ง = คืนเงินมัดจำเต็มจำนวน · false = ไม่คืน ร้านยึดเป็นรายได้ (ต้องส่งมาชัดเจนว่า false เท่านั้นจึงไม่คืน)
+        const refund = !(req.body.refund === false || req.body.refund === 'false');
 
         const deposit = await Deposit.findById(req.params.id);
         if (!deposit) return res.status(404).json({ success: false, message: 'ไม่พบรายการมัดจำที่ระบุ' });
@@ -8733,15 +9142,38 @@ router.put('/deposits/:id/cancel', async (req, res) => {
         // ยกเลิกแบบ atomic: ถ้าระหว่างนี้ใบถูกนำไปขาย/ส่งมอบ/ยึดไปแล้ว จะไม่ทับเป็น "ยกเลิก" (กันคืนเงินซ้ำ)
         const cancelled = await Deposit.findOneAndUpdate(
             { _id: deposit._id, status: 'รอดำเนินการ' },
-            { $set: { status: 'ยกเลิก', cancelled_by: req.user.employee_id, cancelled_at: new Date(), cancel_reason: reason || 'ไม่ระบุ' } },
+            { $set: { status: 'ยกเลิก', cancelled_by: req.user.employee_id, cancelled_at: new Date(), cancel_reason: reason || 'ไม่ระบุ', cancel_refund: refund } },
             { new: true }
         );
         if (!cancelled) {
             return res.status(409).json({ success: false, message: 'ใบมัดจำนี้ถูกดำเนินการหรือเปลี่ยนสถานะไปแล้ว ยกเลิกไม่ได้ กรุณารีเฟรชหน้าจอ' });
         }
+        // คืนเงินมัดจำ = บันทึกรายจ่ายหักล้างรายรับที่ลงไว้ตอนรับมัดจำ (เหมือนยกเลิกบิลขาย) ไม่งั้นยอดเงินเข้าค้างทั้งที่ใบยกเลิกแล้ว
+        try {
+            const incomes = await CashMovement.find({ reference_id: deposit._id, type: 'รายรับ' }).lean();
+            const reversed = await CashMovement.countDocuments({ reference_id: deposit._id, type: 'รายจ่าย' });
+            if (refund && incomes.length && !reversed) {
+                const at = new Date();
+                const ymd = at.getFullYear() + String(at.getMonth() + 1).padStart(2, '0') + String(at.getDate()).padStart(2, '0');
+                for (const income of incomes) {
+                    await CashMovement.create({
+                        transaction_id: await nextDocNo(CashMovement, 'transaction_id', `TXN-${ymd}-`),
+                        type: 'รายจ่าย',
+                        category: income.category,
+                        amount: income.amount,
+                        reference_id: deposit._id,
+                        recorded_by: req.user.employee_id,
+                        created_at: at
+                    });
+                }
+            }
+        } catch (err) {
+            console.error(`[DEPOSIT] กลับรายการเงินของใบมัดจำ ${deposit.deposit_number} ไม่สำเร็จ:`, err);
+            await logActivity(req, 'UPDATE', 'DEPOSIT', `ยกเลิกใบมัดจำ ${deposit.deposit_number} แล้ว แต่กลับรายการเงินไม่สำเร็จ ต้องตรวจสอบเอง`, deposit.deposit_number, deposit._id);
+        }
         queueAcctRefresh('deposit', deposit._id); // ยกเลิก = คืนเงินมัดจำ (รายการ "คืนเงินมัดจำ")
 
-        await logActivity(req, 'CANCEL', 'DEPOSIT', `ยกเลิกใบมัดจำสินค้า เลขที่ ${deposit.deposit_number} เนื่องจาก: ${reason || 'ไม่ระบุ'}`, deposit.deposit_number, deposit._id);
+        await logActivity(req, 'CANCEL', 'DEPOSIT', `ยกเลิกใบมัดจำสินค้า เลขที่ ${deposit.deposit_number} (${refund ? 'คืนเงินมัดจำเต็มจำนวน' : 'ไม่คืนเงิน ยึดเป็นรายได้'}) เนื่องจาก: ${reason || 'ไม่ระบุ'}`, deposit.deposit_number, deposit._id);
 
         res.json({ success: true, message: 'ยกเลิกรายการมัดจำสำเร็จ', data: cancelled });
     } catch (error) {
@@ -8839,25 +9271,44 @@ router.get('/stock-requests', async (req, res) => {
     }
 });
 
+// จัดกลุ่มสินค้าตามชื่อ พร้อมบอกว่าชื่อนั้นเป็นอุปกรณ์เสริมหรือเครื่อง คืน [{ name, code, is_accessory }]
+// เป็นอุปกรณ์เสริมเมื่อ: ประเภทชื่อ "อุปกรณ์เสริม" หรือทุก record ของชื่อนั้นหน่วย "ชิ้น" ไม่มีความจุ สภาพเครื่อง และ IMEI
+// (จะดูแค่ชื่อประเภทไม่ได้ เพราะอุปกรณ์เสริมอาจถูกตั้งประเภทอื่น และจะดูแค่หน่วยไม่ได้ เพราะมีเครื่องจริงที่ตั้งหน่วยเป็น "ชิ้น")
+const groupProductNamesByKind = async (match) => {
+    const md = await mdCache.get();
+    const accTypeIds = [...md.maps.productTypes.values()].filter(t => t.name === 'อุปกรณ์เสริม').map(t => t._id);
+    const pieceUnitIds = [...md.maps.productUnits.values()].filter(u => u.name === 'ชิ้น').map(u => u._id);
+    const isEmpty = (field) => ({ $eq: [{ $ifNull: [field, null] }, null] });
+    const imeiCount = { $sum: { $map: {
+        input: { $ifNull: ['$stock_balances', []] }, as: 'b',
+        in: { $size: { $ifNull: ['$$b.imeis', []] } }
+    } } };
+    const rows = await Product.aggregate([
+        { $match: match },
+        { $group: {
+            _id: '$name',
+            code: { $first: '$product_code' },
+            accType: { $max: { $cond: [{ $in: ['$type_id', accTypeIds] }, 1, 0] } },
+            allPiece: { $min: { $cond: [{ $and: [
+                { $in: ['$unit_id', pieceUnitIds] },
+                isEmpty('$capacity_id'),
+                isEmpty('$condition_id'),
+                { $eq: [imeiCount, 0] }
+            ] }, 1, 0] } }
+        } },
+        { $sort: { _id: 1 } },
+        { $limit: 5000 }
+    ]);
+    return rows.map(r => ({ name: r._id, code: r.code || '', is_accessory: r.accType === 1 || r.allPiece === 1 }));
+};
+
 // GET /api/stock-requests/product-options — รายชื่อสินค้าสำหรับ dropdown ค้นหาในฟอร์มแจ้งเบิก (ชื่อ + รหัสเท่านั้น)
 router.get('/stock-requests/product-options', async (req, res) => {
     try {
         if (!hasPerm(req, 'request_stock')) {
             return res.status(403).json({ success: false, message: 'คุณไม่มีสิทธิ์แจ้งเบิกสินค้า' });
         }
-        // แยกเครื่อง/อุปกรณ์เสริมตามประเภทสินค้า "อุปกรณ์เสริม" (ที่เหลือทั้งหมดนับเป็นเครื่อง)
-        const accType = await ProductType.findOne({ name: 'อุปกรณ์เสริม' }).select('_id').lean();
-        const accId = accType ? accType._id : null;
-        const rows = await Product.aggregate([
-            { $match: { name: { $nin: [null, ''] } } },
-            { $group: {
-                _id: '$name',
-                code: { $first: '$product_code' },
-                acc: { $max: { $cond: [{ $eq: ['$type_id', accId] }, 1, 0] } }
-            } },
-            { $sort: { _id: 1 } },
-            { $limit: 5000 }
-        ]);
+        const rows = await groupProductNamesByKind({ name: { $nin: [null, ''] } });
         // ตัวเลือกความจุสำหรับฟอร์มแจ้งเบิก เรียงจากน้อยไปมาก (GB ก่อน TB)
         const capRows = await ProductCapacity.find({}).select('name').lean();
         const capGb = (n) => {
@@ -8866,7 +9317,7 @@ router.get('/stock-requests/product-options', async (req, res) => {
             return parseFloat(m[1]) * (/^t/i.test(m[2] || '') ? 1024 : 1);
         };
         const capacities = capRows.map(c => c.name).filter(Boolean).sort((a, b) => capGb(a) - capGb(b));
-        res.status(200).json({ success: true, data: rows.map(r => ({ name: r._id, code: r.code || '', is_accessory: r.acc === 1 })), capacities });
+        res.status(200).json({ success: true, data: rows, capacities });
     } catch (error) {
         console.error('API Error GET /api/stock-requests/product-options:', error);
         res.status(500).json({ success: false, message: 'เกิดข้อผิดพลาดในการดึงรายชื่อสินค้า' });
@@ -8890,6 +9341,8 @@ router.post('/stock-requests', async (req, res) => {
         const title = cleanText(req.body.title, 200);
         const note = cleanText(req.body.note, 500);
         if (!title) return res.status(400).json({ success: false, message: 'กรุณาระบุชื่อรายการแจ้งเบิก' });
+        if (String(req.body.title).trim().length > 200) return res.status(400).json({ success: false, message: 'ชื่อรายการแจ้งเบิกยาวเกิน 200 ตัวอักษร' });
+        if (String(req.body.note || '').trim().length > 500) return res.status(400).json({ success: false, message: 'หมายเหตุยาวเกิน 500 ตัวอักษร' });
 
         const rawItems = Array.isArray(req.body.items) ? req.body.items : [];
         const items = rawItems.map(it => ({
@@ -8901,8 +9354,8 @@ router.post('/stock-requests', async (req, res) => {
         if (items.length === 0) return res.status(400).json({ success: false, message: 'กรุณาเพิ่มสินค้าอย่างน้อย 1 รายการ' });
         for (const it of items) {
             if (!it.product_name) return res.status(400).json({ success: false, message: 'กรุณาระบุชื่อสินค้าทุกรายการ' });
-            if (!Number.isInteger(it.quantity) || it.quantity < 1) {
-                return res.status(400).json({ success: false, message: `จำนวนของ ${it.product_name} ต้องเป็นจำนวนเต็มตั้งแต่ 1` });
+            if (!Number.isInteger(it.quantity) || it.quantity < 1 || it.quantity > MAX_QTY) {
+                return res.status(400).json({ success: false, message: `จำนวนของ ${it.product_name} ต้องเป็นจำนวนเต็มตั้งแต่ 1 ถึง ${MAX_QTY.toLocaleString('th-TH')}` });
             }
         }
 
@@ -9029,23 +9482,20 @@ router.get('/stock-requests/pending-purchase', async (req, res) => {
 
         const open = rows.filter(r => (r.items || []).some(i => srRemainingToOrder(i) > 0));
 
-        // แยกเครื่อง/อุปกรณ์เสริม จากหมวดหมู่ของสินค้า (หมวด "อุปกรณ์เสริม")
+        // แยกเครื่อง/อุปกรณ์เสริม ด้วยเกณฑ์เดียวกับ dropdown ในฟอร์มแจ้งเบิก
         const names = [...new Set(open.flatMap(r => r.items.map(i => i.product_name)).filter(Boolean))];
         const kindByName = new Map();
         // ความจุ: คำขอเบิกไม่ได้เก็บความจุ จึงดึงจากสินค้าในระบบที่ชื่อตรงกัน (ชื่อเดียวมีหลายความจุ = แสดงทุกค่า)
         const capsByName = new Map();
         if (names.length) {
-            const [prods, types, caps] = await Promise.all([
-                Product.find({ name: { $in: names } }).select('name type_id capacity_id').lean(),
-                ProductType.find({}).select('name').lean(),
+            const [prods, kinds, caps] = await Promise.all([
+                Product.find({ name: { $in: names } }).select('name capacity_id').lean(),
+                groupProductNamesByKind({ name: { $in: names } }),
                 ProductCapacity.find({}).select('name').lean()
             ]);
-            const typeName = new Map(types.map(t => [String(t._id), t.name]));
+            kinds.forEach(k => kindByName.set(k.name, k.is_accessory ? 'accessory' : 'device'));
             const capName = new Map(caps.map(c => [String(c._id), c.name]));
             prods.forEach(p => {
-                if (!kindByName.has(p.name)) {
-                    kindByName.set(p.name, typeName.get(String(p.type_id)) === 'อุปกรณ์เสริม' ? 'accessory' : 'device');
-                }
                 const cn = p.capacity_id ? capName.get(String(p.capacity_id)) : '';
                 if (cn) {
                     if (!capsByName.has(p.name)) capsByName.set(p.name, new Set());
@@ -9440,20 +9890,22 @@ const accCountResult = (it) => {
 };
 
 // อุปกรณ์เสริมที่สาขามีของจริง (quantity > 0, ไม่ผูก IMEI)
-// ยึดประเภทสินค้า "อุปกรณ์เสริม" เป็นหลัก — ห้ามใช้หน่วยอย่างเดียว เพราะมีเครื่องจริงที่ตั้งหน่วยเป็น "ชิ้น"
-// (เจอตอนทดสอบ: IPhone 11 Pro Max / IPhone 13 สาขาพังงา ประเภท IPhone แต่หน่วยชิ้น)
-// ใช้เกณฑ์หน่วยเฉพาะสินค้าที่ไม่มีประเภทและไม่มีสภาพเครื่อง (มือ1/มือ2) เท่านั้น ไม่นับสินค้าที่ไม่มีหน่วยเลย เพราะอาจเป็นเครื่อง
+// นับประเภทสินค้า "อุปกรณ์เสริม" และสินค้าประเภทอื่นที่หน่วย "ชิ้น" ไม่มีความจุ สภาพเครื่อง และ IMEI (เกณฑ์เดียวกับฟอร์มแจ้งเบิก)
+// ห้ามใช้หน่วยอย่างเดียว เพราะมีเครื่องจริงที่ตั้งหน่วยเป็น "ชิ้น" (เจอตอนทดสอบ: IPhone 11 Pro Max / IPhone 13 สาขาพังงา)
+// สินค้าที่ไม่มีประเภทใช้เกณฑ์เดิม: ไม่มีสภาพเครื่อง และหน่วยไม่ใช่ "เครื่อง" (ไม่นับสินค้าที่ไม่มีหน่วยเลย เพราะอาจเป็นเครื่อง)
 // คืน Map<productId, { product_id, product_code, product_name, color_name, system_qty }>
 const loadBranchAccessories = async (branchId, productIds = null) => {
     const md = await mdCache.get();
     const accTypeIds = [...md.maps.productTypes.values()].filter(t => t.name === 'อุปกรณ์เสริม').map(t => t._id);
     const deviceUnitIds = [...md.maps.productUnits.values()].filter(u => u.name === 'เครื่อง').map(u => u._id);
+    const pieceUnitIds = [...md.maps.productUnits.values()].filter(u => u.name === 'ชิ้น').map(u => u._id);
     const bId = new mongoose.Types.ObjectId(String(branchId));
     const filter = {
         stock_balances: { $elemMatch: { branch_id: bId, quantity: { $gt: 0 } } },
         $or: [
             { type_id: { $in: accTypeIds } },
-            { type_id: null, condition_id: null, unit_id: { $nin: [...deviceUnitIds, null] } }
+            { type_id: null, condition_id: null, unit_id: { $nin: [...deviceUnitIds, null] } },
+            { unit_id: { $in: pieceUnitIds }, capacity_id: null, condition_id: null, 'stock_balances.imeis.0': { $exists: false } }
         ]
     };
     if (productIds) filter._id = { $in: productIds };
@@ -9620,7 +10072,14 @@ router.get('/accessory-counts/open-options', async (req, res) => {
 
 // POST /api/accessory-counts/open — ผู้ตรวจกด "เปิดนับสต็อก": สร้างใบสถานะ "รอการนับสต็อก" ให้สาขา (ยังไม่มีรายการ)
 // สาขาเห็นเป็นแถวในหน้านับสต็อก แล้วกด "นับสต็อกใหม่" เพื่อกรอกจำนวน
-router.post('/accessory-counts/open', async (req, res) => {
+// เปิดนับทีละคำขอ: กดพร้อมกันคำขอหลังจะเห็นใบค้างที่คำขอแรกสร้าง (คิวใน process เดียว)
+let accOpenQueue = Promise.resolve();
+const oneAtATime = (req, res, next) => {
+    const turn = accOpenQueue;
+    accOpenQueue = new Promise(done => turn.then(() => { if (res.destroyed) return done(); res.once('close', done); next(); }));
+};
+
+router.post('/accessory-counts/open', oneAtATime, async (req, res) => {
     try {
         if (!hasPerm(req, 'audit_accessory_stock')) {
             return res.status(403).json({ success: false, message: 'คุณไม่มีสิทธิ์เปิดนับสต็อกอุปกรณ์เสริม' });
@@ -9661,6 +10120,29 @@ router.post('/accessory-counts/open', async (req, res) => {
     } catch (error) {
         console.error('API Error POST /api/accessory-counts/open:', error);
         res.status(500).json({ success: false, message: 'เกิดข้อผิดพลาดในการเปิดนับสต็อก' });
+    }
+});
+
+// POST /api/accessory-counts/close — ผู้ตรวจกด "ปิดนับสต็อก": ยกเลิกใบสถานะ "รอการนับสต็อก" ของสาขาที่เลือก
+// ลบได้เฉพาะใบที่สาขายังไม่ได้นับ (ยังไม่มีผลนับ) — ใบที่ส่งผลแล้ว/รอตรวจ/ตรวจสอบใหม่/เสร็จสิ้น ไม่แตะ
+router.post('/accessory-counts/close', async (req, res) => {
+    try {
+        if (!hasPerm(req, 'audit_accessory_stock')) {
+            return res.status(403).json({ success: false, message: 'คุณไม่มีสิทธิ์ปิดนับสต็อกอุปกรณ์เสริม' });
+        }
+        const ids = (Array.isArray(req.body.branch_ids) ? req.body.branch_ids : []).map(String).filter(id => mongoose.Types.ObjectId.isValid(id));
+        if (!ids.length) return res.status(400).json({ success: false, message: 'กรุณาเลือกสาขาอย่างน้อย 1 สาขา' });
+        const docs = await AccessoryCount.find({ branch_id: { $in: ids }, status: 'waiting' }).select('count_no branch_id').lean();
+        if (!docs.length) return res.status(409).json({ success: false, message: 'สาขาที่เลือกไม่มีใบ "รอการนับสต็อก" ให้ปิด (อาจมีสาขานับแล้ว กรุณารีเฟรช)' });
+        // กรอง status ซ้ำตอนลบ กันสาขาเพิ่งส่งผลนับระหว่างนี้
+        const del = await AccessoryCount.deleteMany({ _id: { $in: docs.map(d => d._id) }, status: 'waiting' });
+        const md = await mdCache.get();
+        const names = docs.map(d => (md.maps.branches.get(String(d.branch_id)) || {}).name || '-').join(', ');
+        await logActivity(req, 'DELETE', 'AccessoryCount', `ปิดนับสต็อกอุปกรณ์เสริม ${del.deletedCount} สาขา (${names})`, docs[0].count_no, docs[0]._id);
+        res.status(200).json({ success: true, message: `ปิดนับสต็อก ${del.deletedCount} สาขาแล้ว`, data: { closed: del.deletedCount } });
+    } catch (error) {
+        console.error('API Error POST /api/accessory-counts/close:', error);
+        res.status(500).json({ success: false, message: 'เกิดข้อผิดพลาดในการปิดนับสต็อก' });
     }
 });
 

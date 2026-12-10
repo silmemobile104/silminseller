@@ -44,7 +44,24 @@ app.use((req, res, next) => {
 // version-busting อยู่แล้ว (PAGE_SCRIPT_VERSION / VIEW_FRAGMENT_VERSION ใน script.js, ?v= ของ style.css)
 // แต่ index.html เองไม่มี query string ห่อไว้ (มันคือตัวที่ประกาศ ?v= ให้ไฟล์อื่น) จึงต้องกัน cache แยก
 // ไม่งั้น deploy ใหม่แล้ว browser เก่ายังเสิร์ฟ index.html เดิมจาก disk cache พร้อม ?v= เดิมตลอดไป
-app.use(express.static(__dirname, {
+// เสิร์ฟเฉพาะไฟล์หน้าจอ — โฟลเดอร์โปรเจกต์มีโค้ดหลังบ้าน เครื่องมือ และไฟล์สำรองข้อมูลปนอยู่ ห้ามเปิดทั้งโฟลเดอร์
+// เพิ่มโฟลเดอร์/หน้าใหม่ที่เบราว์เซอร์ต้องโหลด ต้องมาเพิ่มในรายการนี้
+const PUBLIC_DIRS = /^\/(js|views|vendor|icon|icons_img|dist)\//;
+const PUBLIC_FILES = new Set([
+    '/', '/index.html', '/script.js', '/script.js.map', '/style.css', '/tailwind.css', '/sw.js',
+    '/receipt-rc.html', '/receipt-template.html', '/transfer-document.html', '/document_tranfer.html',
+    '/po-print.html', '/barcode-print.html',
+    '/node_modules/axe-core/axe.min.js' // ใช้ตรวจ accessibility (ดู CLAUDE.md)
+]);
+const PUBLIC_ROOT_IMAGE = /^\/[^/]+\.(png|jpe?g|svg|ico|webp|gif)$/i;
+const isPublicPath = (urlPath) => {
+    let p;
+    try { p = decodeURIComponent(urlPath); } catch (e) { return false; }
+    if (p.includes('..') || p.includes('\\')) return false;
+    return PUBLIC_FILES.has(p) || PUBLIC_DIRS.test(p) || PUBLIC_ROOT_IMAGE.test(p);
+};
+
+const serveStatic = express.static(__dirname, {
     maxAge: '1y',
     setHeaders: (res, filePath) => {
         if (filePath === path.join(__dirname, 'index.html')) {
@@ -56,7 +73,8 @@ app.use(express.static(__dirname, {
             res.setHeader('Cache-Control', 'no-cache');
         }
     }
-}));
+});
+app.use((req, res, next) => (isPublicPath(req.path) ? serveStatic(req, res, next) : next()));
 
 // ==========================================
 // Database Connection (MongoDB Atlas)

@@ -268,6 +268,33 @@ const catalogue = [
         notes: 'อนุมัติแล้วแก้ไม่ได้ เพราะของเข้าสต็อกไปแล้ว การแก้ย้อนหลังจะทำให้สต็อกกับใบแจ้งไม่ตรงกัน'
     },
 
+    {
+        key: 'stockrequest', model: 'StockRequest', title: 'คำขอเบิกสินค้าของสาขา', group: 'จัดซื้อและรับเข้า', importance: 'high',
+        purpose: 'ใบแจ้งเบิกสินค้าที่สาขาส่งมาขอจากส่วนกลาง ผ่านขั้นตอน แจ้งเบิก → จัดการคำขอ (จัดซื้อ) → เตรียมส่ง (เทคนิค) → จัดส่งแล้ว',
+        pages: ['stock-request', 'stock-request-manage', 'stock-request-tech'],
+        keyFields: [
+            { name: 'request_no', note: 'เลขที่คำขอ รูปแบบ REQ-วันที่-สุ่ม ห้ามซ้ำ' },
+            { name: 'status', note: 'pending รอตรวจสอบ / ordering กำลังสั่งซื้อ / sent_to_tech เทคนิคเตรียมของ / shipped จัดส่งแล้ว / canceled ยกเลิก' },
+            { name: 'items', note: 'รายการสินค้า มีจำนวนที่ขอ จำนวนที่ส่งให้เทคนิคเตรียม จำนวนที่ขาด และจำนวนที่จัดส่งจริง' },
+            { name: 'transfer_id', note: 'ใบโอนที่ระบบสร้างตอนจัดส่ง' }
+        ],
+        relations: ['branch', 'employee', 'transfer'],
+        notes: 'คำขอที่ส่งไม่ครบจะแตกเป็นคำขอใหม่ผูกกลับด้วย parent_request_id สต็อกจริงเปลี่ยนตอนจัดส่งผ่านใบโอนเท่านั้น'
+    },
+    {
+        key: 'accessorycount', model: 'AccessoryCount', title: 'ใบนับสต็อกอุปกรณ์เสริม', group: 'สินค้าและสต็อก', importance: 'normal',
+        purpose: 'ผลการนับสต็อกอุปกรณ์เสริมของสาขา ผู้ตรวจเปิดให้นับ สาขานับและส่ง ผู้ตรวจเทียบกับสต็อกในระบบแล้วปิดงานหรือสั่งตรวจใหม่',
+        pages: ['accessory-count', 'accessory-count-review'],
+        keyFields: [
+            { name: 'count_no, count_date', note: 'เลขที่ใบนับ (ACC-วันที่-สุ่ม) และวันที่นับเวลาไทย' },
+            { name: 'status', note: 'waiting รอสาขานับ / pending รอตรวจสอบ / recheck ตรวจสอบใหม่ / done เสร็จสิ้น' },
+            { name: 'items.counted_qty, items.system_qty', note: 'จำนวนที่สาขานับได้ เทียบกับสต็อกในระบบตอนส่งใบนับ' },
+            { name: 'items.deduction_amount', note: 'หักเงิน บันทึกเฉยๆ ไม่เชื่อมบัญชี' }
+        ],
+        relations: ['branch', 'product', 'employee'],
+        notes: 'บันทึกอย่างเดียว ไม่ปรับสต็อกและไม่เชื่อมบัญชี'
+    },
+
     // ---------- บัญชีและการเงิน ----------
     {
         key: 'cashmovement', model: 'CashMovement', title: 'เดินบัญชี (เงินเข้า-ออก)', group: 'บัญชีและการเงิน', importance: 'critical',

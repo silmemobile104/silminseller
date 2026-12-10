@@ -3,6 +3,7 @@ const router = express.Router();
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 const models = require('../models');
+const { requireActiveAccount } = require('../utils/accountStatus');
 const { catalogue, GROUPS, IMPORTANCE } = require('../utils/dbCatalogue');
 
 // ============================================
@@ -20,6 +21,7 @@ function verifyToken(req, res, next) {
     }
 }
 router.use(verifyToken);
+router.use(requireActiveAccount);
 
 // ============================================
 // Middleware: ต้องมีสิทธิ์ manage_database

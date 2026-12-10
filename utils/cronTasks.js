@@ -1,6 +1,13 @@
 const { Branch, StockAuditSession, Product } = require('../models');
 
-async function generateDailySessionsForAllBranches() {
+// กันสร้างซ้ำ: ถ้ากำลังสร้างอยู่ (เช่น ตอนเปิดเซิร์ฟเวอร์ชนกับผู้ตรวจเปิดหน้า) ให้รอรอบเดิมแทนการรันซ้อน
+let generating = null;
+function generateDailySessionsForAllBranches() {
+    if (!generating) generating = runDailySessionGeneration().finally(() => { generating = null; });
+    return generating;
+}
+
+async function runDailySessionGeneration() {
     try {
         console.log('[Scheduler] Starting daily stock audit session generation for all branches...');
         const branches = await Branch.find({});
@@ -9,14 +16,14 @@ async function generateDailySessionsForAllBranches() {
         const todayEnd   = new Date(); todayEnd.setHours(23,59,59,999);
         
         for (const b of branches) {
+            // 1 วัน 1 สาขา 1 รอบ: มีรอบของวันนี้แล้ว (ทุกสถานะ รวมที่อนุมัติ/ปิดแล้ว) ไม่สร้างใหม่
             const existingToday = await StockAuditSession.findOne({
                 branch_id: b._id,
-                session_date: { $gte: todayStart, $lte: todayEnd },
-                status: { $in: ['กำลังตรวจนับ', 'รอการอนุมัติ'] }
+                session_date: { $gte: todayStart, $lte: todayEnd }
             });
-            
+
             if (existingToday) {
-                console.log(`[Scheduler] Branch ${b.name} already has an active session for today.`);
+                console.log(`[Scheduler] Branch ${b.name} already has a session for today.`);
                 continue;
             }
             

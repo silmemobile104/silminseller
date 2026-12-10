@@ -107,11 +107,47 @@
             <i class="fa-solid fa-clipboard-check text-ink w-5 text-2xl text-center"></i>
             <h3 class="text-2xl text-ink">ตรวจนับสต็อกอุปกรณ์เสริม</h3>
         </div>
-        <button id="btn-acr-open-count" type="button"
-            class="px-4 py-2 bg-primary hover:bg-primary-pressed text-on-primary font-medium rounded-xl transition-all flex items-center gap-2 w-fit cursor-pointer">
-            <i class="fa-solid fa-plus"></i>
-            <p>เปิดนับสต็อก</p>
-        </button>
+        <div class="flex flex-wrap items-center gap-3">
+            <button id="btn-acr-close-count" type="button"
+                class="px-4 py-2 bg-chip hover:bg-skeleton text-ink font-medium rounded-xl transition-all flex items-center gap-2 w-fit cursor-pointer">
+                <i class="fa-solid fa-xmark"></i>
+                <p>ปิดนับสต็อก</p>
+            </button>
+            <button id="btn-acr-open-count" type="button"
+                class="px-4 py-2 bg-primary hover:bg-primary-pressed text-on-primary font-medium rounded-xl transition-all flex items-center gap-2 w-fit cursor-pointer">
+                <i class="fa-solid fa-plus"></i>
+                <p>เปิดนับสต็อก</p>
+            </button>
+        </div>
+    </div>
+
+    <!-- โมดัลปิดนับสต็อก: ติ๊กเลือกสาขาที่จะยกเลิกใบ "รอการนับสต็อก" (ค่าเริ่มต้น = ทุกสาขาที่รอนับ) -->
+    <div id="acr-close-modal" class="fixed inset-0 z-50 hidden items-center justify-center backdrop-blur-sm opacity-0 pointer-events-none transition-opacity duration-300 p-4"
+        role="dialog" aria-modal="true" aria-labelledby="acr-close-title">
+        <div class="modal-content relative w-[95%] md:w-[480px] max-h-[90vh] flex flex-col overflow-hidden bg-elevated rounded-2xl shadow-lg border border-line-strong">
+            <div class="flex items-start justify-between gap-4 px-8 py-5 border-b border-hairline bg-panel/40">
+                <h3 id="acr-close-title" class="text-lg text-ink flex items-center gap-2">
+                    <i class="fa-solid fa-boxes-stacked text-primary"></i> ปิดนับสต็อก
+                </h3>
+                <button id="acr-close-x" type="button" aria-label="ปิด" class="text-state-danger hover:text-state-danger-soft transition-colors">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+            <div class="flex-1 overflow-y-auto px-8 py-5 space-y-3 text-sm custom-scrollbar" tabindex="0">
+                <p class="text-ink font-medium">เลือกสาขาที่ต้องการยกเลิกการนับสต็อก</p>
+                <label class="flex items-center gap-3 px-3 py-2 rounded-lg bg-field border border-line cursor-pointer">
+                    <input type="checkbox" id="acr-close-all" class="accent-primary w-4 h-4" checked>
+                    <span class="text-ink font-semibold">ทุกสาขาที่รอนับ</span>
+                    <span id="acr-close-count" class="ml-auto text-xs text-body-muted"></span>
+                </label>
+                <div id="acr-close-list" class="space-y-1"></div>
+                <p class="text-xs text-body-muted">ปิดได้เฉพาะสาขาที่ยังไม่ได้นับ (สถานะ "รอการนับสต็อก") ใบที่สาขาส่งผลนับแล้วจะไม่ถูกแตะ</p>
+            </div>
+            <div class="flex justify-end gap-3 px-8 py-4 border-t border-hairline bg-panel/20">
+                <button id="acr-close-cancel" type="button" class="px-6 py-2.5 rounded-xl bg-chip text-ink font-medium hover:bg-skeleton transition-colors">ยกเลิก</button>
+                <button id="acr-close-submit" type="button" class="px-8 py-2.5 rounded-xl bg-state-danger text-white font-bold hover:opacity-90 transition-colors">ปิดนับสต็อก</button>
+            </div>
+        </div>
     </div>
 
     <!-- โมดัลเปิดนับสต็อก: ติ๊กเลือกสาขา (ค่าเริ่มต้น = ทุกสาขาที่เปิดได้) -->

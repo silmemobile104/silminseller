@@ -5,8 +5,8 @@
 (function () {
     const OE_COLS = 6;
     const KIND = {
-        income: { label: 'รายได้', sourceLabel: 'รายได้จาก', amountClass: 'text-green-400', sign: '+', solid: 'bg-green-500 hover:bg-green-600', text: 'text-green-400', bar: 'bg-green-500' },
-        expense: { label: 'รายจ่าย', sourceLabel: 'รายจ่ายจาก', amountClass: 'text-red-400', sign: '-', solid: 'bg-red-500 hover:bg-red-600', text: 'text-red-400', bar: 'bg-red-500' }
+        income: { label: 'รายได้', categoryName: 'รายได้', paymentLabel: 'ช่องทางรับเงิน', sourceLabel: 'รายได้จาก', amountClass: 'text-green-400', sign: '+', solid: 'bg-green-500 hover:bg-green-600', text: 'text-green-400', bar: 'bg-green-500' },
+        expense: { label: 'รายจ่าย', categoryName: 'ค่าใช้จ่าย', paymentLabel: 'ช่องทางจ่ายเงิน', sourceLabel: 'รายจ่ายจาก', amountClass: 'text-red-400', sign: '-', solid: 'bg-red-500 hover:bg-red-600', text: 'text-red-400', bar: 'bg-red-500' }
     };
 
     let oeKind = 'income';
@@ -79,7 +79,19 @@
         const coa = await coaRes.json();
         if (!coa.success) throw new Error(coa.message || 'โหลดผังบัญชีไม่สำเร็จ');
         oeMaster = { categories: coa.categories, groups: coa.groups, accounts: coa.accounts };
-        fillSelect($('oe-category'), oeMaster.categories, '-- เลือกหมวด --', c => c.category_name);
+        refreshCategoryOptions();
+    }
+
+    // หมวดที่เลือกได้ขึ้นกับประเภท: รายได้ = หมวด "รายได้" · รายจ่าย = หมวด "ค่าใช้จ่าย" (ตรงกับที่ API ตรวจ)
+    function refreshCategoryOptions() {
+        const sel = $('oe-category');
+        if (!sel || !oeMaster) return;
+        const name = KIND[oeKind].categoryName;
+        const cats = oeMaster.categories.filter(c => c.category_name === name);
+        sel.innerHTML = '';
+        fillSelect(sel, cats, '-- เลือกหมวด --', c => c.category_name);
+        // มีหมวดเดียวที่ถูกต้อง เลือกให้เลย ลดขั้นตอน
+        sel.value = cats.length === 1 ? String(cats[0]._id) : '';
         refreshGroupOptions();
     }
 
@@ -110,6 +122,8 @@
         swap($('oe-history-bar'), 'bar', 'bar');
         const sourceLabel = $('oe-source-label');
         if (sourceLabel) sourceLabel.innerHTML = `${k.sourceLabel} <span class="text-red-500">*</span>`;
+        const payLabel = $('oe-payment-label');
+        if (payLabel) payLabel.innerHTML = `<i class="fa-solid fa-wallet text-ink"></i> ${k.paymentLabel} <span class="text-red-500">*</span>`;
         const formTitle = $('oe-form-title');
         if (formTitle) formTitle.innerHTML = `<i class="fa-solid fa-pen-to-square ${k.text}"></i> บันทึก${k.label}`;
         const histTitle = $('oe-history-title');
@@ -139,7 +153,10 @@
             const date = new Date(e.entry_date).toLocaleDateString('th-TH', { day: '2-digit', month: 'short', year: 'numeric' });
             return `<tr class="hover:bg-field/30 transition-colors">
                 <td class="px-6 py-4 text-ink">${oeEsc(date)}</td>
-                <td class="px-6 py-4 text-ink font-medium">${oeEsc(e.source)}</td>
+                <td class="px-6 py-4 text-ink font-medium">
+                    <div>${oeEsc(e.source)}</div>
+                    <div class="text-xs text-body-muted font-normal">${e.payment_method === 'cash' ? 'เงินสด' : (e.payment_method === 'transfer' ? 'โอน' : 'ไม่ระบุช่องทาง')}</div>
+                </td>
                 <td class="px-6 py-4 text-ink/80">
                     <div class="text-ink">${oeEsc(acc)}</div>
                     <div class="text-xs text-body-muted">${oeEsc(cat)} · ${oeEsc(group)}</div>
@@ -184,6 +201,7 @@
         if (!KIND[kind] || kind === oeKind) return;
         oeKind = kind;
         applyKindLabels();
+        refreshCategoryOptions(); // ล้างหมวด/กลุ่ม/รหัสของประเภทเดิม ไม่ให้ค่าค้างข้ามประเภท
         loadEntries();
     }
 
@@ -203,11 +221,13 @@
             category_id: $('oe-category')?.value,
             group_id: $('oe-group')?.value,
             account_id: $('oe-account')?.value,
+            payment_method: $('oe-payment')?.value,
             remark: ($('oe-remark')?.value || '').trim()
         };
         const k = KIND[oeKind];
         if (!payload.source) { showToast(`กรุณากรอก${k.sourceLabel}`, 'warning'); return; }
         if (!(payload.amount > 0)) { showToast('จำนวนเงินต้องมากกว่า 0', 'warning'); return; }
+        if (!['cash', 'transfer'].includes(payload.payment_method)) { showToast('กรุณาเลือกช่องทาง เงินสด หรือ โอน', 'warning'); return; }
         if (!payload.category_id || !payload.group_id || !payload.account_id) {
             showToast('กรุณาเลือกหมวด กลุ่มบัญชี และรหัสบัญชีให้ครบ', 'warning'); return;
         }

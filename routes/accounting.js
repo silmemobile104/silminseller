@@ -1,13 +1,16 @@
 const express = require('express');
 const router = express.Router();
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
 const mongoose = require('mongoose');
 const {
     AccountCategory, AccountGroup, AccountChart, AccountBook, AccountDocument, AccountBookLink, DisbursementVoucher, OtherEntry,
-    Employee, Branch, CashMovement, Transaction, PurchaseOrder, FinanceReceivable, AuditLog, AccountItemLink
+    Employee, Branch, CashMovement, Transaction, PurchaseOrder, FinanceReceivable, AuditLog, AccountItemLink, AccountItemEvent
 } = require('../models');
 const { uploadBufferToDriveInFolder } = require('../utils/googleDrive');
 const { ACCOUNT_ITEMS, ACCOUNT_ITEM_GROUPS, ACCOUNT_ITEM_KEYS, ACCOUNT_FLOW_LABELS } = require('../utils/accountItems');
+const { nextDocNo } = require('../utils/docNumber');
+const { requireActiveAccount } = require('../utils/accountStatus');
 const { queueRefresh: queueAcctRefresh, rebuildAll, getAccountSummary, getAccountEntries, getEntriesBySource } = require('../utils/accountEntries');
 
 
@@ -28,6 +31,7 @@ function verifyToken(req, res, next) {
     }
 }
 router.use(verifyToken);
+router.use(requireActiveAccount);
 
 // ============================================
 // Middleware: Require manage_finance permission
@@ -749,8 +753,7 @@ router.post('/disbursements', async (req, res) => {
         // payment_date can never cause a duplicate voucher_no.
         const today = new Date();
         const yearMonth = localYearMonth(today);
-        const countMonth = await DisbursementVoucher.countDocuments({ voucher_no: { $regex: `^PV-${yearMonth}-` } });
-        const voucher_no = `PV-${yearMonth}-${String(countMonth + 1).padStart(4, '0')}`;
+        const voucher_no = await nextDocNo(DisbursementVoucher, 'voucher_no', `PV-${yearMonth}-`);
 
         // Calculate VAT
         let net_amount = amount;
@@ -807,8 +810,7 @@ router.post('/disbursements', async (req, res) => {
         // ธุรกรรมอื่นที่สร้าง TXN เลขเดียวกันในช่วงเวลานั้นพอดี (transaction_id เป็น unique index)
         const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
         const todayEnd = new Date(); todayEnd.setHours(23, 59, 59, 999);
-        const cmCount = await CashMovement.countDocuments({ created_at: { $gte: todayStart, $lte: todayEnd } });
-        const cmTxnId = `TXN-${localYearMonthDay(today)}-${String(cmCount + 1).padStart(4, '0')}`;
+        const cmTxnId = await nextDocNo(CashMovement, 'transaction_id', `TXN-${localYearMonthDay(today)}-`);
 
         // Cash actually leaving the till is net_amount + vat_amount (the voucher's
         // total_amount), not the raw `amount` field — for VAT_EXCLUDED vouchers,
@@ -889,7 +891,33 @@ router.get('/other-entries', async (req, res) => {
 });
 
 // POST /api/acct/other-entries
+// กันส่งซ้ำ รวมถึงคำขอเหมือนกันที่เข้ามาพร้อมกัน และทำงานถูกต้องแม้รันหลายเซิร์ฟเวอร์พร้อมกัน
+// (ตรวจแล้วค่อยบันทึกแบบเดิมหลุดได้ เพราะทุกคำขอตรวจก่อนที่ใครจะบันทึกเสร็จ) จึงใช้ "กุญแจ" ใน MongoDB แทน:
+//   - ลายนิ้วมือของรายการ (ผู้ใช้+ประเภท+ที่มา+จำนวน+ช่องทาง+บัญชี+วันที่) เป็น _id ของเอกสารกุญแจ → insert ซ้ำไม่ได้ (unique ของ _id) ตัดสินแบบ atomic ที่ฐานข้อมูล
+//   - กุญแจหมดอายุเองใน OE_DEDUPE_MS; ถ้ากุญแจเก่าค้างอยู่ (TTL ลบไม่ทัน) ให้ยึดต่อด้วย updateOne ที่มีเงื่อนไขหมดอายุ ซึ่งมีผู้ชนะได้คนเดียว
+//   - บันทึกไม่สำเร็จ → คืนกุญแจทันที ผู้ใช้กดใหม่ได้
+const OE_DEDUPE_MS = 10000;
+let oeLockIndexReady = false;
+async function acquireOtherEntryLock(fingerprint) {
+    const col = mongoose.connection.collection('otherentry_locks');
+    if (!oeLockIndexReady) {
+        await col.createIndex({ expireAt: 1 }, { expireAfterSeconds: 60 });
+        oeLockIndexReady = true;
+    }
+    const now = new Date();
+    const expireAt = new Date(now.getTime() + OE_DEDUPE_MS);
+    const taken = await col.updateOne({ _id: fingerprint, expireAt: { $lte: now } }, { $set: { expireAt } });
+    if (taken.matchedCount === 1) return true;
+    try {
+        await col.insertOne({ _id: fingerprint, expireAt });
+        return true;
+    } catch (e) {
+        if (e && e.code === 11000) return false;
+        throw e;
+    }
+}
 router.post('/other-entries', async (req, res) => {
+    let oeLockKey = null;
     try {
         const { kind, entry_date, category_id, group_id, account_id } = req.body;
         const source = String(req.body.source || '').trim();
@@ -899,7 +927,14 @@ router.post('/other-entries', async (req, res) => {
         if (!source || !category_id || !group_id || !account_id) {
             return res.status(400).json({ success: false, message: 'กรุณากรอกข้อมูลให้ครบถ้วน' });
         }
+        const payment_method = String(req.body.payment_method || '');
+        if (!['cash', 'transfer'].includes(payment_method)) {
+            return res.status(400).json({ success: false, message: 'กรุณาเลือกช่องทาง เงินสด หรือ โอน' });
+        }
         if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ success: false, message: 'จำนวนเงินต้องมากกว่า 0' });
+        // เงินบาทมีทศนิยมได้ไม่เกิน 2 ตำแหน่ง และกันตัวเลขผิดปกติ — ไม่ปัดเองเพราะยอดที่ผู้ใช้เห็นต้องตรงกับที่บันทึก
+        if (Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-6) return res.status(400).json({ success: false, message: 'จำนวนเงินมีทศนิยมได้ไม่เกิน 2 ตำแหน่ง' });
+        if (amount > 1000000000) return res.status(400).json({ success: false, message: 'จำนวนเงินมากเกินไป' });
         if (source.length > MAX_NAME_LEN || remark.length > 500) return res.status(400).json({ success: false, message: 'ข้อความยาวเกินกำหนด' });
 
         const [category, group, account] = await Promise.all([
@@ -908,6 +943,11 @@ router.post('/other-entries', async (req, res) => {
             AccountChart.findById(account_id).lean()
         ]);
         if (!category || !group || !account) return res.status(400).json({ success: false, message: 'ไม่พบหมวด กลุ่มบัญชี หรือรหัสบัญชีที่เลือก' });
+        // หมวดต้องตรงกับประเภทรายการ: รายได้ -> หมวด "รายได้", รายจ่าย -> หมวด "ค่าใช้จ่าย" (กันรายจ่ายไปลงบัญชีรายได้)
+        const expectedCategory = kind === 'income' ? 'รายได้' : 'ค่าใช้จ่าย';
+        if (category.category_name !== expectedCategory) {
+            return res.status(400).json({ success: false, message: `${kind === 'income' ? 'รายได้' : 'รายจ่าย'}ต้องเลือกหมวด "${expectedCategory}" เท่านั้น` });
+        }
         if (String(account.category_id) !== String(category._id)) {
             return res.status(400).json({ success: false, message: 'รหัสบัญชีที่เลือกไม่อยู่ในหมวดนี้' });
         }
@@ -920,8 +960,15 @@ router.post('/other-entries', async (req, res) => {
         if (group.is_active === false) return res.status(400).json({ success: false, message: 'กลุ่มบัญชีที่เลือกถูกปิดการใช้งานแล้ว' });
         if (account.is_active === false) return res.status(400).json({ success: false, message: 'บัญชีที่เลือกถูกปิดการใช้งานแล้ว' });
 
+        if (entry_date && (!/^\d{4}-\d{2}-\d{2}$/.test(String(entry_date)) || isNaN(new Date(entry_date + 'T12:00:00')))) {
+            return res.status(400).json({ success: false, message: 'วันที่ไม่ถูกต้อง' });
+        }
+        // จองกุญแจกันส่งซ้ำ (รวมคำขอที่เข้ามาพร้อมกัน และหลายเซิร์ฟเวอร์) — ดูคำอธิบายที่ acquireOtherEntryLock
+        const lockKey = crypto.createHash('sha256').update([req.user.employee_id, kind, source, amount, payment_method, String(account._id), entry_date || ''].join('|')).digest('hex');
+        if (!(await acquireOtherEntryLock(lockKey))) return res.status(409).json({ success: false, message: 'รายการนี้เพิ่งบันทึกไปแล้ว (ส่งซ้ำ) กรุณาตรวจในประวัติก่อนบันทึกอีกครั้ง' });
+        oeLockKey = lockKey;
         const entry = await OtherEntry.create({
-            kind, source, amount, remark,
+            kind, source, amount, remark, payment_method,
             entry_date: entry_date ? new Date(entry_date + 'T12:00:00') : new Date(),
             category_id: category._id, group_id: group._id, account_id: account._id,
             branch_id: req.user.branch_id || undefined,
@@ -929,9 +976,11 @@ router.post('/other-entries', async (req, res) => {
         });
         queueAcctRefresh('other_entry', entry._id);
         const label = kind === 'income' ? 'รายได้' : 'รายจ่าย';
-        await logActivity(req, 'CREATE', 'ACCOUNTING', `บันทึก${label}อื่นๆ ${source} ${amount.toLocaleString('th-TH')} บาท (${account.account_code} ${account.account_name})`, entry._id, account.account_code);
+        await logActivity(req, 'CREATE', 'ACCOUNTING', `บันทึก${label}อื่นๆ ${source} ${amount.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} บาท (${account.account_code} ${account.account_name}) ช่องทาง${payment_method === 'cash' ? 'เงินสด' : 'เงินโอน'}`, entry._id, account.account_code);
         res.json({ success: true, entry });
     } catch (err) {
+        // บันทึกไม่สำเร็จ → คืนกุญแจ ไม่ให้การกดซ้ำถูกกันทั้งที่ยังไม่มีรายการเกิดขึ้น
+        if (oeLockKey) { try { await mongoose.connection.collection('otherentry_locks').deleteOne({ _id: oeLockKey }); } catch (_) { /* ปล่อยให้หมดอายุเอง */ } }
         res.status(500).json({ success: false, message: err.message });
     }
 });
@@ -942,7 +991,7 @@ router.delete('/other-entries/:id', async (req, res) => {
         const entry = await OtherEntry.findByIdAndDelete(req.params.id);
         if (!entry) return res.status(404).json({ success: false, message: 'ไม่พบรายการนี้' });
         queueAcctRefresh('other_entry', entry._id); // เอกสารถูกลบแล้ว -> ตัวบันทึกยอดลบยอดของมันออกให้
-        await logActivity(req, 'DELETE', 'ACCOUNTING', `ลบ${entry.kind === 'income' ? 'รายได้' : 'รายจ่าย'}อื่นๆ ${entry.source} ${entry.amount.toLocaleString('th-TH')} บาท`, entry._id);
+        await logActivity(req, 'DELETE', 'ACCOUNTING', `ลบ${entry.kind === 'income' ? 'รายได้' : 'รายจ่าย'}อื่นๆ ${entry.source} ${entry.amount.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} บาท`, entry._id);
         res.json({ success: true });
     } catch (err) {
         res.status(500).json({ success: false, message: err.message });
@@ -956,20 +1005,28 @@ router.delete('/other-entries/:id', async (req, res) => {
 // GET /api/acct/pnl-report
 // คิดจากผังบัญชีโดยตรง: หมวดรายได้ = รายได้, หมวดค่าใช้จ่าย = ค่าใช้จ่าย; ยอดของบัญชี = ผลรวมใบสำคัญจ่ายที่ลงเดบิตบัญชีนั้น
 // รายงานเรียงตามกลุ่ม (รหัสกลุ่ม) แล้วตามรหัสบัญชี — ไม่มีการตั้งค่า "รายการงบ" แยกอีกแล้ว
+// รายการที่เข้ารายงานกำไรขาดทุน (key ตาม utils/accountItems.js)
+const PNL_SALES = ['sale_device_cash', 'sale_device_finance', 'sale_accessory', 'sale_contract_fee', 'sale_icloud_fee'];
+const PNL_REVENUE = ['finance_commission', 'deposit_forfeit', 'deposit_excess_income', 'other_income'];
+const PNL_EXPENSE = ['sale_cogs', 'sale_gift', 'stock_loss', 'stock_issue_untyped', 'claim_reject_writeoff',
+    'exp_rent', 'exp_utilities', 'exp_salary', 'exp_other_accounting', 'exp_contract_prep', 'exp_other_order', 'other_expense'];
+
 router.get('/pnl-report', async (req, res) => {
     try {
-        const startDate = req.query.startDate ? new Date(req.query.startDate + 'T00:00:00') : new Date(new Date().setDate(new Date().getDate() - 30));
-        const endDate = req.query.endDate ? new Date(req.query.endDate + 'T23:59:59') : new Date();
+        const startDate = req.query.startDate ? new Date(req.query.startDate + 'T00:00:00+07:00') : new Date(new Date().setDate(new Date().getDate() - 30));
+        const endDate = req.query.endDate ? new Date(req.query.endDate + 'T23:59:59.999+07:00') : new Date();
 
-        const [categories, groups, accounts, vouchers, transactions] = await Promise.all([
+        // ยอดจากตัวเชื่อมบัญชี (AccountItemEvent) — ขอบวันตามเวลาไทย
+        const eventDate = { $gte: startDate, $lte: endDate };
+        const [categories, groups, accounts, vouchers, itemTotals] = await Promise.all([
             AccountCategory.find().lean(),
             AccountGroup.find().sort({ group_code: 1 }).lean(),
             AccountChart.find().sort({ account_code: 1 }).lean(),
             DisbursementVoucher.find({ payment_date: { $gte: startDate, $lte: endDate } }, 'debit_account_id amount').lean(),
-            Transaction.find({
-                created_at: { $gte: startDate, $lte: endDate },
-                status: { $ne: 'ยกเลิกแล้ว' }
-            }).lean()
+            AccountItemEvent.aggregate([
+                { $match: { event_date: eventDate, item_key: { $in: [...PNL_SALES, ...PNL_REVENUE, ...PNL_EXPENSE, 'sale_discount'] } } },
+                { $group: { _id: '$item_key', amount: { $sum: '$amount' } } }
+            ])
         ]);
 
         const voucherByAccount = {};
@@ -988,7 +1045,19 @@ router.get('/pnl-report', async (req, res) => {
         let totalRevenue = 0;
         let totalExpense = 0;
         let order = 0;
-        const salesRevenue = transactions.reduce((sum, t) => sum + (t.total_amount || 0), 0);
+        const itemAmount = new Map(itemTotals.map(r => [r._id, Math.round(r.amount * 100) / 100]));
+        const amountOf = (key) => itemAmount.get(key) || 0;
+        // ยอดขายสุทธิ = ราคาสินค้าและค่าธรรมเนียมในบิล หักส่วนลดท้ายบิล (บิลยกเลิกไม่มียอดอยู่แล้ว)
+        const salesRevenue = Math.round((PNL_SALES.reduce((n, k) => n + amountOf(k), 0) - amountOf('sale_discount')) * 100) / 100;
+        // รายได้/ค่าใช้จ่ายอื่นจากเอกสารของระบบ — ใบสำคัญจ่ายไม่อยู่ในชุดนี้ เพราะนับตามรหัสบัญชีด้านล่างแล้ว (กันนับซ้ำ)
+        for (const [section, keys] of [['revenue', PNL_REVENUE], ['expense', PNL_EXPENSE]]) {
+            const lines = keys.filter(k => amountOf(k) !== 0);
+            if (!lines.length) continue;
+            const total = lines.reduce((n, k) => n + amountOf(k), 0);
+            reportLines.push({ sort_order: ++order, display_name: 'ยอดจากรายการในระบบ', section, amount: total, is_bold: true, is_total_line: false, group_code: '' });
+            lines.forEach(k => reportLines.push({ sort_order: ++order, display_name: ACCOUNT_ITEMS.find(i => i.key === k).name, section, amount: amountOf(k), is_bold: false, is_total_line: false, group_code: '' }));
+            if (section === 'revenue') totalRevenue += total; else totalExpense += total;
+        }
 
         for (const section of ['revenue', 'expense']) {
             for (const group of groups) {

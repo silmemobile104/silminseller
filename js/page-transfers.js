@@ -205,17 +205,17 @@
     }
 
     // สิทธิ์ต่อใบโอนหนึ่งใบ — ใช้ชุดเดียวกันทั้งปุ่มในตารางและปุ่มในโมดัล
-    // กฎธุรกิจ: สาขาต้นทางเท่านั้นที่ยกเลิกได้ · สาขาปลายทางเท่านั้นที่รับเข้าได้ (สลับกันไม่ได้แม้เป็นแอดมิน)
+    // กฎธุรกิจ: สาขาต้นทางเท่านั้นที่ยกเลิกได้ · สาขาปลายทางเท่านั้นที่รับเข้าได้ (สลับกันไม่ได้แม้เป็นผู้จัดการ ยกเว้นแอดมินที่ทำแทนได้ทุกสาขา)
     function transferPermissions(transfer) {
         const currentUser = getCurrentUser();
         const mine = myBranchId();
-        const myRole = currentUser.role || '';
-        const isPrivilegedRole = myRole === 'Administrator' || myRole === 'แอดมิน' || myRole === 'ผู้จัดการ';
         const branchIsSource = mine && mine === branchIdOf(transfer.from_branch);
         const branchIsDest = mine && mine === branchIdOf(transfer.to_branch);
+        // แอดมินทำแทนได้ทุกสาขา (เจ้าของกำหนด) · ผู้จัดการต้องตรงสาขา
+        const isAdmin = ['Administrator', 'แอดมิน'].includes(currentUser.role);
         return {
-            canReceive: transfer.status === 'รอดำเนินการ' && branchIsDest,
-            canCancel: transfer.status === 'รอดำเนินการ' && (branchIsSource || (isPrivilegedRole && !branchIsDest))
+            canReceive: transfer.status === 'รอดำเนินการ' && (branchIsDest || isAdmin),
+            canCancel: transfer.status === 'รอดำเนินการ' && (branchIsSource || isAdmin)
         };
     }
 
@@ -613,17 +613,16 @@
         const btnCancel = document.getElementById('btn-transfer-view-cancel');
 
         // สิทธิ์: เห็นปุ่ม "รับเข้าสินค้า" ได้เฉพาะผู้ที่สาขาตัวเองตรงกับสาขาปลายทางเท่านั้น
-        // ทุกกรณีอื่น (สาขาต้นทาง, หรือแอดมิน/ผู้จัดการที่ไม่ตรงกับสาขาปลายทาง) เห็นแค่ปุ่ม "ยกเลิกการโอนย้าย"
+        // ทุกกรณีอื่น (สาขาต้นทางเท่านั้น แม้เป็นแอดมิน/ผู้จัดการ) เห็นแค่ปุ่ม "ยกเลิกการโอนย้าย"
         const currentUser = getCurrentUser();
         const myBranchId = currentUser.branch ? (currentUser.branch._id || currentUser.branch) : '';
-        const myRole = currentUser.role || '';
-        const isPrivilegedRole = myRole === 'Administrator' || myRole === 'แอดมิน' || myRole === 'ผู้จัดการ';
         const fromBranchId = transfer.from_branch ? (transfer.from_branch._id || transfer.from_branch) : '';
         const toBranchId = transfer.to_branch ? (transfer.to_branch._id || transfer.to_branch) : '';
         const branchIsSource = myBranchId && String(myBranchId) === String(fromBranchId);
         const branchIsDest = myBranchId && String(myBranchId) === String(toBranchId);
-        const isDestBranch = branchIsDest;
-        const isSourceBranch = branchIsSource || (isPrivilegedRole && !branchIsDest);
+        const isAdmin = ['Administrator', 'แอดมิน'].includes(currentUser.role);
+        const isDestBranch = branchIsDest || isAdmin;
+        const isSourceBranch = branchIsSource || isAdmin;
 
         if (btnReceive) {
             if (transfer.status === 'รอดำเนินการ' && isDestBranch) {

@@ -21,7 +21,8 @@
 
     // รายการที่ส่วนกลางมีไม่พอ: แจ้งฝ่ายเทคนิคและสาขาผู้ขอว่ากำลังสั่งเพิ่มกี่เครื่อง
     // ส่วนที่ฝ่ายจัดซื้อสั่งซื้อแล้ว (มีใบสั่งซื้อ) แสดงวันที่คาดว่าจะได้รับ ส่วนที่ยังไม่ได้สั่งแสดงว่ากำลังสั่งอีก
-    const shortageLines = (items = []) => items
+    // คำขอที่ปิดแล้ว (ส่งแล้ว/ยกเลิก) ไม่แสดง เพราะส่วนที่ค้างย้ายไปอยู่ในคำขอค้างส่งแล้ว จะดูเหมือนค้างซ้ำสองใบ
+    const shortageLines = (items = [], status = '') => (status === 'shipped' || status === 'canceled' ? [] : items)
         .filter(i => (i.shortage_quantity || 0) > 0)
         .map(i => {
             const ordered = Math.min(i.shortage_quantity, i.ordered_quantity || 0);
@@ -135,7 +136,7 @@
                 <td class="px-6 py-4">
                     <p class="font-medium text-ink">${esc(r.title)}</p>
                     <p class="text-xs text-body-muted">${itemSummary(r.items)}</p>
-                    ${shortageLines(r.items)}
+                    ${shortageLines(r.items, r.status)}
                 </td>
                 <td class="px-6 py-4 text-ink text-sm">${esc(r.created_by?.name || '-')}</td>
                 <td class="px-6 py-4">${badge(r.status)}</td>
@@ -413,12 +414,6 @@
         if (!srBound) {
             srBound = true;
             $('btn-sr-open')?.addEventListener('click', srOpenForm);
-            if ($('sr-branch-name')) $('sr-branch-name').textContent = currentBranchName();
-            if (isHqBranch() && $('btn-sr-open')) {
-                // ซ่อนปุ่มและบอกเหตุผลแทนการให้กดแล้วเด้งข้อความ
-                $('btn-sr-open').classList.add('hidden');
-                $('sr-hq-note')?.classList.remove('hidden');
-            }
             $('sr-add-row')?.addEventListener('click', () => srAddRow());
             $('sr-rows')?.addEventListener('click', srOnRowsInput);
             $('sr-rows')?.addEventListener('input', srOnRowsInput);
@@ -428,6 +423,11 @@
             $('sr-status-filter')?.addEventListener('change', srRender);
             bindModalClose('sr-modal', ['sr-modal-close', 'sr-cancel']);
         }
+        // ตั้งใหม่ทุกครั้งที่เปิดหน้า เพราะสลับผู้ใช้ได้โดยไม่รีเฟรช (ป้ายสาขาเคยค้างของคนก่อน)
+        if ($('sr-branch-name')) $('sr-branch-name').textContent = currentBranchName();
+        // สำนักงานใหญ่: ซ่อนปุ่มและบอกเหตุผลแทนการให้กดแล้วเด้งข้อความ
+        $('btn-sr-open')?.classList.toggle('hidden', isHqBranch());
+        $('sr-hq-note')?.classList.toggle('hidden', !isHqBranch());
         srLoad();
         if (!srPollTimer) srPollTimer = setInterval(srPollOnce, 15000);
     };
@@ -494,7 +494,7 @@
                 <td class="px-6 py-4 text-ink text-sm">
                     ${itemSummary(r.items)}
                     ${shortage && r.status === 'pending' ? `<p class="text-xs text-state-pending mt-1">สำนักงานใหญ่มีของไม่พอบางรายการ</p>` : ''}
-                    ${shortageLines(r.items)}
+                    ${shortageLines(r.items, r.status)}
                     ${shipInfo(r)}
                 </td>
                 <td class="px-6 py-4">${badge(r.status)}</td>

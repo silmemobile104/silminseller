@@ -113,7 +113,7 @@ These are correctness rules, not preferences — `PRODUCT.md` treats stock accur
 
 - **Stock lives in `Product.stock_balances[]`** (`{branch_id, quantity, imeis[]}`), one entry per branch. `Product` has **no** top-level `branch_id`/`quantity` — those were migrated away (`migrateProductsToERP`). Querying them returns nothing; aggregate with `$unwind` over `stock_balances` instead.
 - **Branch scoping goes through `getRequestedBranchId(req)`**, which returns `'ALL'` for admins/managers (or `filter_stock_branch` holders), otherwise forces the user's own branch. Never read `req.query.branch_id` directly for stock reads.
-- **Transfers:** source branch may send/cancel, destination may only confirm receipt — never interchangeable, *even for admins*. User's branch outranks their permissions here.
+- **Transfers:** source branch may send/cancel, destination may only confirm receipt — never interchangeable, even for managers. User's branch outranks their permissions here. **Exception (owner's decision): the admin role (`Administrator`/`แอดมิน`) may receive or cancel on behalf of any branch** — enforced by `isAdminRole` in `routes/api.js` and mirrored in `transferPermissions` in `js/page-transfers.js`.
 - **Permissions are enforced server-side** from `req.user.permissions` (JWT payload), not just by hiding UI. `verifyToken` skips only `/auth/login`.
 - **Log every significant mutation** via `logActivity(req, action, module, description, referenceNo, targetId, details)` — approvals, cancellations, transfers, stock changes.
 - `401` means expired session (frontend force-logs-out); `403` is reserved for "lacks permission for this action" and is handled per-page from `result.message`.

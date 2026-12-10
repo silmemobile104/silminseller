@@ -57,6 +57,20 @@
                         class="elev-field w-full px-4 py-2.5 rounded-xl bg-field text-ink focus:ring-2 focus:ring-accent-ink focus:outline-none transition-all text-sm placeholder-body-muted">
                 </div>
 
+                <div class="space-y-2">
+                    <label for="oe-payment" id="oe-payment-label" class="text-ink font-medium flex items-center gap-2 text-xs">
+                        <i class="fa-solid fa-wallet text-ink"></i> ช่องทางรับเงิน <span class="text-red-500">*</span>
+                    </label>
+                    <div class="relative">
+                        <select id="oe-payment"
+                            class="elev-field w-full appearance-none px-4 py-2.5 rounded-xl bg-field text-ink focus:ring-2 focus:ring-accent-ink focus:outline-none transition-all text-sm cursor-pointer">
+                            <option value="cash">เงินสด</option>
+                            <option value="transfer">โอน</option>
+                        </select>
+                        <div class="absolute right-4 top-[14px] pointer-events-none text-body-muted"><i class="fa-solid fa-chevron-down text-xs"></i></div>
+                    </div>
+                </div>
+
                 <!-- ประเภท: หมวด → สมุดบัญชี → รหัสบัญชี (รหัสบัญชีกรองตามหมวดที่เลือก) -->
                 <div class="space-y-2">
                     <label for="oe-category" class="text-ink font-medium flex items-center gap-2 text-xs">

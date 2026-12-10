@@ -251,6 +251,12 @@
                 <span id="vat-amount">฿0.00</span>
             </div>
 
+            <!-- เงินมัดจำที่รับไว้แล้ว: หักหลังคิดภาษี ไม่ใช่ส่วนลด -->
+            <div class="total-row" id="deposit-row" style="display: none;">
+                <span>หักเงินมัดจำ / Deposit:</span>
+                <span id="deposit-amount">-฿0.00</span>
+            </div>
+
             <!-- รวมทั้งสิ้น -->
             <div class="total-row grand-total">
                 <span>ยอดรวมสุทธิ / Grand Total:</span>
@@ -344,6 +350,14 @@
                     document.getElementById('customer-citizen-id').textContent = m.citizen_id || '-';
                     document.getElementById('customer-member-number').textContent = m.member_number || '-';
                     document.getElementById('customer-address').textContent = m.address || '-';
+                } else if (txn.deposit_customer) {
+                    // ไม่ได้เลือกสมาชิก แต่มาจากใบมัดจำ → ใช้ชื่อ/เบอร์ผู้มัดจำ
+                    custSection.style.display = 'block';
+                    document.getElementById('customer-name').textContent = txn.deposit_customer.name || '-';
+                    document.getElementById('customer-phone').textContent = txn.deposit_customer.phone || '-';
+                    document.getElementById('customer-citizen-id').textContent = '-';
+                    document.getElementById('customer-member-number').textContent = '-';
+                    document.getElementById('customer-address').textContent = '-';
                 } else {
                     custSection.style.display = 'none';
                 }
@@ -454,17 +468,23 @@
             const finalTotal = txn.total_amount || 0;
             const originalDiscount = Math.max(0, itemsSubtotal - finalTotal);
 
-            // ใช้ส่วนลดเฉพาะเมื่อแสดงรายการสินค้า
-            const printedDiscount = options.showItems ? originalDiscount : 0;
-            const printedGrandTotal = Math.max(0, printedSubtotal - printedDiscount);
+            // ส่วนต่างราคากับยอดบิลมีเงินมัดจำปนอยู่ → แยกออกจากส่วนลดจริง
+            const depositApplied = Math.min(Number(txn.applied_deposit_amount) || 0, originalDiscount);
+            const realDiscount = originalDiscount - depositApplied;
+
+            // ใช้ส่วนลด/มัดจำเฉพาะเมื่อแสดงรายการสินค้า
+            const printedDiscount = options.showItems ? realDiscount : 0;
+            const printedDeposit = options.showItems ? depositApplied : 0;
+            const priceAfterDiscount = Math.max(0, printedSubtotal - printedDiscount);
+            const printedGrandTotal = Math.max(0, priceAfterDiscount - printedDeposit);
 
             // แยกส่วนที่ไม่คิดภาษี (ค่าสัญญา และ ค่า iCloud)
             const contractFeeVal = (options.showContract && txn.contract_fee > 0) ? txn.contract_fee : 0;
             const icloudFeeVal = (options.showIcloud && txn.icloud_fee > 0) ? txn.icloud_fee : 0;
             const nonTaxableFees = contractFeeVal + icloudFeeVal;
 
-            // ยอดที่นำมาคิดภาษี (สินค้าปกติ) = ยอดรวมสุทธิ - ยอดที่ไม่คิดภาษี
-            const taxableAmount = Math.max(0, printedGrandTotal - nonTaxableFees);
+            // ยอดที่นำมาคิดภาษี (สินค้าปกติ) = ราคาหลังส่วนลด (ยังไม่หักมัดจำ) - ยอดที่ไม่คิดภาษี
+            const taxableAmount = Math.max(0, priceAfterDiscount - nonTaxableFees);
 
             // สูตรถอด Vat 7%: ยอดรวมที่ต้องเสียภาษี * 7 / 107
             const vatRate = 7;
@@ -480,6 +500,14 @@
                 document.getElementById('discount').textContent = '-฿' + printedDiscount.toLocaleString(undefined, { minimumFractionDigits: 2 });
             } else {
                 discountRow.style.display = 'none';
+            }
+
+            const depositRow = document.getElementById('deposit-row');
+            if (printedDeposit > 0.01) {
+                depositRow.style.display = 'flex';
+                document.getElementById('deposit-amount').textContent = '-฿' + printedDeposit.toLocaleString(undefined, { minimumFractionDigits: 2 });
+            } else {
+                depositRow.style.display = 'none';
             }
 
             // หักและป้อนค่าภาษี 7% (ปัดเศษทศนิยม 2 ตำแหน่งให้ตรงกันเป๊ะ)

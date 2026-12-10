@@ -140,7 +140,11 @@
                     <p class="text-xs text-body-muted mt-1">${isWaiting ? 'ผู้ตรวจเปิดให้สาขานับ' : `ผู้นับ ${esc(r.counted_by_name)}`}</p>
                 </td>
                 <td class="px-6 py-4">${badge(r.status)}</td>
-                <td class="px-6 py-4 text-right">
+                <td class="px-6 py-4 text-right whitespace-nowrap">
+                    <button type="button" data-ac-view="${esc(r._id)}" title="ดูรายละเอียด" aria-label="ดูรายละเอียดใบนับ ${esc(r.count_no)}"
+                        class="px-3 py-1.5 mr-2 rounded-lg text-sm bg-chip text-ink hover:bg-skeleton transition-colors">
+                        <i class="fa-regular fa-eye"></i>
+                    </button>
                     <button type="button" data-ac-manage="${esc(r._id)}" ${canManage ? '' : 'disabled'}
                         title="${isWaiting ? 'นับสต็อกอุปกรณ์เสริม' : canManage ? 'นับใหม่ตามที่ผู้ตรวจส่งกลับ' : 'กดได้เฉพาะสถานะ รอการนับสต็อก หรือ ตรวจสอบใหม่'}"
                         class="px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${canManage ? 'bg-primary text-on-primary hover:bg-primary-pressed' : 'bg-chip text-body-muted opacity-50 cursor-not-allowed'}">
@@ -164,9 +168,9 @@
     };
 
     // แถวในโมดัลนับ: items = [{ product_id, product_name, color_name, product_code, counted_qty?, note?, review_note? }]
-    const acRenderItems = (items) => {
+    const acRenderItems = (items, readonly = false) => {
         if (!items.length) {
-            $('ac-items').innerHTML = `<tr><td colspan="3" class="px-4 py-8 text-center text-ink/50 italic">สาขานี้ยังไม่มีอุปกรณ์เสริมในสต็อก</td></tr>`;
+            $('ac-items').innerHTML = `<tr><td colspan="3" class="px-4 py-8 text-center text-ink/50 italic">${readonly ? 'ยังไม่มีผลการนับ (รอสาขานับสต็อก)' : 'สาขานี้ยังไม่มีอุปกรณ์เสริมในสต็อก'}</td></tr>`;
             return;
         }
         $('ac-items').innerHTML = items.map((it, i) => `
@@ -177,23 +181,80 @@
                     ${it.review_note ? `<p class="text-xs text-state-pending mt-1"><i class="fa-solid fa-circle-info mr-1"></i>ผู้ตรวจ: ${esc(it.review_note)}</p>` : ''}
                 </td>
                 <td class="px-4 py-3">
-                    <input id="ac-qty-${i}" type="number" min="0" step="1" inputmode="numeric" class="ac-qty ${inputCls}"
+                    <input id="ac-qty-${i}" type="number" min="0" step="1" inputmode="numeric" class="ac-qty ${inputCls}" ${readonly ? 'disabled' : ''}
                         value="${it.counted_qty === undefined || it.counted_qty === null ? '' : esc(it.counted_qty)}" placeholder="0">
                 </td>
                 <td class="px-4 py-3">
-                    <input type="text" maxlength="300" class="ac-note ${inputCls}" aria-label="หมายเหตุของ ${esc(itemLabel(it))}"
-                        value="${esc(it.note || '')}" placeholder="ไม่บังคับ">
+                    <input type="text" maxlength="300" class="ac-note ${inputCls}" aria-label="หมายเหตุของ ${esc(itemLabel(it))}" ${readonly ? 'disabled' : ''}
+                        value="${esc(it.note || '')}" placeholder="${readonly ? '' : 'ไม่บังคับ'}">
                 </td>
             </tr>`).join('');
+    };
+
+    // ร่างจำนวนที่กรอก: เก็บใน localStorage ของเครื่องนี้เท่านั้น ยังไม่ส่งให้ผู้ตรวจ/ฝ่ายสต็อก จนกว่าจะกด "ส่งผลการนับ"
+    const draftKey = () => `silmin_ac_draft:${acEditing ? acEditing._id : 'new'}`;
+    const draftLoad = () => {
+        try { return JSON.parse(localStorage.getItem(draftKey()) || '{}') || {}; } catch (e) { return {}; }
+    };
+    const draftClear = () => { try { localStorage.removeItem(draftKey()); } catch (e) { /* ไม่มี storage */ } };
+    // ใส่ค่าที่เคยบันทึกร่างไว้ทับค่าในรายการ (เฉพาะสินค้าที่ยังอยู่ในรายการ)
+    const withDraft = (items) => {
+        const d = draftLoad();
+        return items.map(it => {
+            const x = d[String(it.product_id)];
+            if (!x) return it;
+            return { ...it, counted_qty: x.qty !== undefined && x.qty !== '' ? x.qty : it.counted_qty, note: x.note !== undefined ? x.note : it.note };
+        });
+    };
+    // บันทึกร่างจากทุกแถวในโมดัล (รวมแถวที่ถูกซ่อนด้วยช่องค้นหา) แล้วแจ้งเตือนเมื่อค่าของช่องที่เพิ่งแก้เปลี่ยนไป
+    const draftSave = (inputEl) => {
+        const d = {};
+        document.querySelectorAll('#ac-items tr[data-product-id]').forEach(row => {
+            const qty = row.querySelector('.ac-qty').value.trim();
+            const note = row.querySelector('.ac-note').value.trim();
+            if (qty !== '' || note !== '') d[row.dataset.productId] = { qty, note };
+        });
+        const before = localStorage.getItem(draftKey()) || '{}';
+        const after = JSON.stringify(d);
+        try {
+            if (Object.keys(d).length) localStorage.setItem(draftKey(), after); else draftClear();
+        } catch (e) {
+            return showToast('บันทึกร่างไม่สำเร็จ (พื้นที่เก็บข้อมูลของเบราว์เซอร์เต็มหรือถูกปิด)', 'warning');
+        }
+        if (before === after) return;
+        const row = inputEl && inputEl.closest('tr');
+        const name = row ? (row.querySelector('label')?.textContent || '').trim() : '';
+        const isQty = inputEl && inputEl.classList.contains('ac-qty');
+        showToast(isQty && inputEl.value.trim() !== ''
+            ? `บันทึกจำนวน ${name} = ${inputEl.value.trim()} แล้ว (ยังไม่ส่งตรวจ)`
+            : `บันทึกร่างแล้ว (ยังไม่ส่งตรวจ)`, 'success');
     };
 
     const acUpdateSummary = () => {
         const qtys = Array.from(document.querySelectorAll('#ac-items .ac-qty'));
         const filled = qtys.filter(i => i.value.trim() !== '').length;
-        $('ac-summary').textContent = qtys.length ? `กรอกแล้ว ${filled} จาก ${qtys.length} รายการ` : '';
+        $('ac-summary').textContent = qtys.length ? `กรอกแล้ว ${filled} จาก ${qtys.length} รายการ · บันทึกร่างอัตโนมัติ ยังไม่ส่งตรวจ` : '';
+    };
+
+    // โหมดดูอย่างเดียว: แสดงผลนับของใบนั้น ไม่มีปุ่มส่ง ช่องกรอกถูกปิด (ไม่เรียก API เขียนข้อมูล)
+    const acSetViewMode = (on) => {
+        $('ac-submit').classList.toggle('hidden', on);
+        $('ac-cancel').textContent = on ? 'ปิด' : 'ยกเลิก';
+    };
+    const acView = (doc) => {
+        acEditing = null;
+        acSetViewMode(true);
+        $('ac-modal-branch').textContent = currentBranchName();
+        $('ac-modal-title-text').textContent = `รายละเอียดใบนับ ${doc.count_no}`;
+        $('ac-recheck-note').classList.add('hidden');
+        $('ac-item-search').value = '';
+        acRenderItems(doc.items || [], true);
+        $('ac-summary').textContent = `${STATUS[doc.status] ? STATUS[doc.status].label : doc.status} · ส่งเมื่อ ${fmtDateTime(doc.submitted_at || doc.createdAt)} · ผู้นับ ${doc.counted_by_name || '-'} · ดูได้อย่างเดียว`;
+        openModal('ac-modal');
     };
 
     const acOpen = async (editDoc = null) => {
+        acSetViewMode(false);
         // ใบสถานะ "รอการนับสต็อก" ยังไม่มีรายการ ต้องโหลดรายการอุปกรณ์ของสาขามาให้กรอก (เหมือนนับใหม่) แต่ส่งผลเข้าใบเดิม
         const loadList = !editDoc || editDoc.status === 'waiting';
         acEditing = editDoc;
@@ -203,7 +264,7 @@
         $('ac-item-search').value = '';
         $('ac-submit').textContent = editDoc && editDoc.status === 'recheck' ? 'ส่งผลการนับใหม่' : 'ส่งผลการนับ';
         if (!loadList) {
-            acRenderItems(editDoc.items || []);
+            acRenderItems(withDraft(editDoc.items || []));
             acUpdateSummary();
             openModal('ac-modal');
             return;
@@ -213,7 +274,7 @@
         openModal('ac-modal');
         try {
             const json = await api('/accessory-counts/products');
-            acRenderItems(json.data || []);
+            acRenderItems(withDraft(json.data || []));
             acUpdateSummary();
         } catch (err) {
             $('ac-items').innerHTML = `<tr><td colspan="3" class="px-4 py-8 text-center text-state-danger">${esc(err.message)}</td></tr>`;
@@ -222,7 +283,7 @@
 
     const acSubmit = async (e) => {
         e.preventDefault();
-        if (acSubmitting) return;
+        if (acSubmitting || $('ac-submit').classList.contains('hidden')) return; // โหมดดูอย่างเดียวห้ามส่ง
         const rows = Array.from(document.querySelectorAll('#ac-items tr[data-product-id]'));
         if (!rows.length) return showToast('ไม่มีรายการอุปกรณ์เสริมให้บันทึก', 'warning');
         const items = [];
@@ -246,6 +307,7 @@
             const json = acEditing
                 ? await api(`/accessory-counts/${encodeURIComponent(acEditing._id)}`, { method: 'PUT', body: { items } })
                 : await api('/accessory-counts', { method: 'POST', body: { items } });
+            draftClear();
             showToast(json.message || 'บันทึกสำเร็จ', 'success');
             closeModal('ac-modal');
             await acLoad();
@@ -270,12 +332,22 @@
             acBound = true;
             $('ac-status-filter')?.addEventListener('change', acRender);
             $('ac-table-body')?.addEventListener('click', (e) => {
+                const viewBtn = e.target.closest('[data-ac-view]');
+                if (viewBtn) {
+                    const d = acRows.find(r => r._id === viewBtn.dataset.acView);
+                    if (d) acView(d);
+                    return;
+                }
                 const btn = e.target.closest('[data-ac-manage]');
                 if (!btn || btn.disabled) return;
                 const doc = acRows.find(r => r._id === btn.dataset.acManage);
                 if (doc && (doc.status === 'recheck' || doc.status === 'waiting')) acOpen(doc);
             });
             $('ac-items')?.addEventListener('input', acUpdateSummary);
+            $('ac-items')?.addEventListener('change', (e) => {
+                if ($('ac-submit').classList.contains('hidden')) return; // โหมดดูอย่างเดียว
+                if (e.target.matches('.ac-qty, .ac-note')) draftSave(e.target);
+            });
             $('ac-item-search')?.addEventListener('input', acFilterItems);
             $('ac-form')?.addEventListener('submit', acSubmit);
             bindModalClose('ac-modal', ['ac-modal-close', 'ac-cancel']);
@@ -533,6 +605,58 @@
         }
     };
 
+    // ปิดนับสต็อก: ติ๊กเลือกสาขาที่ยังรอนับ → ยกเลิกใบ "รอการนับสต็อก" (ใบที่สาขาส่งผลแล้วไม่ถูกแตะ)
+    let acrClosing = false;
+    const acrCloseBoxes = () => Array.from(document.querySelectorAll('#acr-close-list input[type=checkbox]'));
+    const acrCloseSync = () => {
+        const boxes = acrCloseBoxes();
+        const n = boxes.filter(b => b.checked).length;
+        const all = $('acr-close-all');
+        all.checked = boxes.length > 0 && n === boxes.length;
+        all.indeterminate = n > 0 && n < boxes.length;
+        all.disabled = !boxes.length;
+        $('acr-close-count').textContent = `เลือก ${n} จาก ${boxes.length} สาขา`;
+        $('acr-close-submit').disabled = n === 0;
+    };
+    const acrCloseCountModal = async () => {
+        $('acr-close-list').innerHTML = '<p class="px-3 py-4 text-body-muted"><i class="fa-solid fa-spinner fa-spin mr-2"></i>กำลังโหลดสาขา...</p>';
+        $('acr-close-count').textContent = '';
+        $('acr-close-submit').disabled = true;
+        openModal('acr-close-modal');
+        try {
+            const json = await api('/accessory-counts/open-options');
+            const waiting = (json.data || []).filter(b => b.busy_status === 'waiting');
+            $('acr-close-list').innerHTML = waiting.map((b, i) => `
+                <label for="acr-close-b${i}" class="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-divider cursor-pointer">
+                    <input type="checkbox" id="acr-close-b${i}" value="${esc(b._id)}" class="accent-primary w-4 h-4" checked>
+                    <span class="text-ink">${esc(b.name)}</span>
+                </label>`).join('') || '<p class="px-3 py-4 text-body-muted">ไม่มีสาขาที่รอการนับสต็อก</p>';
+            acrCloseSync();
+        } catch (err) {
+            $('acr-close-list').innerHTML = `<p class="px-3 py-4 text-state-danger">${esc(err.message)}</p>`;
+            showToast(err.message, 'error');
+        }
+    };
+    const acrCloseCountSubmit = () => {
+        if (acrClosing) return;
+        const ids = acrCloseBoxes().filter(b => b.checked).map(b => b.value);
+        if (!ids.length) return showToast('กรุณาเลือกสาขาอย่างน้อย 1 สาขา', 'warning');
+        showConfirm('ยืนยันปิดนับสต็อก', `ยกเลิกแถว "รอการนับสต็อก" ของ ${ids.length} สาขา สาขาจะไม่เห็นแถวนี้อีก`, async () => {
+            acrClosing = true;
+            try {
+                const json = await api('/accessory-counts/close', { method: 'POST', body: { branch_ids: ids } });
+                showToast(json.message || 'ปิดนับสต็อกแล้ว', 'success');
+                closeModal('acr-close-modal');
+                await acrLoad();
+            } catch (err) {
+                showToast(err.message, 'error');
+                if (err.status === 409) { closeModal('acr-close-modal'); acrLoad(); }
+            } finally {
+                acrClosing = false;
+            }
+        }, 'ปิดนับสต็อก');
+    };
+
     window.initAccessoryCountReview = function () {
         if (!acrBound) {
             acrBound = true;
@@ -557,6 +681,14 @@
                 acrOpenSync();
             });
             bindModalClose('acr-open-modal', ['acr-open-close', 'acr-open-cancel']);
+            $('btn-acr-close-count')?.addEventListener('click', acrCloseCountModal);
+            $('acr-close-submit')?.addEventListener('click', acrCloseCountSubmit);
+            $('acr-close-list')?.addEventListener('change', acrCloseSync);
+            $('acr-close-all')?.addEventListener('change', (e) => {
+                acrCloseBoxes().forEach(b => { b.checked = e.target.checked; });
+                acrCloseSync();
+            });
+            bindModalClose('acr-close-modal', ['acr-close-x', 'acr-close-cancel']);
         }
         acrLoad();
     };

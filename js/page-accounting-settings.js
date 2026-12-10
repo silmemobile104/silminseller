@@ -954,6 +954,8 @@
         import_notification: 'แจ้งสินค้าเข้า', expense: 'ค่าใช้จ่าย (ตรวจสอบออเดอร์)', cash_movement: 'ค่าใช้จ่าย (ระบบบัญชีและการเงิน)',
         voucher: 'ใบสำคัญจ่าย', other_entry: 'รายได้/รายจ่ายอื่นๆ'
     };
+    // รหัสบัญชีที่ยอดซ้อนอยู่ในรหัสอื่นแล้ว (ดูเหตุผลที่ tools/seed-account-links.js)
+    const SUM_MEMO_ACCOUNT_CODES = new Set(['11300']);
     const round2Sum = (n) => Math.round((Number(n) || 0) * 100) / 100;
     const sumMoney = (n) => Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const SUM_NUM_COL = 'text-right shrink-0 font-mono';
@@ -1325,8 +1327,10 @@
         // ขายสด 1 ครั้งลงทั้งรายได้และเงินสด รวมข้ามหมวดจึงนับเงินก้อนเดียวหลายครั้ง
         const catById = new Map((_coaCache.categories || []).map(c => [c._id, c]));
         const catIdOf = (a) => idOf(a.category_id) || idOf((coaById.get(a._id) || {}).category_id) || '';
+        // รหัส "แยกดูยอด" = ยอดอยู่ในรหัสอื่นแล้ว (เช่น 11300 เงินดาวน์ อยู่ในเงินสด/เงินโอนของบิลนั้นแล้ว) แสดงได้แต่ห้ามรวมในยอดกลุ่ม/หมวด ไม่งั้นเงินก้อนเดียวถูกนับสองรอบ
+        const isMemoAccount = (a) => SUM_MEMO_ACCOUNT_CODES.has(String(a.account_code));
         const catTotals = new Map();
-        accounts.forEach(a => {
+        accounts.filter(a => !isMemoAccount(a)).forEach(a => {
             const cid = catIdOf(a);
             if (!catTotals.has(cid)) catTotals.set(cid, emptyTotal());
             addTo(catTotals.get(cid), a);
@@ -1353,7 +1357,7 @@
             let groupHeader = '';
             if (grpKey !== lastGroup) {
                 lastGroup = grpKey;
-                const members = accounts.filter(x => groupKeyOf(x) === grpKey);
+                const members = accounts.filter(x => groupKeyOf(x) === grpKey && !isMemoAccount(x));
                 const gIn = round2Sum(members.reduce((n, x) => n + (x.in || 0), 0));
                 const gOut = round2Sum(members.reduce((n, x) => n + (x.out || 0), 0));
                 groupHeader = `
@@ -1394,7 +1398,7 @@
                 <tr class="acct-sum-toggle cursor-pointer hover:bg-divider transition-colors ${dim}" data-id="${escapeHtml(a._id)}" aria-expanded="${open}">
                     <td class="px-4 py-3 w-8 text-ink/60"><i class="fa-solid ${open ? 'fa-chevron-down' : 'fa-chevron-right'} text-xs"></i></td>
                     <td class="px-4 py-3 font-mono font-semibold text-accent-ink whitespace-nowrap">${escapeHtml(a.account_code)}</td>
-                    <td class="px-4 py-3 text-ink">${escapeHtml(a.account_name)}${a.is_active ? '' : ' <span class="text-xs text-ink/60">(ปิดใช้งาน)</span>'}</td>
+                    <td class="px-4 py-3 text-ink">${escapeHtml(a.account_name)}${a.is_active ? '' : ' <span class="text-xs text-ink/60">(ปิดใช้งาน)</span>'}${isMemoAccount(a) ? ' <span class="text-xs text-ink/60">(แยกดูยอด ไม่รวมในยอดกลุ่ม/หมวด)</span>' : ''}</td>
                     <td class="${NUM_TD} text-state-ok">${a.in ? sumMoney(a.in) : '-'}</td>
                     <td class="${NUM_TD} text-state-danger">${a.out ? sumMoney(a.out) : '-'}</td>
                     <td class="${NUM_TD} font-semibold ${netClass(a.net)}">${sumMoney(a.net)}</td>
@@ -1433,7 +1437,7 @@
                     </tfoot>
                 </table>
             </div>
-            <p class="text-xs text-ink/60 mt-2">เงินเข้า = รายรับ · เงินออก = รายจ่าย · คงเหลือ = เข้า − ออก · กดที่แถวรหัสบัญชีเพื่อดูว่ายอดมาจากอะไร · ยอดรวมแยกตามหมวดบัญชี ไม่รวมข้ามหมวด เพราะรายการเดียวกันลงได้หลายหมวด (เช่น ขายสด = รายได้ และเงินสด) รวมข้ามหมวดจะนับเงินก้อนเดียวซ้ำ</p>` : '<div class="py-4 text-sm text-ink/60 italic">ยังไม่มีรหัสบัญชีที่ตรงกับตัวกรอง</div>';
+            <p class="text-xs text-ink/60 mt-2">เงินเข้า = รายรับ · เงินออก = รายจ่าย · คงเหลือ = เข้า − ออก · กดที่แถวรหัสบัญชีเพื่อดูว่ายอดมาจากอะไร · ยอดรวมแยกตามหมวดบัญชี ไม่รวมข้ามหมวด เพราะรายการเดียวกันลงได้หลายหมวด (เช่น ขายสด = รายได้ และเงินสด) รวมข้ามหมวดจะนับเงินก้อนเดียวซ้ำ · รหัสที่ติดป้าย "แยกดูยอด" (เช่น 11300 เงินดาวน์) ยอดอยู่ในเงินสด/เงินโอนแล้ว จึงไม่รวมในยอดกลุ่มและหมวด</p>` : '<div class="py-4 text-sm text-ink/60 italic">ยังไม่มีรหัสบัญชีที่ตรงกับตัวกรอง</div>';
 
         // รายการที่เชื่อมหลายรหัส: ยอดลงทุกรหัสเต็มจำนวน ยอดรวมหมวดที่มีรหัสเหล่านั้นจึงนับรายการนี้ซ้ำ
         const multiHtml = multiLinked.length ? `

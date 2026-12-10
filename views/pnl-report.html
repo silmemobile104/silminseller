@@ -1,0 +1,48 @@
+<div id="view-pnl-report">
+    <!-- หน้า "งบกำไรขาดทุน" — ดูอย่างเดียว ข้อมูลจาก GET /api/acct/pnl-report (คิดจากยอดรายการที่เชื่อมบัญชีและใบสำคัญจ่าย)
+         วาดโดย js/page-pnl-report.js -->
+    <div class="space-y-6">
+        <div class="flex items-center gap-4">
+            <i class="hidden md:block bi bi-clipboard-data text-ink w-5 text-2xl text-center"></i>
+            <h3 class="hidden md:block text-2xl text-ink">งบกำไรขาดทุน</h3>
+        </div>
+
+        <div class="bg-panel/40 rounded-2xl shadow-lg overflow-hidden backdrop-blur-sm">
+            <div class="p-6 pb-4 space-y-4">
+                <p class="text-xs text-ink/70">รายได้จากการขายหักส่วนลดแล้ว รวมรายได้อื่นๆ และค่าใช้จ่ายตามช่วงวันที่เลือก (ราคาขายรวม VAT)</p>
+                <div class="flex flex-wrap items-end gap-3">
+                    <div>
+                        <label for="pnl-start" class="block text-body-muted text-xs mb-1">ตั้งแต่วันที่</label>
+                        <input type="date" id="pnl-start"
+                            class="page-filter-control bg-panel/40 text-sm rounded-[0.5rem] px-3 py-2 text-ink focus:outline-none focus:ring-1 focus:ring-accent-ink">
+                    </div>
+                    <div>
+                        <label for="pnl-end" class="block text-body-muted text-xs mb-1">ถึงวันที่</label>
+                        <input type="date" id="pnl-end"
+                            class="page-filter-control bg-panel/40 text-sm rounded-[0.5rem] px-3 py-2 text-ink focus:outline-none focus:ring-1 focus:ring-accent-ink">
+                    </div>
+                    <button type="button" id="btn-pnl-load"
+                        class="px-5 py-2 bg-primary hover:bg-[#E2B93C] text-on-primary font-medium rounded-xl transition-all flex items-center gap-2 w-fit cursor-pointer text-sm">
+                        <i class="fa-solid fa-filter"></i>
+                        <span>แสดงงบ</span>
+                    </button>
+                </div>
+            </div>
+
+            <div id="pnl-cards" class="px-6 pb-4 grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+
+            <div class="px-6 pb-6 overflow-x-auto">
+                <table class="w-full text-sm text-left">
+                    <caption class="sr-only">งบกำไรขาดทุน</caption>
+                    <thead>
+                        <tr class="text-body-muted text-xs">
+                            <th scope="col" class="px-4 py-2 font-medium">รายการ</th>
+                            <th scope="col" class="px-4 py-2 font-medium text-right">จำนวนเงิน (บาท)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="pnl-body" class="divide-y divide-skeleton/50"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

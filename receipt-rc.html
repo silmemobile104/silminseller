@@ -756,10 +756,12 @@
                     set('cust-tax', member.citizen_id ? 'เลขประจำตัวผู้เสียภาษี ' + member.citizen_id : '');
                     set('cust-phone', member.phone || '');
                 } else {
-                    set('cust-name', 'ลูกค้าทั่วไป');
+                    // ไม่ได้เลือกสมาชิก: ถ้ามาจากใบมัดจำใช้ชื่อ/เบอร์ผู้มัดจำ
+                    var depCust = txn.deposit_customer || {};
+                    set('cust-name', depCust.name || 'ลูกค้าทั่วไป');
                     set('cust-address', '');
                     set('cust-tax', '');
-                    set('cust-phone', '');
+                    set('cust-phone', depCust.phone || '');
                 }
 
                 // ข้อมูลการขายฝั่งขวา
