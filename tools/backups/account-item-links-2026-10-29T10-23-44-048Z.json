@@ -1,0 +1,362 @@
+[
+  {
+    "_id": "6aded83ad62d359ac58be262",
+    "account_id": "6aded83ad62d359ac58be261",
+    "item_key": "sale_receive_cash",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:02.560Z",
+    "updatedAt": "2026-10-26T04:34:02.560Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded83ad62d359ac58be264",
+    "account_id": "6aded83ad62d359ac58be263",
+    "item_key": "sale_receive_transfer",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:02.749Z",
+    "updatedAt": "2026-10-26T04:34:02.749Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded83ad62d359ac58be265",
+    "account_id": "6aded83ad62d359ac58be263",
+    "item_key": "finance_settle",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:02.841Z",
+    "updatedAt": "2026-10-26T04:34:02.841Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded83bd62d359ac58be269",
+    "account_id": "6aded83bd62d359ac58be268",
+    "item_key": "finance_receivable",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:03.204Z",
+    "updatedAt": "2026-10-26T04:34:03.204Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded83bd62d359ac58be26b",
+    "account_id": "6aded83bd62d359ac58be26a",
+    "item_key": "claim_send",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:03.385Z",
+    "updatedAt": "2026-10-26T04:34:03.385Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded83bd62d359ac58be26d",
+    "account_id": "6aded83bd62d359ac58be26c",
+    "item_key": "claim_cash",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:03.571Z",
+    "updatedAt": "2026-10-26T04:34:03.571Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded83bd62d359ac58be26f",
+    "account_id": "6aded83bd62d359ac58be26e",
+    "item_key": "po_receive",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:03.771Z",
+    "updatedAt": "2026-10-26T04:34:03.771Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded83bd62d359ac58be270",
+    "account_id": "6aded83bd62d359ac58be26e",
+    "item_key": "receive_no_po",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:03.873Z",
+    "updatedAt": "2026-10-26T04:34:03.873Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded83bd62d359ac58be271",
+    "account_id": "6aded83bd62d359ac58be26e",
+    "item_key": "claim_goods",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:03.977Z",
+    "updatedAt": "2026-10-26T04:34:03.977Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded83cd62d359ac58be272",
+    "account_id": "6aded83bd62d359ac58be26e",
+    "item_key": "claim_reject_restock",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:04.076Z",
+    "updatedAt": "2026-10-26T04:34:04.076Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded83cd62d359ac58be274",
+    "account_id": "6aded83cd62d359ac58be273",
+    "item_key": "ap_trade",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:04.269Z",
+    "updatedAt": "2026-10-26T04:34:04.269Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded83cd62d359ac58be275",
+    "account_id": "6aded83cd62d359ac58be273",
+    "item_key": "po_pay",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:04.360Z",
+    "updatedAt": "2026-10-26T04:34:04.360Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded83cd62d359ac58be277",
+    "account_id": "6aded83cd62d359ac58be276",
+    "item_key": "deposit_receive",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:04.541Z",
+    "updatedAt": "2026-10-26T04:34:04.541Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded83cd62d359ac58be278",
+    "account_id": "6aded83cd62d359ac58be276",
+    "item_key": "deposit_refund",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:04.632Z",
+    "updatedAt": "2026-10-26T04:34:04.632Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded83cd62d359ac58be27a",
+    "account_id": "6aded83cd62d359ac58be279",
+    "item_key": "deposit_applied",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:04.813Z",
+    "updatedAt": "2026-10-26T04:34:04.813Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded83dd62d359ac58be27c",
+    "account_id": "6aded83cd62d359ac58be27b",
+    "item_key": "sale_device_cash",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:05.001Z",
+    "updatedAt": "2026-10-26T04:34:05.001Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded83dd62d359ac58be27d",
+    "account_id": "6aded83cd62d359ac58be27b",
+    "item_key": "sale_device_finance",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:05.092Z",
+    "updatedAt": "2026-10-26T04:34:05.092Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded83dd62d359ac58be27f",
+    "account_id": "6aded83dd62d359ac58be27e",
+    "item_key": "sale_accessory",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:05.274Z",
+    "updatedAt": "2026-10-26T04:34:05.274Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded83dd62d359ac58be281",
+    "account_id": "6aded83dd62d359ac58be280",
+    "item_key": "finance_commission",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:05.456Z",
+    "updatedAt": "2026-10-26T04:34:05.456Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded83dd62d359ac58be283",
+    "account_id": "6aded83dd62d359ac58be282",
+    "item_key": "sale_contract_fee",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:05.636Z",
+    "updatedAt": "2026-10-26T04:34:05.636Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded83dd62d359ac58be286",
+    "account_id": "6aded83dd62d359ac58be285",
+    "item_key": "sale_discount",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:05.912Z",
+    "updatedAt": "2026-10-26T04:34:05.912Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded83ed62d359ac58be288",
+    "account_id": "6aded83ed62d359ac58be287",
+    "item_key": "deposit_forfeit",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:06.108Z",
+    "updatedAt": "2026-10-26T04:34:06.108Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded83ed62d359ac58be289",
+    "account_id": "6aded83ed62d359ac58be287",
+    "item_key": "deposit_excess_income",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:06.208Z",
+    "updatedAt": "2026-10-26T04:34:06.208Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded83ed62d359ac58be28b",
+    "account_id": "6aded83ed62d359ac58be28a",
+    "item_key": "po_discount",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:06.488Z",
+    "updatedAt": "2026-10-26T04:34:06.488Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded83ed62d359ac58be28c",
+    "account_id": "6aded83ed62d359ac58be28a",
+    "item_key": "claim_discount",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:06.693Z",
+    "updatedAt": "2026-10-26T04:34:06.693Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded83fd62d359ac58be28e",
+    "account_id": "6aded83ed62d359ac58be28d",
+    "item_key": "other_income",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:07.000Z",
+    "updatedAt": "2026-10-26T04:34:07.000Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded83fd62d359ac58be290",
+    "account_id": "6aded83fd62d359ac58be28f",
+    "item_key": "sale_cogs",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:07.240Z",
+    "updatedAt": "2026-10-26T04:34:07.240Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded83fd62d359ac58be294",
+    "account_id": "6aded83fd62d359ac58be293",
+    "item_key": "exp_rent",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:07.889Z",
+    "updatedAt": "2026-10-26T04:34:07.889Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded840d62d359ac58be296",
+    "account_id": "6aded840d62d359ac58be295",
+    "item_key": "exp_utilities",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:08.188Z",
+    "updatedAt": "2026-10-26T04:34:08.188Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded840d62d359ac58be298",
+    "account_id": "6aded840d62d359ac58be297",
+    "item_key": "exp_salary",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:08.539Z",
+    "updatedAt": "2026-10-26T04:34:08.539Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded840d62d359ac58be29a",
+    "account_id": "6aded840d62d359ac58be299",
+    "item_key": "exp_contract_prep",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:08.945Z",
+    "updatedAt": "2026-10-26T04:34:08.945Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded841d62d359ac58be29c",
+    "account_id": "6aded841d62d359ac58be29b",
+    "item_key": "exp_other_accounting",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:09.368Z",
+    "updatedAt": "2026-10-26T04:34:09.368Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded841d62d359ac58be29e",
+    "account_id": "6aded841d62d359ac58be29b",
+    "item_key": "other_expense",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:09.675Z",
+    "updatedAt": "2026-10-26T04:34:09.675Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded842d62d359ac58be2a0",
+    "account_id": "6aded841d62d359ac58be29f",
+    "item_key": "disbursement",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:10.084Z",
+    "updatedAt": "2026-10-26T04:34:10.084Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded842d62d359ac58be2a2",
+    "account_id": "6aded842d62d359ac58be2a1",
+    "item_key": "stock_loss",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:10.432Z",
+    "updatedAt": "2026-10-26T04:34:10.432Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aded842d62d359ac58be2a4",
+    "account_id": "6aded842d62d359ac58be2a3",
+    "item_key": "claim_reject_writeoff",
+    "created_by": null,
+    "createdAt": "2026-10-26T04:34:10.788Z",
+    "updatedAt": "2026-10-26T04:34:10.788Z",
+    "__v": 0
+  },
+  {
+    "_id": "6ae012dba676879095199c8f",
+    "account_id": "6ae012dba676879095199c8d",
+    "item_key": "sale_icloud_fee",
+    "created_by": "69f5a15ce0775d4f2c85bc09",
+    "__v": 0,
+    "createdAt": "2026-10-27T02:56:27.492Z",
+    "updatedAt": "2026-10-27T02:56:27.492Z"
+  },
+  {
+    "_id": "6ae0145fa676879095199c9e",
+    "account_id": "6ae0145fa676879095199c9c",
+    "item_key": "sale_gift",
+    "created_by": "69f5a15ce0775d4f2c85bc09",
+    "__v": 0,
+    "createdAt": "2026-10-27T03:02:55.940Z",
+    "updatedAt": "2026-10-27T03:02:55.940Z"
+  },
+  {
+    "_id": "6ae02aefe471e0a28601257a",
+    "account_id": "6ae014e0a676879095199ca4",
+    "item_key": "exp_other_order",
+    "created_by": "69f5a15ce0775d4f2c85bc09",
+    "__v": 0,
+    "createdAt": "2026-10-27T04:39:11.811Z",
+    "updatedAt": "2026-10-27T04:39:11.811Z"
+  },
+  {
+    "_id": "6ae2fec5e4c660d045450a29",
+    "account_id": "6aded83ad62d359ac58be261",
+    "item_key": "sale_down_payment",
+    "created_by": "69f5a15ce0775d4f2c85bc09",
+    "__v": 0,
+    "createdAt": "2026-10-29T08:07:33.839Z",
+    "updatedAt": "2026-10-29T08:07:33.839Z"
+  }
+]
