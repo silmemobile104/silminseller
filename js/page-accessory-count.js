@@ -578,7 +578,7 @@
                 <label for="acr-open-b${i}" class="flex items-center gap-3 px-3 py-2 rounded-lg ${b.busy_status ? 'opacity-50 cursor-not-allowed' : 'hover:bg-divider cursor-pointer'}">
                     <input type="checkbox" id="acr-open-b${i}" value="${esc(b._id)}" class="accent-primary w-4 h-4" ${b.busy_status ? 'disabled' : 'checked'}>
                     <span class="text-ink">${esc(b.name)}</span>
-                    ${b.busy_status ? `<span class="ml-auto text-xs text-body-muted">มีใบค้าง: ${esc(b.busy_label)}</span>` : ''}
+                    ${b.busy_status ? `<span class="ml-auto text-xs text-body-muted">${b.busy_status === 'done_today' ? 'นับแล้ววันนี้ (นับได้วันละ 1 รอบ)' : 'มีใบค้าง: ' + esc(b.busy_label)}</span>` : ''}
                 </label>`).join('') || '<p class="px-3 py-4 text-body-muted">ไม่พบสาขา</p>';
             acrOpenSync();
         } catch (err) {

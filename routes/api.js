@@ -76,7 +76,7 @@ async function attachLedgerBooks(ledger) {
     });
 }
 
-const { uploadBufferToDriveInFolder } = require('../utils/googleDrive');
+const { uploadBufferToDriveInFolder, trashDriveFilesByUrls } = require('../utils/googleDrive');
 const paymentProof = require('../utils/paymentProof');
 const mdCache = require('../utils/masterDataCache');
 const { nextDocNo } = require('../utils/docNumber');
@@ -3755,6 +3755,15 @@ router.post('/transactions', async (req, res) => {
     // รายการที่ตัดสต็อกไปแล้วในบิลนี้ — ถ้ารายการถัดไปหรือขั้นตอนหลังล้มเหลว ต้องคืนสต็อกและลบ movement ที่สร้างไป ไม่ให้สต็อกหายโดยไม่มีบิล
     const deductedItems = [];
     let saleReceiptNo = '';
+    // รูปหลักฐานที่อัปโหลดขึ้น Drive ไปแล้วแต่บิลยังไม่ถูกบันทึก — ถ้าคำขอนี้จบด้วยข้อผิดพลาด (ทุกเส้นทาง) ย้ายรูปไปถังขยะ ไม่ให้เหลือรูปกำพร้า
+    let proofUrlsToClean = [];
+    res.once('finish', () => {
+        if (res.statusCode >= 400 && proofUrlsToClean.length) {
+            const urls = proofUrlsToClean;
+            proofUrlsToClean = [];
+            trashDriveFilesByUrls(urls).then(n => console.log(`[POS] ขายไม่สำเร็จ ลบรูปหลักฐานที่อัปโหลดไว้ ${n}/${urls.length} รูป`));
+        }
+    });
     const rollbackSale = async () => {
         if (deductedItems.length) {
             await Promise.all(deductedItems.map(d => restoreBranchStock(d.productId, d.branchId, d.opts)))
@@ -3890,6 +3899,7 @@ router.post('/transactions', async (req, res) => {
             return res.status(400).json({ success: false, message: 'ประเภทหลักฐานการชำระเงินไม่ถูกต้อง' });
         }
         let paymentProofUrls = [];
+        proofUrlsToClean = paymentProofUrls; // อ้างอิงอาเรย์เดียวกัน อัปโหลดไปแล้วกี่รูปก็เก็บกวาดได้ครบ แม้ล้มกลางทาง
         {
             const rawPhotos = Array.isArray(payment_proof_photos) ? payment_proof_photos : [];
             if (rawPhotos.length === 0) {
@@ -4123,6 +4133,7 @@ router.post('/transactions', async (req, res) => {
         });
 
         const savedTransaction = await newTransaction.save();
+        proofUrlsToClean = []; // บิลบันทึกแล้ว รูปหลักฐานต้องอยู่ต่อ
         releaseDeposit = async () => { }; // บิลบันทึกแล้ว ใบมัดจำที่จองไว้ต้องคงสถานะ "สำเร็จ"
         deductedItems.length = 0; // และสต็อกที่ตัดไปต้องคงไว้ด้วย
 
@@ -5952,6 +5963,14 @@ router.post('/members', requirePerm('do_pos'), async (req, res) => {
             return res.status(400).json({ success: false, message: 'กรุณาแนบรูปถ่ายหน้าบัตรประชาชนด้วยทุกครั้ง' });
         }
 
+        // ค่าที่เป็นตัวเลือกตายตัว (เพศ/ช่องทางที่รู้จัก) ต้องถูกต้องก่อนอัปโหลดรูปขึ้น Drive — ไม่งั้นบันทึกไม่ผ่านแล้วรูปค้างใน Drive
+        for (const f of ['gender', 'referral_source']) {
+            const allowed = Member.schema.path(f).enumValues || [];
+            if (allowed.length && !allowed.includes(data[f])) {
+                return res.status(400).json({ success: false, message: `ค่าของช่อง ${f === 'gender' ? 'เพศ' : 'ช่องทางที่รู้จัก'} ไม่ถูกต้อง` });
+            }
+        }
+
         // ตรวจสอบเลขบัตรประชาชนซ้ำ (ถ้ามี)
         if (data.citizen_id && data.citizen_id.trim() !== '') {
             const existing = await Member.findOne({ citizen_id: data.citizen_id.trim() });
@@ -6015,6 +6034,9 @@ router.post('/members', requirePerm('do_pos'), async (req, res) => {
         res.status(201).json({ success: true, message: 'เพิ่มสมาชิกใหม่สำเร็จ', data: saved });
     } catch (error) {
         console.error('API Error POST /api/members:', error);
+        if (error.name === 'ValidationError') {
+            return res.status(400).json({ success: false, message: 'ข้อมูลสมาชิกไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง' });
+        }
         if (error.code === 11000) {
             return res.status(400).json({ success: false, message: 'เลขบัตรประชาชนนี้มีอยู่ในระบบแล้ว' });
         }
@@ -7686,7 +7708,9 @@ router.put('/accounting/po-pay/:id', async (req, res) => {
         // เขียนได้เฉพาะเมื่อใบยังไม่ถูกแก้ตั้งแต่ตอนอ่าน — กดจ่ายซ้ำพร้อมกันมีคำขอเดียวที่สำเร็จ
         await po.validate();
         const $set = {};
-        po.modifiedPaths().forEach(p => { $set[p] = po.get(p); });
+        // เก็บเฉพาะ path ปลายสุด — ถ้า $set ทั้ง 'items' และ 'items.0.discount_per_unit' Mongo จะ error ชนกัน (จ่ายพร้อมส่วนลดไม่ผ่าน)
+        const poPaths = po.modifiedPaths();
+        poPaths.filter(p => !poPaths.some(q => q.startsWith(p + '.'))).forEach(p => { $set[p] = po.get(p); });
         const paidOnce = await PurchaseOrder.updateOne(
             { _id: po._id, updatedAt: po.updatedAt, payment_status: { $ne: 'ชำระเงินแล้ว' } },
             { $set });
@@ -8927,7 +8951,8 @@ router.put('/deposits/:id', async (req, res) => {
         // เขียนเฉพาะฟิลด์ที่แก้ และเฉพาะตอนใบยังรอดำเนินการ — ถ้าระหว่างนี้ใบถูกใช้/ยกเลิก/ยึดไปแล้วจะไม่ไปทับ
         await deposit.validate(); // ตรวจทั้งเอกสารเหมือน save() เดิม (update validator ตรวจเฉพาะฟิลด์ที่อยู่ใน $set)
         const $set = {};
-        deposit.modifiedPaths().forEach(p => { $set[p] = deposit.get(p); });
+        const depPaths = deposit.modifiedPaths();
+        depPaths.filter(p => !depPaths.some(q => q.startsWith(p + '.'))).forEach(p => { $set[p] = deposit.get(p); });
         const updated = await Deposit.findOneAndUpdate(
             { _id: deposit._id, status: 'รอดำเนินการ' },
             { $set },
@@ -10060,8 +10085,9 @@ router.get('/accessory-counts/open-options', async (req, res) => {
         const md = await mdCache.get();
         const openDocs = await AccessoryCount.find({ status: { $in: ['waiting', 'pending', 'recheck'] } }).select('branch_id status').lean();
         const busy = new Map(openDocs.map(d => [String(d.branch_id), d.status]));
+        const doneToday = await branchesCountedToday([...md.maps.branches.values()].map(b => b._id));
         const data = [...md.maps.branches.values()]
-            .map(b => ({ _id: b._id, name: b.name, busy_status: busy.get(String(b._id)) || '', busy_label: ACC_COUNT_STATUS_LABEL[busy.get(String(b._id))] || '' }))
+            .map(b => ({ _id: b._id, name: b.name, busy_status: busy.get(String(b._id)) || (doneToday.has(String(b._id)) ? 'done_today' : ''), busy_label: ACC_COUNT_STATUS_LABEL[busy.get(String(b._id))] || (doneToday.has(String(b._id)) ? 'นับแล้ววันนี้' : '') }))
             .sort((a, b) => String(a.name).localeCompare(String(b.name), 'th'));
         res.status(200).json({ success: true, data });
     } catch (error) {
@@ -10073,6 +10099,12 @@ router.get('/accessory-counts/open-options', async (req, res) => {
 // POST /api/accessory-counts/open — ผู้ตรวจกด "เปิดนับสต็อก": สร้างใบสถานะ "รอการนับสต็อก" ให้สาขา (ยังไม่มีรายการ)
 // สาขาเห็นเป็นแถวในหน้านับสต็อก แล้วกด "นับสต็อกใหม่" เพื่อกรอกจำนวน
 // เปิดนับทีละคำขอ: กดพร้อมกันคำขอหลังจะเห็นใบค้างที่คำขอแรกสร้าง (คิวใน process เดียว)
+// กติกา: นับอุปกรณ์เสริมได้วันละ 1 รอบต่อสาขา (นับตามวันที่ไทย) — คืนชุดสาขาที่มีใบของวันนี้แล้ว ไม่ว่าสถานะไหน
+const branchesCountedToday = async (branchIds) => {
+    const rows = await AccessoryCount.find({ branch_id: { $in: branchIds }, count_date: bangkokDateStr() }).select('branch_id').lean();
+    return new Set(rows.map(r => String(r.branch_id)));
+};
+
 let accOpenQueue = Promise.resolve();
 const oneAtATime = (req, res, next) => {
     const turn = accOpenQueue;
@@ -10096,9 +10128,13 @@ router.post('/accessory-counts/open', oneAtATime, async (req, res) => {
         if (!branches.length) return res.status(404).json({ success: false, message: 'ไม่พบสาขา' });
         const openDocs = await AccessoryCount.find({ status: { $in: ['waiting', 'pending', 'recheck'] } }).select('branch_id').lean();
         const busy = new Set(openDocs.map(d => String(d.branch_id)));
-        const targets = branches.filter(b => !busy.has(String(b._id)));
+        const doneToday = await branchesCountedToday(branches.map(b => b._id));
+        const targets = branches.filter(b => !busy.has(String(b._id)) && !doneToday.has(String(b._id)));
         if (!targets.length) {
-            return res.status(409).json({ success: false, message: 'สาขาที่เลือกมีใบนับค้างอยู่แล้ว ต้องปิดใบเดิมก่อนจึงเปิดนับใหม่ได้' });
+            const allToday = branches.every(b => doneToday.has(String(b._id)));
+            return res.status(409).json({ success: false, message: allToday
+                ? 'สาขาที่เลือกมีใบนับของวันนี้แล้ว นับได้วันละ 1 รอบ เปิดนับใหม่ได้พรุ่งนี้'
+                : 'สาขาที่เลือกมีใบนับค้างอยู่แล้ว ต้องปิดใบเดิมก่อนจึงเปิดนับใหม่ได้' });
         }
         const date = bangkokDateStr();
         const docs = await AccessoryCount.insertMany(targets.map(b => ({
@@ -10164,6 +10200,9 @@ router.post('/accessory-counts', async (req, res) => {
                 ? `มีใบนับ ${open.count_no} ที่ต้องตรวจสอบใหม่อยู่ กรุณากด "จัดการ" ที่ใบนั้นแทนการสร้างใบใหม่`
                 : `ใบนับ ${open.count_no} ยังรอตรวจสอบอยู่ ส่งใบใหม่ได้หลังผู้ตรวจดำเนินการแล้ว`;
             return res.status(409).json({ success: false, message: msg });
+        }
+        if ((await branchesCountedToday([branchId])).size) {
+            return res.status(409).json({ success: false, message: 'สาขานี้มีใบนับอุปกรณ์เสริมของวันนี้แล้ว นับได้วันละ 1 รอบ ส่งใบใหม่ได้พรุ่งนี้' });
         }
 
         const parsed = parseAccCountItems(req.body.items);

@@ -204,7 +204,32 @@ const uploadBufferToDriveInFolder = async (buffer, mimeType, fileName, folderNam
     }
 };
 
+// ย้ายไฟล์ที่เพิ่งอัปโหลดไปถังขยะของ Drive (กู้คืนได้ 30 วัน) — ใช้เก็บกวาดรูปหลักฐานเมื่อทำรายการไม่สำเร็จ
+// รับ URL ที่ฟังก์ชันอัปโหลดคืนมา (…thumbnail?id=<fileId>&sz=…) · ไม่ throw เพราะเป็นงานเก็บกวาดหลังล้มเหลวอยู่แล้ว
+const trashDriveFilesByUrls = async (urls) => {
+    const ids = (urls || [])
+        .map(u => { const m = /[?&]id=([\w-]+)/.exec(String(u || '')); return m ? m[1] : null; })
+        .filter(Boolean);
+    if (!ids.length) return 0;
+    let done = 0;
+    try {
+        const drive = getDriveService();
+        for (const fileId of ids) {
+            try {
+                await drive.files.update({ fileId, requestBody: { trashed: true } });
+                done++;
+            } catch (err) {
+                console.error('[Drive] ย้ายไฟล์ไปถังขยะไม่สำเร็จ:', fileId, err.message || err);
+            }
+        }
+    } catch (err) {
+        console.error('[Drive] เชื่อมต่อ Drive เพื่อเก็บกวาดรูปไม่สำเร็จ:', err.message || err);
+    }
+    return done;
+};
+
 module.exports = {
+    trashDriveFilesByUrls,
     uploadUrlToDrive,
     uploadBufferToDrive,
     uploadBufferToDriveInFolder,

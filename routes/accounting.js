@@ -741,6 +741,11 @@ router.post('/disbursements', async (req, res) => {
         if (!debit_account_id || !credit_account_id || !amount || amount <= 0) {
             return res.status(400).json({ success: false, message: 'กรุณากรอกข้อมูลให้ครบถ้วน' });
         }
+        // จำนวนเงินต้องเป็นตัวเลขจริง ทศนิยมไม่เกิน 2 ตำแหน่ง และไม่เกินเพดานเดียวกับหน้ารายการอื่น (กันตัวเลขผิดปกติ)
+        if (!Number.isFinite(Number(amount)) || Math.abs(Number(amount) * 100 - Math.round(Number(amount) * 100)) > 1e-6) {
+            return res.status(400).json({ success: false, message: 'จำนวนเงินไม่ถูกต้อง (ทศนิยมได้ไม่เกิน 2 ตำแหน่ง)' });
+        }
+        if (Number(amount) > 1000000000) return res.status(400).json({ success: false, message: 'จำนวนเงินมากเกินไป' });
         const inactiveCount = await AccountChart.countDocuments({
             _id: { $in: [debit_account_id, credit_account_id] }, is_active: false
         });

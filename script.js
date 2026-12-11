@@ -171,7 +171,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // โหลดสคริปต์เฉพาะหน้า (js/page-<name>.js) แบบ dynamic ครั้งเดียว แล้ว cache ไว้
     // PAGE_SCRIPT_VERSION: บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน js/ เพื่อไม่ให้เบราว์เซอร์ใช้ของเก่าที่ cache ไว้
-    const PAGE_SCRIPT_VERSION = 'apple_active_v350';
+    const PAGE_SCRIPT_VERSION = 'apple_active_v351';
     const __loadedPageScripts = {};
     function loadPageScript(name) {
         if (__loadedPageScripts[name]) return __loadedPageScripts[name];
@@ -298,9 +298,12 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     // Helper to determine if a category/product is a device
-    // อุปกรณ์เสริม = ไม่มี IMEI และหน่วยนับเป็น "ชิ้น" (แม้จะเคยถูกใส่ความจุติดมาก็ตาม)
+    // อุปกรณ์เสริม = ไม่มี IMEI และหน่วยนับเป็น "ชิ้น" และไม่มีความจุ
+    // กติกาเจ้าของ: สินค้าที่มีความจุ แสดงเป็น "เครื่อง" เสมอ แม้หน่วยนับเป็นชิ้น
+    const hasCapacityValue = (product) => !!(product && product.capacity_id && (typeof product.capacity_id === 'object' ? Object.keys(product.capacity_id).length > 0 : String(product.capacity_id).trim() !== ''));
     const isPieceAccessory = (product) => {
         if (!product) return false;
+        if (hasCapacityValue(product)) return false;
         if (Array.isArray(product.imeis) && product.imeis.length > 0) return false;
         return !!(product.unit_id && product.unit_id.name === 'ชิ้น');
     };
@@ -308,7 +311,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const checkIsDevice = (categoryName, product = null) => {
         if (isPieceAccessory(product)) return false;
         if (product) {
-            const hasCapacity = product.capacity_id && (typeof product.capacity_id === 'object' ? Object.keys(product.capacity_id).length > 0 : String(product.capacity_id).trim() !== '');
+            const hasCapacity = hasCapacityValue(product);
             const hasCondition = product.condition_id && (typeof product.condition_id === 'object' ? Object.keys(product.condition_id).length > 0 : String(product.condition_id).trim() !== '');
             const hasImeis = product.imeis && Array.isArray(product.imeis) && product.imeis.length > 0;
             if (hasCapacity || hasCondition || hasImeis) {
