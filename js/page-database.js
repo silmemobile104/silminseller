@@ -171,7 +171,7 @@
         const count = c.countError
             ? `<span class="text-state-danger-soft" title="${dbEsc(c.countError)}">-</span>`
             : `<span class="font-mono text-ink">${dbNum(c.count)}</span>`;
-        const badge = `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[0.375rem] text-[11px] font-medium ${tone.bg} ${tone.text}">
+        const badge = `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[0.375rem] text-[11px] font-medium ${tone.bg} ${escHtml(tone.text)}">
                 <span class="w-1.5 h-1.5 rounded-full ${tone.dot}"></span>${dbEsc(tone.label)}
             </span>`;
         const actions = `
@@ -317,7 +317,7 @@
 
         el('db-drawer-body').innerHTML = `
             <div class="flex flex-wrap items-center gap-2">
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[0.375rem] text-xs font-medium ${tone.bg} ${tone.text}">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[0.375rem] text-xs font-medium ${tone.bg} ${escHtml(tone.text)}">
                     <span class="w-1.5 h-1.5 rounded-full ${tone.dot}"></span>${dbEsc(tone.label)}
                 </span>
                 <span class="px-2.5 py-1 rounded-[0.375rem] bg-chip/60 text-xs text-ink">${dbEsc(c.group)}</span>

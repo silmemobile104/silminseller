@@ -265,6 +265,15 @@ const requireMasterWrite = (req, res, next) => {
 // ==========================================
 // ERP Helpers (Stock Balances + Movement)
 // ==========================================
+// เจ้าของร้านกำหนด: ข้อมูลใบโอน/รอบตรวจนับ/ประวัติเครื่อง/ประวัติรับเข้า ดูได้เฉพาะสาขาตัวเอง ยกเว้นแอดมินเท่านั้น
+// (ต่างจาก getRequestedBranchId ที่ผู้จัดการและ filter_stock_branch ดูได้ทุกสาขา)
+const isOwnBranchOrAdmin = (req, ...branches) => {
+    if (isAdminRole(req)) return true;
+    const own = req.user && req.user.branch_id ? String(req.user.branch_id) : '';
+    return !!own && branches.some(b => b && String(b._id || b) === own);
+};
+const OTHER_BRANCH_DENIED = { success: false, message: 'ดูหรือแก้ไขได้เฉพาะข้อมูลของสาขาตัวเอง' };
+
 const getRequestedBranchId = (req) => {
     const userRole = req.user && req.user.role ? req.user.role : '';
     const userBranchId = req.user && req.user.branch_id ? req.user.branch_id : null;
@@ -1033,10 +1042,19 @@ router.post('/products', async (req, res) => {
 // GET /api/products/direct-imports-history
 router.get('/products/direct-imports-history', async (req, res) => {
     try {
+        if (!req.user.permissions || !req.user.permissions.manage_stock) {
+            return res.status(403).json({ success: false, message: 'คุณไม่มีสิทธิ์ดูประวัติรับเข้าสินค้า' });
+        }
         const filter = {
             module: 'STOCK',
             action: 'CREATE'
         };
+
+        if (!isAdminRole(req)) {
+            // details.branch_id = สาขาที่รับของเข้า (อาจถูกเก็บเป็นข้อความหรือ ObjectId)
+            const own = String(req.user.branch_id || '');
+            filter['details.branch_id'] = { $in: mongoose.Types.ObjectId.isValid(own) ? [own, new mongoose.Types.ObjectId(own)] : [] };
+        }
 
         // If a search query is provided, search in description or user_name or reference_no
         if (req.query.search && req.query.search.trim() !== '') {
@@ -2354,6 +2372,9 @@ router.put('/claims/:id/reject', async (req, res) => {
 // หน้าที่: ค้นหาประวัติการเคลื่อนไหวของสินค้า/IMEI
 router.get('/movements/search', async (req, res) => {
     try {
+        if (!req.user.permissions || !req.user.permissions.manage_stock) {
+            return res.status(403).json({ success: false, message: 'คุณไม่มีสิทธิ์ดูประวัติการเคลื่อนไหวสินค้า' });
+        }
         const { query } = req.query;
         if (!query) {
             return res.status(400).json({ success: false, message: 'กรุณาระบุรหัสสินค้า หรือ IMEI ที่ต้องการค้นหา' });
@@ -2404,6 +2425,11 @@ router.get('/movements/search', async (req, res) => {
         if (isImeiSearch) {
             movementQuery.imei = query;
         }
+        if (!isAdminRole(req)) {
+            const own = req.user.branch_id || null;
+            if (!own) return res.status(403).json(OTHER_BRANCH_DENIED);
+            movementQuery.$or = [{ from_branch: own }, { to_branch: own }];
+        }
 
         const movements = await Movement.find(movementQuery)
             .populate('from_branch', 'name')
@@ -2411,6 +2437,10 @@ router.get('/movements/search', async (req, res) => {
             .populate('created_by', 'name')
             .sort({ created_at: -1 })
             .lean();
+
+        if (!isAdminRole(req) && movements.length === 0) {
+            return res.status(404).json({ success: false, message: 'ไม่พบประวัติการเคลื่อนไหวของรหัสหรือ IMEI นี้ในสาขาของคุณ' });
+        }
 
         res.status(200).json({
             success: true,
@@ -3369,6 +3399,10 @@ router.get('/transfers/:id', async (req, res) => {
 
         if (!transfer) {
             return res.status(404).json({ success: false, message: 'ไม่พบรายการโอนย้ายที่ระบุ' });
+        }
+
+        if (!isOwnBranchOrAdmin(req, transfer.from_branch, transfer.to_branch)) {
+            return res.status(403).json(OTHER_BRANCH_DENIED);
         }
 
         // ใช้ตรงๆ ได้เลยเพราะ .lean() คืน plain object มาแล้ว
@@ -8258,6 +8292,7 @@ router.get('/stock-audit/sessions', async (req, res) => {
         const filter = {};
         if (status) filter.status = status;
         if (branch_id) filter.branch_id = branch_id;
+        if (!isAdminRole(req)) filter.branch_id = req.user.branch_id || null;
         if (startDate || endDate) {
             filter.session_date = {};
             if (startDate) { const s = new Date(startDate); s.setHours(0, 0, 0, 0); filter.session_date.$gte = s; }
@@ -8281,6 +8316,11 @@ router.get('/stock-audit/sessions/:id', async (req, res) => {
             .populate('branch_id', 'name').populate('created_by', 'name emp_id').populate('closed_by', 'name emp_id')
             .lean();
         if (!session) return res.status(404).json({ success: false, message: 'ไม่พบรอบตรวจนับสต็อกที่ระบุ' });
+        const perms = req.user.permissions || {};
+        if (!perms.do_stock_audit && !perms.manage_stock_audit) {
+            return res.status(403).json({ success: false, message: 'ไม่มีสิทธิ์เข้าถึงข้อมูลนี้' });
+        }
+        if (!isOwnBranchOrAdmin(req, session.branch_id)) return res.status(403).json(OTHER_BRANCH_DENIED);
 
         const items = await StockAuditItem.find({ session_id: session._id })
             .populate('scanned_by', 'name emp_id').populate('reviewed_by', 'name emp_id').sort({ scanned_at: 1 }).lean();
@@ -8310,6 +8350,7 @@ router.post('/stock-audit/sessions/:id/scan', async (req, res) => {
 
         const session = await StockAuditSession.findById(req.params.id);
         if (!session) return res.status(404).json({ success: false, message: 'ไม่พบรอบตรวจนับสต็อกที่ระบุ' });
+        if (!isOwnBranchOrAdmin(req, session.branch_id)) return res.status(403).json(OTHER_BRANCH_DENIED);
         if (session.status !== 'กำลังตรวจนับ') return res.status(400).json({ success: false, message: `ไม่สามารถสแกนได้ รอบนี้มีสถานะ: ${session.status}` });
 
         const hasPhotoInput = !!(box_photo_base64 && box_photo_base64.trim() !== '');
@@ -8377,6 +8418,7 @@ router.delete('/stock-audit/sessions/:id/scan/:imei', async (req, res) => {
         }
         const session = await StockAuditSession.findById(req.params.id);
         if (!session) return res.status(404).json({ success: false, message: 'ไม่พบรอบตรวจนับสต็อกที่ระบุ' });
+        if (!isOwnBranchOrAdmin(req, session.branch_id)) return res.status(403).json(OTHER_BRANCH_DENIED);
         if (session.status !== 'กำลังตรวจนับ') return res.status(400).json({ success: false, message: 'รอบนี้ถูกส่งตรวจแล้ว ไม่สามารถลบรายการได้' });
 
         const item = await StockAuditItem.findOneAndDelete({ session_id: session._id, imei: req.params.imei });
@@ -8399,6 +8441,7 @@ router.post('/stock-audit/sessions/:id/submit', async (req, res) => {
         }
         const session = await StockAuditSession.findById(req.params.id);
         if (!session) return res.status(404).json({ success: false, message: 'ไม่พบรอบตรวจนับสต็อกที่ระบุ' });
+        if (!isOwnBranchOrAdmin(req, session.branch_id)) return res.status(403).json(OTHER_BRANCH_DENIED);
         if (session.status !== 'กำลังตรวจนับ') return res.status(400).json({ success: false, message: `สถานะปัจจุบัน: ${session.status} ไม่สามารถส่งตรวจได้` });
 
         const itemCount = await StockAuditItem.countDocuments({ session_id: session._id });
@@ -8435,6 +8478,8 @@ router.post('/stock-audit/items/:id/review', async (req, res) => {
             return res.status(400).json({ success: false, message: 'รอบนี้ยังไม่ถูกส่งตรวจ หรืออนุมัติแล้ว' });
         }
 
+        if (!isOwnBranchOrAdmin(req, session.branch_id)) return res.status(403).json(OTHER_BRANCH_DENIED);
+
         item.scan_status = scan_status;
         item.review_notes = review_notes || '';
         item.reviewed_by = req.user.employee_id;
@@ -8466,6 +8511,7 @@ router.post('/stock-audit/sessions/:id/reopen', async (req, res) => {
         const { notes } = req.body || {};
         const session = await StockAuditSession.findById(req.params.id);
         if (!session) return res.status(404).json({ success: false, message: 'ไม่พบรอบตรวจนับสต็อกที่ระบุ' });
+        if (!isOwnBranchOrAdmin(req, session.branch_id)) return res.status(403).json(OTHER_BRANCH_DENIED);
         if (session.status !== 'รอการอนุมัติ' && session.status !== 'กำลังตรวจนับ') {
             return res.status(400).json({ success: false, message: `ตีกลับได้เฉพาะรอบที่ยังไม่ปิด (สถานะปัจจุบัน: ${session.status})` });
         }
@@ -8495,6 +8541,7 @@ router.post('/stock-audit/sessions/:id/close', async (req, res) => {
         const { notes } = req.body;
         const session = await StockAuditSession.findById(req.params.id);
         if (!session) return res.status(404).json({ success: false, message: 'ไม่พบรอบตรวจนับสต็อกที่ระบุ' });
+        if (!isOwnBranchOrAdmin(req, session.branch_id)) return res.status(403).json(OTHER_BRANCH_DENIED);
         if (session.status !== 'รอการอนุมัติ' && session.status !== 'กำลังตรวจนับ') {
             return res.status(400).json({ success: false, message: `สถานะปัจจุบัน: ${session.status}` });
         }

@@ -250,6 +250,9 @@
 </div>
 
 <script>
+// กันโค้ดแฝง (XSS): ข้อความที่คนพิมพ์ต้องผ่านตัวนี้ก่อนใส่ลง HTML — ครอบซ้ำได้ ไม่ escape ซ้อน
+window.escHtml = (v) => String(v == null ? '' : v).replace(/&(?!#?\w+;)|[<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
   // Function to populate the document with data
   function populateTransferDocument(data) {
     // Header - Company Info
@@ -301,10 +304,10 @@
             const row = document.createElement('tr');
             row.innerHTML = `
               <td class="center">${rowIndex++}</td>
-              <td>${imei}</td>
-              <td>${productName}</td>
-              <td class="center">${data.from_branch_name || ''}</td>
-              <td class="center">${data.to_branch_name || ''}</td>
+              <td>${escHtml(imei)}</td>
+              <td>${escHtml(productName)}</td>
+              <td class="center">${escHtml(data.from_branch_name) || ''}</td>
+              <td class="center">${escHtml(data.to_branch_name) || ''}</td>
               <td class="right">1.00</td>
               <td class="center">${itemUnit}</td>
             `;
@@ -316,10 +319,10 @@
           const row = document.createElement('tr');
           row.innerHTML = `
             <td class="center">${rowIndex++}</td>
-            <td>${item.product_code || ''}</td>
-            <td>${productName}</td>
-            <td class="center">${data.from_branch_name || ''}</td>
-            <td class="center">${data.to_branch_name || ''}</td>
+            <td>${escHtml(item.product_code) || ''}</td>
+            <td>${escHtml(productName)}</td>
+            <td class="center">${escHtml(data.from_branch_name) || ''}</td>
+            <td class="center">${escHtml(data.to_branch_name) || ''}</td>
             <td class="right">${(item.quantity || 0).toFixed(2)}</td>
             <td class="center">${itemUnit}</td>
           `;

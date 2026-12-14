@@ -37,7 +37,7 @@
         const [dot, bg, text] = OUTCOME_STYLE[outcome] || OUTCOME_STYLE['ยึดมัดจำ'];
         return `<div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] ${bg}">
             <div class="w-2 h-2 rounded-full ${dot}"></div>
-            <span class="${text} font-medium text-xs">${esc(outcome)}</span>
+            <span class="${escHtml(text)} font-medium text-xs">${esc(outcome)}</span>
         </div>`;
     };
 

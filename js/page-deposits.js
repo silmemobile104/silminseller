@@ -191,7 +191,7 @@
         const names = (window.masterDataCache && Array.isArray(window.masterDataCache.productNames))
             ? window.masterDataCache.productNames : [];
         select.innerHTML = '<option value="">-- เลือกสินค้าที่จอง --</option>'
-            + names.map(p => `<option value="${p.name}">${p.name}</option>`).join('')
+            + names.map(p => `<option value="${escHtml(p.name)}">${escHtml(p.name)}</option>`).join('')
             + `<option value="${CUSTOM_PRODUCT}">+ สินค้าที่ยังไม่มีในรายการ (พิมพ์ชื่อเอง)</option>`;
     };
 
@@ -415,7 +415,7 @@
         return `
             <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] ${bg}">
                 <div class="w-2 h-2 rounded-full ${dot}"></div>
-                <span class="${text} font-medium text-xs">${status}</span>
+                <span class="${escHtml(text)} font-medium text-xs">${status}</span>
             </div>
         `;
     };
@@ -494,7 +494,7 @@
             const chip = document.createElement('button');
             chip.type = 'button';
             chip.className = 'elev-card px-4 py-2.5 rounded-xl bg-panel/40 text-ink text-sm font-medium transition-colors flex items-center gap-2';
-            chip.innerHTML = `<span>${label}</span><i class="fa-solid fa-xmark text-[10px] opacity-80"></i>`;
+            chip.innerHTML = `<span>${escHtml(label)}</span><i class="fa-solid fa-xmark text-[10px] opacity-80"></i>`;
             chip.addEventListener('click', (e) => {
                 // ลบได้เฉพาะตอนคลิกที่กากบาท ตัวชิปเองไม่ตอบสนอง (ข้อ 11.5)
                 if (!e.target.closest('i.fa-xmark')) return;
@@ -588,7 +588,7 @@
         const dateStr = new Date(item.createdAt).toLocaleDateString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.';
         const apptStr = item.appointment_date ? new Date(item.appointment_date).toLocaleDateString('th-TH') : 'ไม่ระบุ';
         const imeiStr = item.imei
-            ? `<span class="font-mono">${item.imei}</span>`
+            ? `<span class="font-mono">${escHtml(item.imei)}</span>`
             : '<span class="italic">IMEI: ยังไม่ระบุ</span>';
         // เลขที่บิล POS มีเฉพาะรายการที่ส่งมอบแล้ว จึงเกาะไปกับบรรทัดขั้นตอนแทนที่จะกินคอลัมน์ของตัวเอง
         const stageStr = item.bill_number ? `${item.stage} · บิล ${item.bill_number}` : item.stage;
@@ -628,10 +628,10 @@
                 </div>
             </td>
             <td class="px-6 py-4">
-                ${twoLineCell(item.customer_name, `<span class="font-mono">${item.customer_phone}</span>`)}
+                ${twoLineCell(escHtml(item.customer_name), `<span class="font-mono">${escHtml(item.customer_phone)}</span>`)}
             </td>
             <td class="px-6 py-4">
-                <p class="font-medium text-ink flex items-center gap-2">${depositProductIcon(item)}<span>${item.product_name}</span></p>
+                <p class="font-medium text-ink flex items-center gap-2">${depositProductIcon(item)}<span>${escHtml(item.product_name)}</span></p>
                 <p class="text-xs text-ink/70 pl-6 mt-0.5">${d.imeiStr}</p>
             </td>
             <td class="px-6 py-4 text-right text-ink font-mono">฿${item.product_price.toLocaleString()}</td>
@@ -645,7 +645,7 @@
                 </div>
             </td>
             <td class="px-6 py-4">
-                ${twoLineCell(item.created_by?.name || '-', item.branch_id?.name || '-')}
+                ${twoLineCell(escHtml(item.created_by?.name || '-'), escHtml(item.branch_id?.name || '-'))}
             </td>
             <td class="px-6 py-4 text-right">
                 <div class="flex items-center justify-end gap-1">
@@ -677,11 +677,11 @@
             </div>
 
             <div class="mt-3 pt-3 border-t border-hairline">
-                ${twoLineCell(item.customer_name, `<span class="font-mono">${item.customer_phone}</span>`)}
+                ${twoLineCell(escHtml(item.customer_name), `<span class="font-mono">${escHtml(item.customer_phone)}</span>`)}
             </div>
 
             <div class="mt-3">
-                <p class="font-medium text-ink flex items-center gap-2 min-w-0">${depositProductIcon(item)}<span class="truncate">${item.product_name}</span></p>
+                <p class="font-medium text-ink flex items-center gap-2 min-w-0">${depositProductIcon(item)}<span class="truncate">${escHtml(item.product_name)}</span></p>
                 <p class="text-xs text-ink/70 pl-6 mt-0.5">${d.imeiStr}</p>
             </div>
 
@@ -706,7 +706,7 @@
 
             <div class="flex items-center justify-between mt-3.5 pt-3 border-t border-hairline">
                 <div class="min-w-0 text-xs text-ink/70 truncate">
-                    ${item.created_by?.name || '-'} · ${item.branch_id?.name || '-'}
+                    ${escHtml(item.created_by?.name) || '-'} · ${escHtml(item.branch_id?.name) || '-'}
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
                     <button type="button" class="btn-view-deposit text-ink hover:text-indigo-400 transition-colors p-2" title="ดูรายละเอียด">

@@ -206,7 +206,7 @@
         return `
             <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] ${bg}">
                 <div class="w-2 h-2 rounded-full ${dot}"></div>
-                <span class="${text} font-medium text-xs">${row.verify_status || 'รอตรวจสอบ'}</span>
+                <span class="${escHtml(text)} font-medium text-xs">${row.verify_status || 'รอตรวจสอบ'}</span>
             </div>
         `;
     };
@@ -641,7 +641,7 @@
         return `
             <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] ${bg}">
                 <div class="w-2 h-2 rounded-full ${dot}"></div>
-                <span class="${text} font-medium text-xs">${ovEsc(status || 'รอดำเนินการ')}</span>
+                <span class="${escHtml(text)} font-medium text-xs">${ovEsc(status || 'รอดำเนินการ')}</span>
             </div>
         `;
     };
@@ -1555,7 +1555,7 @@
         const t = ovReportTotals(lines);
         const rows = lines.map(l => `
             <tr>${cols.map(c => `<td${c.num ? ' class="n"' : (c.cls ? ` class="${c.cls}"` : '')}>${c.num ? c.fmt(l[c.key]) : ovEsc(l[c.key])}</td>`).join('')}</tr>`).join('');
-        const headCells = cols.map(c => `<th class="${c.num ? 'n' : ''}">${c.label}</th>`).join('');
+        const headCells = cols.map(c => `<th class="${c.num ? 'n' : ''}">${escHtml(c.label)}</th>`).join('');
         // ผลรวมท้ายตาราง: ใส่เฉพาะคอลัมน์ที่เป็นยอดรวมได้ และเลือกแสดงอยู่
         const totalCells = cols.map(c => c.sum ? `<td class="n">${c.fmt(t[c.key])}</td>` : '<td></td>').join('');
         return `<table>
@@ -1572,7 +1572,7 @@
         if (ovReportLines.length === 0) return '';
         const tables = OV_PAY_TABLES.map(t => {
             const lines = ovPayTableLines(t.method);
-            return `<h3>${t.title}</h3>` + (lines.length === 0 ? '<div class="ovr-empty">ไม่มีรายการ</div>' : ovTableHtml(lines, cols));
+            return `<h3>${escHtml(t.title)}</h3>` + (lines.length === 0 ? '<div class="ovr-empty">ไม่มีรายการ</div>' : ovTableHtml(lines, cols));
         }).join('');
         return `<div class="ovr-pay"><h2>สรุปการชำระเงิน</h2>${tables}</div>`;
     };
@@ -1611,7 +1611,7 @@
         const boxes = OV_REPORT_COLS.map(c => `
             <label class="flex items-center gap-2 cursor-pointer">
                 <input type="checkbox" data-col="${c.key}" style="accent-color:#FFE169"${ovReportSelectedCols.has(c.key) ? ' checked' : ''}>
-                <span>${c.label}</span>
+                <span>${escHtml(c.label)}</span>
             </label>`).join('');
         ovReportColsBox.innerHTML = `
             <span class="font-bold flex items-center gap-2"><i class="fa-solid fa-filter"></i> คอลัมน์ที่จะแสดงและส่งออก:</span>

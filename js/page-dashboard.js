@@ -68,7 +68,7 @@
         const up = changePct >= 0;
         const color = up ? 'text-state-ok' : 'text-state-danger';
         const icon = up ? 'fa-arrow-up' : 'fa-arrow-down';
-        return `<p class="text-xs ${color} mt-1 flex items-center gap-1">
+        return `<p class="text-xs ${escHtml(color)} mt-1 flex items-center gap-1">
             <i class="fa-solid ${icon} text-[10px]"></i>${Math.abs(changePct).toFixed(1)}%
             <span class="text-ink/50">${esc(label)}</span>
         </p>`;
@@ -77,7 +77,7 @@
     const kpiCard = (icon, color, label, value, extraHtml) => `
         <div class="bg-panel/40 rounded-2xl shadow-lg backdrop-blur-sm p-5 flex items-start gap-4">
             <div class="w-11 h-11 rounded-full flex items-center justify-center shrink-0"
-                 style="color:${color};background-color:${color}1F;">
+                 style="color:${escHtml(color)};background-color:${escHtml(color)}1F;">
                 <i class="fa-solid ${icon} text-lg"></i>
             </div>
             <div class="min-w-0 flex-1">
@@ -212,7 +212,7 @@
 
         const dots = (pts, color) => pts.map((p, i) =>
             months[i].device || months[i].accessory
-                ? `<circle cx="${p.x}" cy="${p.y}" r="3.5" fill="${color}" stroke="${CANVAS}" stroke-width="1.5" />`
+                ? `<circle cx="${p.x}" cy="${p.y}" r="3.5" fill="${escHtml(color)}" stroke="${CANVAS}" stroke-width="1.5" />`
                 : '').join('');
 
         // แถบโปร่งใสรายเดือนไว้รับเมาส์ สำหรับ tooltip
@@ -316,7 +316,7 @@
         let offset = 0;
         const arcs = slices.map(s => {
             const len = (s.value / mix.total) * C;
-            const seg = `<circle cx="80" cy="80" r="${R}" fill="none" stroke="${s.color}"
+            const seg = `<circle cx="80" cy="80" r="${R}" fill="none" stroke="${escHtml(s.color)}"
                 stroke-width="${SW}" stroke-dasharray="${len} ${C - len}"
                 stroke-dashoffset="${-offset}" transform="rotate(-90 80 80)" stroke-linecap="butt" />`;
             offset += len;
@@ -340,7 +340,7 @@
                 <div class="w-full space-y-3">
                     ${slices.map(s => `
                         <div class="flex items-start gap-2.5">
-                            <span class="w-3 h-3 rounded-full shrink-0 mt-1" style="background:${s.color}"></span>
+                            <span class="w-3 h-3 rounded-full shrink-0 mt-1" style="background:${escHtml(s.color)}"></span>
                             <div class="min-w-0 flex-1">
                                 <p class="text-sm text-ink">${esc(s.label)}</p>
                                 <p class="text-xs text-ink/70 font-mono">
@@ -371,8 +371,8 @@
         const scale = Math.max(cf.income.total, cf.expense.total) || 1;
         const panel = (title, total, breakdown, color, barPct) => `
             <div class="elev-field bg-field rounded-xl p-4 flex flex-col">
-                <p class="text-xs font-medium" style="color:${color}">${esc(title)}</p>
-                <p class="text-2xl font-semibold font-mono mt-1" style="color:${color}">${baht(total)}</p>
+                <p class="text-xs font-medium" style="color:${escHtml(color)}">${esc(title)}</p>
+                <p class="text-2xl font-semibold font-mono mt-1" style="color:${escHtml(color)}">${baht(total)}</p>
                 <div class="mt-3 space-y-1 flex-1">
                     ${breakdown.length
                 ? breakdown.map(b => `<p class="flex items-center gap-2 text-[11px] text-ink/70">
@@ -381,7 +381,7 @@
                 : `<p class="text-[11px] text-ink/50 italic">ไม่มีรายการย่อย</p>`}
                 </div>
                 <div class="mt-3 h-1.5 rounded-full bg-ink/10 overflow-hidden">
-                    <div class="h-full rounded-full" style="width:${barPct}%;background:${color}"></div>
+                    <div class="h-full rounded-full" style="width:${barPct}%;background:${escHtml(color)}"></div>
                 </div>
             </div>`;
 
@@ -473,7 +473,7 @@
                 <td class="px-6 py-4">
                     <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] ${t.bg}">
                         <div class="w-2 h-2 rounded-full ${t.dot}"></div>
-                        <span class="${t.text} font-medium text-xs">${esc(r.status)}</span>
+                        <span class="${escHtml(t.text)} font-medium text-xs">${esc(r.status)}</span>
                     </div>
                 </td>
                 <td class="px-6 py-4 text-ink text-sm">${dateTH(r.created_at)}</td>

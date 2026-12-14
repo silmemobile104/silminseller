@@ -205,7 +205,7 @@
     const dsKpiCard = (icon, color, label, value, extraHtml) => `
         <div class="bg-panel/40 rounded-2xl shadow-lg backdrop-blur-sm p-5 flex items-start gap-4">
             <div class="w-11 h-11 rounded-full flex items-center justify-center shrink-0"
-                 style="color:${color};background-color:${color}1F;">
+                 style="color:${escHtml(color)};background-color:${escHtml(color)}1F;">
                 <i class="fa-solid ${icon} text-lg"></i>
             </div>
             <div class="min-w-0 flex-1">
@@ -288,7 +288,7 @@
         let offset = 0;
         const arcs = total > 0 ? slices.map(s => {
             const len = (s.value / total) * C;
-            const seg = `<circle cx="80" cy="80" r="${R}" fill="none" stroke="${s.color}"
+            const seg = `<circle cx="80" cy="80" r="${R}" fill="none" stroke="${escHtml(s.color)}"
                 stroke-width="${SW}" stroke-dasharray="${len} ${C - len}"
                 stroke-dashoffset="${-offset}" transform="rotate(-90 80 80)" stroke-linecap="butt" />`;
             offset += len;
@@ -312,7 +312,7 @@
                 <div class="w-full space-y-3">
                     ${slices.map(s => `
                         <div class="flex items-start gap-2.5">
-                            <span class="w-3 h-3 rounded-full shrink-0 mt-1" style="background:${s.color}"></span>
+                            <span class="w-3 h-3 rounded-full shrink-0 mt-1" style="background:${escHtml(s.color)}"></span>
                             <div class="min-w-0 flex-1">
                                 <p class="text-sm text-ink">${dsEsc(s.label)}</p>
                                 <p class="text-xs text-ink/70 font-mono">
@@ -539,7 +539,7 @@
         return `
             <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] ${bg}">
                 <div class="w-2 h-2 rounded-full ${dot}"></div>
-                <span class="${text} font-medium text-xs">${status || 'เสร็จสิ้น'}</span>
+                <span class="${escHtml(text)} font-medium text-xs">${status || 'เสร็จสิ้น'}</span>
             </div>
         `;
     };
@@ -578,7 +578,7 @@
             const chip = document.createElement('button');
             chip.type = 'button';
             chip.className = 'elev-card px-4 py-2.5 rounded-xl bg-panel/40 text-ink text-sm font-medium transition-colors flex items-center gap-2';
-            chip.innerHTML = `<span>${label}</span><i class="fa-solid fa-xmark text-[10px] opacity-80"></i>`;
+            chip.innerHTML = `<span>${escHtml(label)}</span><i class="fa-solid fa-xmark text-[10px] opacity-80"></i>`;
             chip.addEventListener('click', (e) => {
                 // ลบได้เฉพาะตอนคลิกที่กากบาท ตัวชิปเองไม่ตอบสนอง (ข้อ 11.5)
                 if (!e.target.closest('i.fa-xmark')) return;
@@ -671,8 +671,8 @@
         const dep = txn.deposit_customer;
         const memberCell = txn.member_id
             ? twoLineCell(
-                `${txn.member_id.first_name} ${txn.member_id.last_name}`,
-                `<span class="font-mono">${txn.member_id.phone || '-'}</span>`
+                escHtml(`${txn.member_id.first_name} ${txn.member_id.last_name}`),
+                `<span class="font-mono">${escHtml(txn.member_id.phone) || '-'}</span>`
             )
             : dep
                 ? twoLineCell(dsEsc(dep.name), `<span class="font-mono">${dsEsc(dep.phone || '-')}</span>`)
@@ -704,7 +704,7 @@
                 </div>
             </td>
             <td class="px-6 py-4">
-                ${twoLineCell(txn.branch_id ? txn.branch_id.name : '-', txn.employee_id ? txn.employee_id.name : '-')}
+                ${twoLineCell(escHtml(txn.branch_id ? txn.branch_id.name : '-'), escHtml(txn.employee_id ? txn.employee_id.name : '-'))}
             </td>
             <td class="px-6 py-4">${d.memberCell}</td>
             <td class="px-6 py-4 text-right text-ink font-mono ${d.isCancelled ? 'line-through text-ink/50' : ''}">฿${txn.total_amount.toLocaleString()}</td>
@@ -740,7 +740,7 @@
             </div>
 
             <div class="mt-3 pt-3 border-t border-hairline">
-                ${twoLineCell(txn.branch_id ? txn.branch_id.name : '-', txn.employee_id ? txn.employee_id.name : '-')}
+                ${twoLineCell(escHtml(txn.branch_id ? txn.branch_id.name : '-'), escHtml(txn.employee_id ? txn.employee_id.name : '-'))}
             </div>
 
             <div class="mt-3">
@@ -899,7 +899,7 @@
         if (transactionDetailMember) {
             if (txn.member_id) {
                 const m = txn.member_id;
-                transactionDetailMember.innerHTML = `${m.prefix || ''}${m.first_name} ${m.last_name} <span class="text-body-muted text-xs font-mono">(${m.phone || 'ไม่ทราบเบอร์'} | ${m.member_number || 'ไม่มีเลขสมาชิก'})</span>`;
+                transactionDetailMember.innerHTML = `${escHtml(m.prefix) || ''}${escHtml(m.first_name)} ${escHtml(m.last_name)} <span class="text-body-muted text-xs font-mono">(${escHtml(m.phone) || 'ไม่ทราบเบอร์'} | ${escHtml(m.member_number) || 'ไม่มีเลขสมาชิก'})</span>`;
             } else if (txn.deposit_customer) {
                 const d = txn.deposit_customer;
                 transactionDetailMember.textContent = `${d.name} (${d.phone || 'ไม่ทราบเบอร์'} | ลูกค้ามัดจำ)`;
@@ -1017,7 +1017,7 @@
                 const isGift = item.is_gift === true;
                 itemRow.innerHTML = `
                     <td class="py-2.5 pr-2 text-ink">
-                        ${item.product_name}
+                        ${escHtml(item.product_name)}
                         ${isGift ? '<span class="ml-2 px-1.5 py-0.5 text-[10px] font-bold bg-amber-500/20 text-amber-400 rounded">ของแถม</span>' : ''}
                     </td>
                     <td class="py-2.5 px-2 text-center">${productCode ? `<span class="font-mono font-bold text-accent-ink tracking-wide">${productCode}</span>` : '<span class="text-body-muted">-</span>'}</td>

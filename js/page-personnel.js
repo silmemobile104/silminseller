@@ -131,7 +131,7 @@
             : { dot: 'bg-state-ok', bg: 'bg-state-ok-tint/[0.12]', text: 'text-state-ok', label: 'ปกติ' };
         return `<div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] ${t.bg}">
                     <div class="w-2 h-2 rounded-full ${t.dot}"></div>
-                    <span class="${t.text} font-medium text-xs">${t.label}</span>
+                    <span class="${escHtml(t.text)} font-medium text-xs">${escHtml(t.label)}</span>
                 </div>`;
     };
 
@@ -403,7 +403,7 @@
             if (json.success) {
                 empBranchSelect.innerHTML = '<option value="">-- ไม่ระบุสาขา --</option>';
                 json.data.forEach(branch => {
-                    empBranchSelect.innerHTML += `<option value="${branch._id}">${branch.name}</option>`;
+                    empBranchSelect.innerHTML += `<option value="${branch._id}">${escHtml(branch.name)}</option>`;
                 });
             }
         } catch (error) {
@@ -420,7 +420,7 @@
             if (json.success) {
                 empRoleSelect.innerHTML = '<option value="" disabled selected>เลือกตำแหน่ง</option>';
                 json.data.forEach(role => {
-                    empRoleSelect.innerHTML += `<option value="${role.name}">${role.name}</option>`;
+                    empRoleSelect.innerHTML += `<option value="${escHtml(role.name)}">${escHtml(role.name)}</option>`;
                 });
             }
         } catch (error) {
@@ -588,7 +588,7 @@
 
     // Delete Employee
     const deleteEmployee = (id, name) => {
-        showConfirm('ยืนยันการลบพนักงาน', `คุณแน่ใจหรือไม่ที่จะลบ "${name}"? ข้อมูลนี้ไม่สามารถกู้คืนได้`, async () => {
+        showConfirm('ยืนยันการลบพนักงาน', `คุณแน่ใจหรือไม่ที่จะลบ "${escHtml(name)}"? ข้อมูลนี้ไม่สามารถกู้คืนได้`, async () => {
             try {
                 const response = await authFetch(`${API_BASE_URL}/employees/${id}`, { method: 'DELETE' });
                 const result = await response.json();

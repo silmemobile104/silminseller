@@ -255,7 +255,7 @@
         const t = transferStatusTone(status);
         return `<div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] ${t.bg}">
                     <div class="w-2 h-2 rounded-full ${t.dot}"></div>
-                    <span class="${t.text} font-medium text-xs">${tfEsc(status)}</span>
+                    <span class="${escHtml(t.text)} font-medium text-xs">${tfEsc(status)}</span>
                 </div>`;
     }
 
@@ -587,18 +587,18 @@
 
                 const imeiHtml = item.imeis && item.imeis.length > 0
                     ? `<div class="flex flex-wrap gap-1 mt-1.5">
-                        ${item.imeis.map(imei => `<span class="elev-modal bg-elevated text-ink px-1.5 py-0.5 rounded-[0.375rem] text-[10px] font-mono">${imei}</span>`).join('')}
+                        ${item.imeis.map(imei => `<span class="elev-modal bg-elevated text-ink px-1.5 py-0.5 rounded-[0.375rem] text-[10px] font-mono">${escHtml(imei)}</span>`).join('')}
                        </div>`
                     : '';
 
                 tr.innerHTML = `
                     <td class="px-4 py-3">
-                        <div class="font-medium text-ink">${item.product_name}</div>
-                        <div class="text-xs font-mono text-accent-ink mt-0.5">${item.product_code}</div>
+                        <div class="font-medium text-ink">${escHtml(item.product_name)}</div>
+                        <div class="text-xs font-mono text-accent-ink mt-0.5">${escHtml(item.product_code)}</div>
                         ${imeiHtml}
                     </td>
-                    <td class="px-4 py-3 text-ink/70 text-xs">${details}</td>
-                    <td class="px-4 py-3 text-right text-ink font-semibold font-mono">${item.quantity} <span class="text-xs font-normal">${item.unit || 'ชิ้น'}</span></td>
+                    <td class="px-4 py-3 text-ink/70 text-xs">${escHtml(details)}</td>
+                    <td class="px-4 py-3 text-right text-ink font-semibold font-mono">${item.quantity} <span class="text-xs font-normal">${escHtml(item.unit) || 'ชิ้น'}</span></td>
                 `;
                 itemsBody.appendChild(tr);
             });
@@ -782,7 +782,7 @@
             // ช่องสาขาต้นทางเป็นแบบอ่านอย่างเดียว — ยึดตามสาขาของผู้ใช้ที่ล็อกอินเสมอ
             if (transferFromBranch) {
                 transferFromBranch.innerHTML = ownBranch
-                    ? `<option value="${ownBranch._id}" selected>${ownBranch.name}</option>`
+                    ? `<option value="${ownBranch._id}" selected>${escHtml(ownBranch.name)}</option>`
                     : '<option value="" disabled selected>-- ไม่พบสาขาต้นทาง --</option>';
                 transferFromBranch.disabled = true;
             }
@@ -888,7 +888,7 @@
             } else {
                 const branchName = transferScanHint ? transferScanHint.textContent : 'สาขาต้นทาง';
                 setScanStatus(`ไม่พบ ${code} ในสต็อกของสาขา ${branchName}`, 'error');
-                showScanErrorPopup('ไม่พบสินค้าในสต็อก', `ไม่พบรหัสสินค้าหรือหมายเลข IMEI "${code}" ในสต็อกคงเหลือของสาขา <b>${branchName}</b> กรุณาตรวจสอบรหัสสินค้าอีกครั้ง`);
+                showScanErrorPopup('ไม่พบสินค้าในสต็อก', `ไม่พบรหัสสินค้าหรือหมายเลข IMEI "${escHtml(code)}" ในสต็อกคงเหลือของสาขา <b>${escHtml(branchName)}</b> กรุณาตรวจสอบรหัสสินค้าอีกครั้ง`);
             }
         } catch (err) {
             console.error('[TRANSFER] Error searching product:', err);
@@ -930,20 +930,20 @@
             div.className = 'elev-modal flex items-start justify-between gap-3 bg-elevated rounded-xl p-3';
             div.innerHTML = `
                 <div class="flex-1 min-w-0">
-                    <div class="text-ink font-medium">${item.product_name}</div>
+                    <div class="text-ink font-medium">${escHtml(item.product_name)}</div>
                     <div class="text-ink/70 text-xs mt-0.5">
-                        <span class="font-mono text-accent-ink">${item.product_code}</span> · จำนวน ${item.quantity}
+                        <span class="font-mono text-accent-ink">${escHtml(item.product_code)}</span> · จำนวน ${item.quantity}
                     </div>
                     ${item.imeis && item.imeis.length > 0 ? `
                         <div class="flex flex-wrap gap-1 mt-1.5">
                             ${item.imeis.map(imei => `
-                                <span class="elev-field bg-field text-ink px-2 py-0.5 rounded-[0.375rem] text-[10px] font-mono">${imei}</span>
+                                <span class="elev-field bg-field text-ink px-2 py-0.5 rounded-[0.375rem] text-[10px] font-mono">${escHtml(imei)}</span>
                             `).join('')}
                         </div>
                     ` : ''}
                 </div>
                 <button type="button" onclick="removeFromTransferCart(${index})" title="นำออกจากใบโอน"
-                    aria-label="นำ ${item.product_name} ออกจากใบโอน"
+                    aria-label="นำ ${escHtml(item.product_name)} ออกจากใบโอน"
                     class="shrink-0 text-ink hover:text-red-400 transition-colors p-2 cursor-pointer">
                     <i class="fa-solid fa-trash"></i>
                 </button>
@@ -1102,7 +1102,7 @@
 
                 // Open document in new window with data as URL parameter
                 const dataParam = encodeURIComponent(JSON.stringify(documentData));
-                const newWindow = window.open(`transfer-document.html?data=${dataParam}`, '_blank');
+                const newWindow = window.open(`transfer-document.html?v=2&data=${dataParam}`, '_blank');
 
                 if (!newWindow) {
                     showToast('ไม่สามารถเปิดหน้าต่างพิมพ์ได้', 'error');

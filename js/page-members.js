@@ -194,7 +194,7 @@
         row.innerHTML = `
             <td class="px-6 py-4">
                 <div>
-                    <p class="font-mono font-semibold text-accent-ink">${m.member_number || '-'}</p>
+                    <p class="font-mono font-semibold text-accent-ink">${escHtml(m.member_number) || '-'}</p>
                     <p class="text-xs text-ink/70 mt-0.5">${d.dateStr}</p>
                 </div>
             </td>
@@ -202,13 +202,13 @@
                 <div class="flex items-center gap-3">
                     ${d.photoHtml}
                     <div>
-                        <p class="font-medium text-ink">${d.fullName || '-'}</p>
+                        <p class="font-medium text-ink">${escHtml(d.fullName) || '-'}</p>
                         <p class="text-xs text-ink/70 mt-0.5">${d.nameEn || '-'}</p>
                     </div>
                 </div>
             </td>
             <td class="px-6 py-4 text-ink font-mono">${d.citizenDisplay}</td>
-            <td class="px-6 py-4 text-ink font-mono">${m.phone || '-'}</td>
+            <td class="px-6 py-4 text-ink font-mono">${escHtml(m.phone) || '-'}</td>
             <td class="px-6 py-4">${d.referralBadge}</td>
             <td class="px-6 py-4 text-right">
                 <div class="flex items-center justify-end gap-1">
@@ -230,11 +230,11 @@
             <div class="flex items-start gap-3">
                 ${d.photoHtml}
                 <div class="min-w-0 flex-1">
-                    <p class="font-medium text-ink truncate">${d.fullName || '-'}</p>
+                    <p class="font-medium text-ink truncate">${escHtml(d.fullName) || '-'}</p>
                     <p class="text-xs text-ink/70 truncate mt-0.5">${d.nameEn || '-'}</p>
                 </div>
                 <div class="shrink-0 text-right">
-                    <p class="font-mono font-semibold text-accent-ink text-xs">${m.member_number || '-'}</p>
+                    <p class="font-mono font-semibold text-accent-ink text-xs">${escHtml(m.member_number) || '-'}</p>
                     <p class="text-[10px] text-ink/60 mt-0.5">${d.dateStr}</p>
                 </div>
             </div>
@@ -246,7 +246,7 @@
                 </div>
                 <div class="min-w-0">
                     <p class="text-ink/60">เบอร์โทร</p>
-                    <p class="font-mono text-ink mt-0.5 truncate">${m.phone || '-'}</p>
+                    <p class="font-mono text-ink mt-0.5 truncate">${escHtml(m.phone) || '-'}</p>
                 </div>
             </div>
 
@@ -513,7 +513,7 @@
         resetMemberForm();
         const title = document.getElementById('member-modal-title');
         if (title) {
-            const memberTag = member.member_number ? `<span class="elev-chip text-xs bg-surface-chip text-ink px-2.5 py-1 rounded-md font-mono font-bold ml-2 tracking-wider">${member.member_number}</span>` : '';
+            const memberTag = member.member_number ? `<span class="elev-chip text-xs bg-surface-chip text-ink px-2.5 py-1 rounded-md font-mono font-bold ml-2 tracking-wider">${escHtml(member.member_number)}</span>` : '';
             title.innerHTML = `<div class="w-10 h-10 rounded-sm bg-surface-chip flex items-center justify-center"><i class="fa-solid fa-pen text-ink"></i></div> แก้ไขข้อมูลสมาชิก ${memberTag}`;
         }
 

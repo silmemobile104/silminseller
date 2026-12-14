@@ -39,7 +39,7 @@
         const t = TONE[tone];
         return `<div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] ${t.bg}">
                     <div class="w-2 h-2 rounded-full ${t.dot}"></div>
-                    <span class="${t.text} font-medium text-xs">${esc(label)}</span>
+                    <span class="${escHtml(t.text)} font-medium text-xs">${esc(label)}</span>
                 </div>`;
     };
     const badge = (status) => {
@@ -548,9 +548,9 @@
             }
         };
         if (action === 'done') {
-            showConfirm('ยืนยันเสร็จสิ้น', `ปิดใบนับ ${doc.count_no} ของสาขา ${doc.branch_name} เป็น "เสร็จสิ้น" หลังยืนยันจะแก้ไขไม่ได้อีก`, run, 'เสร็จสิ้น');
+            showConfirm('ยืนยันเสร็จสิ้น', `ปิดใบนับ ${doc.count_no} ของสาขา ${escHtml(doc.branch_name)} เป็น "เสร็จสิ้น" หลังยืนยันจะแก้ไขไม่ได้อีก`, run, 'เสร็จสิ้น');
         } else {
-            showConfirm('ส่งกลับให้ตรวจสอบใหม่', `ส่งใบนับ ${doc.count_no} กลับให้สาขา ${doc.branch_name} นับใหม่ สาขาจะกด "จัดการ" เพื่อนับและส่งใหม่ได้`, run, 'ตรวจสอบใหม่');
+            showConfirm('ส่งกลับให้ตรวจสอบใหม่', `ส่งใบนับ ${doc.count_no} กลับให้สาขา ${escHtml(doc.branch_name)} นับใหม่ สาขาจะกด "จัดการ" เพื่อนับและส่งใหม่ได้`, run, 'ตรวจสอบใหม่');
         }
     };
 

@@ -377,17 +377,17 @@
             ? `<div class="space-y-1.5">
                 <div class="flex items-center justify-between text-xs">
                     <span class="text-ink/70">วงเงิน <span class="font-mono text-ink font-semibold">${stBaht(st.limit)}</span></span>
-                    <span class="font-mono font-semibold ${tone.text}">${st.pct.toFixed(1)}%</span>
+                    <span class="font-mono font-semibold ${escHtml(tone.text)}">${st.pct.toFixed(1)}%</span>
                 </div>
                 <div class="h-1.5 rounded-full bg-chip/60 overflow-hidden" role="progressbar" aria-label="วงเงินที่ใช้ไปของ ${stEsc(item.name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, Math.round(st.pct))}">
                     <div class="h-full rounded-full ${tone.bar}" style="width:${Math.min(100, st.pct)}%"></div>
                 </div>
                 <div class="flex items-center justify-between text-[11px] text-ink/70">
-                    <span>ใช้ไป <span class="font-mono ${tone.text} font-semibold">${stBaht(st.used)}</span></span>
+                    <span>ใช้ไป <span class="font-mono ${escHtml(tone.text)} font-semibold">${stBaht(st.used)}</span></span>
                     <span>คงเหลือ <span class="font-mono text-ink">${stBaht(Math.max(0, st.limit - st.used))}</span></span>
                 </div>
             </div>`
-            : `<div class="text-xs ${tone.text}">ยังไม่ได้ตั้งวงเงิน — กดแก้ไขเพื่อกำหนด${st.used > 0 ? ` (ใช้ไปแล้ว <span class="font-mono">${stBaht(st.used)}</span>)` : ''}</div>`;
+            : `<div class="text-xs ${escHtml(tone.text)}">ยังไม่ได้ตั้งวงเงิน — กดแก้ไขเพื่อกำหนด${st.used > 0 ? ` (ใช้ไปแล้ว <span class="font-mono">${stBaht(st.used)}</span>)` : ''}</div>`;
 
         // ส่วนลดจากเคลม: สรุปยอด + จำนวนของแต่ละชนิด แล้วกางตารางรายใบเคลมได้
         const cd = _stClaimDiscounts[item.name];
@@ -402,7 +402,7 @@
             const summary = kinds.map(([k, label, , unit]) => {
                 const total = cd[k] && cd[k].total > 0 ? cd[k].total : 0;
                 return `<div class="flex items-center justify-between rounded-lg bg-surface-tile-2/60 px-2.5 py-1.5 text-xs">
-                    <span class="text-ink">${label}${total ? ` <span class="text-ink/55 text-[10px]">· ${countOf(k)} ${unit}</span>` : ''}</span>
+                    <span class="text-ink">${escHtml(label)}${total ? ` <span class="text-ink/55 text-[10px]">· ${countOf(k)} ${escHtml(unit)}</span>` : ''}</span>
                     ${total ? `<span class="font-mono font-semibold text-state-ok">${stBaht(total)}</span>` : '<span class="text-ink/40">—</span>'}
                 </div>`;
             }).join('');
@@ -417,7 +417,7 @@
                     </tr>`).join('');
                 }).join('');
                 return `<div class="space-y-1">
-                    <div class="text-[11px] text-ink/70 font-semibold">${label}</div>
+                    <div class="text-[11px] text-ink/70 font-semibold">${escHtml(label)}</div>
                     <div class="rounded-lg overflow-x-auto bg-surface-tile-2/60" tabindex="0">
                         <table class="w-full text-left text-[11px] border-collapse">
                             <thead class="text-ink/60"><tr>
@@ -447,8 +447,8 @@
             <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0 space-y-1.5">
                     <div class="text-ink font-semibold text-sm truncate" title="${stEsc(item.name)}">${stEsc(item.name)}</div>
-                    <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-semibold ${tone.tint} ${tone.text}">
-                        <span class="w-1.5 h-1.5 rounded-full ${tone.bar}" aria-hidden="true"></span>${st.label}
+                    <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-semibold ${tone.tint} ${escHtml(tone.text)}">
+                        <span class="w-1.5 h-1.5 rounded-full ${tone.bar}" aria-hidden="true"></span>${escHtml(st.label)}
                     </span>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">

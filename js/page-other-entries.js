@@ -125,9 +125,9 @@
         const payLabel = $('oe-payment-label');
         if (payLabel) payLabel.innerHTML = `<i class="fa-solid fa-wallet text-ink"></i> ${k.paymentLabel} <span class="text-red-500">*</span>`;
         const formTitle = $('oe-form-title');
-        if (formTitle) formTitle.innerHTML = `<i class="fa-solid fa-pen-to-square ${k.text}"></i> บันทึก${k.label}`;
+        if (formTitle) formTitle.innerHTML = `<i class="fa-solid fa-pen-to-square ${escHtml(k.text)}"></i> บันทึก${escHtml(k.label)}`;
         const histTitle = $('oe-history-title');
-        if (histTitle) histTitle.innerHTML = `<i class="fa-solid fa-clock-rotate-left ${k.text}"></i> ประวัติ${k.label}`;
+        if (histTitle) histTitle.innerHTML = `<i class="fa-solid fa-clock-rotate-left ${escHtml(k.text)}"></i> ประวัติ${escHtml(k.label)}`;
         const th = $('oe-th-source');
         if (th) th.textContent = k.sourceLabel;
         const btnText = $('btn-submit-oe-text');

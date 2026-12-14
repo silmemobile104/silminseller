@@ -1,3 +1,5 @@
+// กันโค้ดแฝง (XSS): ข้อความที่คนพิมพ์ต้องผ่านตัวนี้ก่อนใส่ลง HTML — ครอบซ้ำได้ ไม่ escape ซ้อน
+window.escHtml = (v) => String(v == null ? '' : v).replace(/&(?!#?\w+;)|[<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const API_BASE_URL = '/api';
 
 function compressImage(base64Str, maxWidth = 1024, maxHeight = 1024, quality = 0.7) {
@@ -171,7 +173,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // โหลดสคริปต์เฉพาะหน้า (js/page-<name>.js) แบบ dynamic ครั้งเดียว แล้ว cache ไว้
     // PAGE_SCRIPT_VERSION: บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน js/ เพื่อไม่ให้เบราว์เซอร์ใช้ของเก่าที่ cache ไว้
-    const PAGE_SCRIPT_VERSION = 'apple_active_v351';
+    const PAGE_SCRIPT_VERSION = 'apple_active_v352';
     const __loadedPageScripts = {};
     function loadPageScript(name) {
         if (__loadedPageScripts[name]) return __loadedPageScripts[name];
@@ -781,7 +783,7 @@ document.addEventListener('DOMContentLoaded', () => {
             chip.type = 'button';
             chip.className = 'elev-card px-4 py-2.5 rounded-xl bg-panel/40 text-ink text-sm font-medium transition-colors flex items-center gap-2';
             chip.dataset.key = key;
-            chip.innerHTML = `<span>${label}</span><i class="fa-solid fa-xmark text-[10px] opacity-80"></i>`;
+            chip.innerHTML = `<span>${escHtml(label)}</span><i class="fa-solid fa-xmark text-[10px] opacity-80"></i>`;
             chip.addEventListener('click', (e) => {
                 if (!e.target.closest('i.fa-xmark')) return;
 
@@ -1815,7 +1817,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (json.success) {
                 productBranch.innerHTML = '<option value="" disabled selected>เลือกสาขาที่จัดเก็บ</option>';
                 json.data.forEach(branch => {
-                    productBranch.innerHTML += `<option value="${branch._id}">${branch.name}</option>`;
+                    productBranch.innerHTML += `<option value="${branch._id}">${escHtml(branch.name)}</option>`;
                 });
             }
         } catch (error) {
@@ -1989,7 +1991,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="flex items-center justify-center w-8 h-8 rounded-sm bg-surface-chip flex-shrink-0">
                 <i class="fa-solid ${icon} ${iconColor} text-base"></i>
             </div>
-            <span class="text-ink text-sm font-medium pr-2 leading-tight">${message}</span>
+            <span class="text-ink text-sm font-medium pr-2 leading-tight">${escHtml(message).replace(/&lt;(\/?(?:br|b|strong))\s*\/?&gt;/g, '<$1>')}</span>
         `;
 
         const container = toastContainer || document.getElementById('toast-container');
@@ -2193,7 +2195,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const topbarUserBranchMobile = document.getElementById('topbar-user-branch-mobile');
             if (topbarUserNameMobile) topbarUserNameMobile.textContent = userName;
             if (topbarUserBranchMobile) {
-                topbarUserBranchMobile.innerHTML = `<i class="fa-solid fa-store text-[9px]"></i> <span>${branchName}</span>`;
+                topbarUserBranchMobile.innerHTML = `<i class="fa-solid fa-store text-[9px]"></i> <span>${escHtml(branchName)}</span>`;
             }
 
             // Set Avatar images
@@ -2627,21 +2629,21 @@ document.addEventListener('DOMContentLoaded', () => {
         row.className = 'hover:bg-divider transition-colors';
         row.innerHTML = `
             <td class="px-6 py-4">
-                <span class=" font-mono text-md text-center font-semibold text-accent-ink  ">${product.product_code || '-'}</span>
+                <span class=" font-mono text-md text-center font-semibold text-accent-ink  ">${escHtml(product.product_code) || '-'}</span>
             </td>
             <td class="px-6 py-4">
                 <div class="flex items-center gap-3">
                     <div>
                         <p class="font-medium text-ink flex items-center gap-2">
-                            ${d.colorDot}<span>${product.name}</span>
+                            ${d.colorDot}<span>${escHtml(product.name)}</span>
                         </p>
-                        <p class="text-xs pl-6 text-ink/70">${d.capacityName} ${d.colorName} ${d.conditionName}</p>
+                        <p class="text-xs pl-6 text-ink/70">${escHtml(d.capacityName)} ${escHtml(d.colorName)} ${escHtml(d.conditionName)}</p>
                     </div>
                 </div>
             </td>
-            <td class="px-6 py-4 text-ink text-sm">${d.branchName}</td>
-            <td class="px-6 py-4 text-ink text-sm">${d.supplierName}</td>
-            <td class="px-6 py-4"><span class="px-2.5 py-1 bg-field text-body-muted rounded-[0.375rem] text-xs font-medium">${d.categoryName}</span></td>
+            <td class="px-6 py-4 text-ink text-sm">${escHtml(d.branchName)}</td>
+            <td class="px-6 py-4 text-ink text-sm">${escHtml(d.supplierName)}</td>
+            <td class="px-6 py-4"><span class="px-2.5 py-1 bg-field text-body-muted rounded-[0.375rem] text-xs font-medium">${escHtml(d.categoryName)}</span></td>
             <td class="px-6 py-4 text-right text-body-muted font-mono">฿${(Number(product.cost_price) || 0).toLocaleString()}</td>
             <td class="px-6 py-4 text-right text-ink font-mono">฿${product.selling_price.toLocaleString()}</td>
             <td class="px-6 py-4 text-center text-ink font-medium">${d.stockDisplay}</td>
@@ -2671,34 +2673,34 @@ document.addEventListener('DOMContentLoaded', () => {
         card.innerHTML = `
             <div class="flex items-start justify-between gap-2">
                 <h4 class="flex-1 min-w-0 flex items-center gap-2 font-bold text-ink text-[13px] leading-snug">
-                    ${d.colorDot}<span class="truncate">${product.name}</span>
+                    ${d.colorDot}<span class="truncate">${escHtml(product.name)}</span>
                 </h4>
                 <div class="shrink-0 inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] ${d.statusBadge}">
                     <div class="w-2 h-2 rounded-full ${d.statusColor}"></div>
                     <span class="${d.statusClass} font-medium text-xs">${d.statusText}</span>
                 </div>
             </div>
-            <p class="text-[11px] text-body-muted mt-0.5 pl-6">${d.capacityName} ${d.colorName} ${d.conditionName}</p>
+            <p class="text-[11px] text-body-muted mt-0.5 pl-6">${escHtml(d.capacityName)} ${escHtml(d.colorName)} ${escHtml(d.conditionName)}</p>
             <div class="inline-flex items-center gap-2 mt-2">
                 <span class="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-sm bg-primary/10 max-w-full">
                     <i class="fa-solid fa-barcode text-accent-ink text-[10px] shrink-0"></i>
-                    <span class="font-mono font-extrabold text-[12px] text-accent-ink tracking-widest truncate">${product.product_code || '-'}</span>
+                    <span class="font-mono font-extrabold text-[12px] text-accent-ink tracking-widest truncate">${escHtml(product.product_code) || '-'}</span>
                 </span>
             </div>
 
             <div class="grid grid-cols-2 gap-2 mt-3.5 pt-3 border-t border-hairline text-xs">
                 <div class="min-w-0">
                     <p class="text-ink/60">ที่จัดเก็บ</p>
-                    <p class="text-ink mt-0.5 truncate">${d.branchName}</p>
+                    <p class="text-ink mt-0.5 truncate">${escHtml(d.branchName)}</p>
                 </div>
                 <div class="min-w-0">
                     <p class="text-ink/60">Supplier</p>
-                    <p class="text-ink mt-0.5 truncate">${d.supplierName}</p>
+                    <p class="text-ink mt-0.5 truncate">${escHtml(d.supplierName)}</p>
                 </div>
             </div>
 
             <div class="flex items-center justify-between mt-3.5 pt-3 border-t border-hairline">
-                <span class="px-2.5 py-1 bg-field text-body-muted rounded-[0.375rem] text-xs font-medium">${d.categoryName}</span>
+                <span class="px-2.5 py-1 bg-field text-body-muted rounded-[0.375rem] text-xs font-medium">${escHtml(d.categoryName)}</span>
                 <span class="text-[15px] font-extrabold font-mono text-accent-ink tabular-nums">฿${product.selling_price.toLocaleString()}</span>
             </div>
 
@@ -2800,7 +2802,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (colorName !== '-') {
             const bgCol = resolveProductColorHex(colorName, product.color_id);
 
-            document.getElementById('v-product-color').innerHTML = `<div class="w-4 h-4 rounded-full flex-shrink-0" style="background-color: ${bgCol};"></div> <span>${colorName}</span>`;
+            document.getElementById('v-product-color').innerHTML = `<div class="w-4 h-4 rounded-full flex-shrink-0" style="background-color: ${bgCol};"></div> <span>${escHtml(colorName)}</span>`;
         } else {
             document.getElementById('v-product-color').innerHTML = '<span>-</span>';
         }
@@ -2821,7 +2823,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 imeisSection.classList.remove('hidden');
                 imeisList.innerHTML = product.imeis.map(imei => `
                     <span class="elev-modal px-2.5 py-1 bg-elevated text-cyan-400 font-mono text-[11px] rounded-[0.5rem] flex items-center gap-1.5">
-                        <i class="fa-solid fa-barcode text-cyan-500/70"></i> ${imei}
+                        <i class="fa-solid fa-barcode text-cyan-500/70"></i> ${escHtml(imei)}
                     </span>
                 `).join('');
             } else {
@@ -2985,8 +2987,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 imeis.forEach((imei, index) => {
                     html += `
                         <label class="elev-modal flex items-center p-3 bg-elevated/60 rounded-xl cursor-pointer hover:ring-1 hover:ring-cyan-500/50 transition-colors">
-                            <input type="checkbox" class="elev-modal barcode-imei-checkbox rounded bg-elevated text-cyan-500 focus:ring-cyan-500 mr-3" value="${imei}" checked>
-                            <span class="text-body-muted font-mono text-sm">${imei}</span>
+                            <input type="checkbox" class="elev-modal barcode-imei-checkbox rounded bg-elevated text-cyan-500 focus:ring-cyan-500 mr-3" value="${escHtml(imei)}" checked>
+                            <span class="text-body-muted font-mono text-sm">${escHtml(imei)}</span>
                         </label>
                     `;
                 });
@@ -5147,7 +5149,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const cls = isActive
                 ? 'bg-primary text-on-primary ring-1 ring-accent-ink apple-active-accent'
                 : 'bg-canvas-elevated text-body-muted hover:text-ink hover:ring-1 hover:ring-accent-ink/40';
-            return `<button type="button" class="elev-chip pos-cat-tab shrink-0 px-5 py-2.5 rounded-md text-[13px] font-semibold transition-colors flex items-center gap-2 ${cls}" data-category="${escapeAttr(t.value)}" aria-pressed="${isActive}"><i class="fa-solid ${t.icon}"></i> ${t.label}</button>`;
+            return `<button type="button" class="elev-chip pos-cat-tab shrink-0 px-5 py-2.5 rounded-md text-[13px] font-semibold transition-colors flex items-center gap-2 ${cls}" data-category="${escapeAttr(t.value)}" aria-pressed="${isActive}"><i class="fa-solid ${t.icon}"></i> ${escHtml(t.label)}</button>`;
         }).join('');
 
         // ผูก listener ครั้งเดียวที่ตัวคอนเทนเนอร์ แท็บถูก re-render บ่อย การผูกรายปุ่มทำให้หลุดง่าย
@@ -5295,14 +5297,14 @@ document.addEventListener('DOMContentLoaded', () => {
                         </h4>
                         <span class="shrink-0 flex items-center gap-1.5 max-w-[46%] px-2 py-1 rounded-pill bg-surface-chip text-[10px] font-bold ${d.branchName ? 'text-body-muted' : 'text-ink-muted-48'}">
                             <i class="fa-solid fa-shop text-[9px] text-ink-muted-48 shrink-0"></i>
-                            <span class="truncate">${d.branchName || 'ไม่ระบุสาขา'}</span>
+                            <span class="truncate">${escHtml(d.branchName) || 'ไม่ระบุสาขา'}</span>
                         </span>
                     </div>
                     <p class="text-[11px] text-body-muted mt-0.5">คงเหลือ: ${d.stockQty}</p>
                     <div class="inline-flex items-center gap-2 mt-2">
                         <span class="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-sm bg-primary/10  max-w-full">
                             <i class="fa-solid fa-barcode text-accent-ink text-[10px] shrink-0"></i>
-                            <span class="font-mono font-extrabold text-[12px] text-accent-ink tracking-widest truncate">${product.product_code || '-'}</span>
+                            <span class="font-mono font-extrabold text-[12px] text-accent-ink tracking-widest truncate">${escHtml(product.product_code) || '-'}</span>
                         </span>
                     </div>
                     ${reservedBadge ? `<div class="min-w-0">${reservedBadge}</div>` : ''}
@@ -5336,23 +5338,23 @@ document.addEventListener('DOMContentLoaded', () => {
                 <td class="px-4 py-3.5 align-middle whitespace-nowrap">
                     <span class="border border-transparent inline-flex items-center gap-2 px-3 py-1.5 rounded-sm bg-primary/10 ring-1 ring-accent-ink/40">
                         <i class="fa-solid fa-barcode text-accent-ink text-[11px]"></i>
-                        <span class="font-mono font-extrabold text-[13px] text-accent-ink tracking-widest">${product.product_code || '-'}</span>
+                        <span class="font-mono font-extrabold text-[13px] text-accent-ink tracking-widest">${escHtml(product.product_code) || '-'}</span>
                     </span>
                 </td>
                 <td class="px-4 py-3.5 align-middle">
-                    <p class="text-[11px] text-body-muted truncate">สี: ${d.colorName || '–'}</p>
-                    <p class="text-[11px] text-body-muted mt-1 truncate">ประเภท: ${d.conditionName || d.categoryName || '–'}</p>
+                    <p class="text-[11px] text-body-muted truncate">สี: ${escHtml(d.colorName) || '–'}</p>
+                    <p class="text-[11px] text-body-muted mt-1 truncate">ประเภท: ${escHtml(d.conditionName) || escHtml(d.categoryName) || '–'}</p>
                 </td>
                 <td class="px-4 py-3.5 align-middle">
                     <span class="inline-flex items-center gap-1.5 max-w-[170px] px-2.5 py-1 rounded-pill bg-surface-chip text-[11px] font-semibold ${d.branchName ? 'text-body-muted' : 'text-ink-muted-48'}">
                         <i class="fa-solid fa-shop text-[9px] text-ink-muted-48 shrink-0"></i>
-                        <span class="truncate">${d.branchName || 'ไม่ระบุสาขา'}</span>
+                        <span class="truncate">${escHtml(d.branchName) || 'ไม่ระบุสาขา'}</span>
                     </span>
                 </td>
                 <td class="px-4 py-3.5 align-middle whitespace-nowrap">
                     <p class="leading-none">
                         <span class="text-[15px] font-bold font-mono text-ink tabular-nums">${d.stockQty}</span>
-                        <span class="text-[11px] text-body-muted ml-1">${d.unitName}</span>
+                        <span class="text-[11px] text-body-muted ml-1">${escHtml(d.unitName)}</span>
                     </p>
                 </td>
                 <td class="px-4 py-3.5 align-middle whitespace-nowrap">
@@ -5845,8 +5847,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         <i class="fa-solid fa-sim-card text-sm"></i>
                     </div>
                     <div class="flex-1 min-w-0">
-                        <p class="font-mono text-ink text-sm font-medium">${imei}</p>
-                        <p class="text-xs text-body-muted">${product.name}</p>
+                        <p class="font-mono text-ink text-sm font-medium">${escHtml(imei)}</p>
+                        <p class="text-xs text-body-muted">${escHtml(product.name)}</p>
                     </div>
                     <i class="fa-solid fa-plus text-accent-ink opacity-0 group-hover:opacity-100 transition-opacity"></i>
                 `;
@@ -5952,9 +5954,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     <i class="fa-solid ${item._isDevice ? 'fa-mobile-screen' : 'fa-box'} text-lg"></i>
                 </div>
                 <div class="flex-1 min-w-0">
-                    <p class="font-medium text-ink text-sm truncate">${item.product_name}</p>
+                    <p class="font-medium text-ink text-sm truncate">${escHtml(item.product_name)}</p>
                     <p class="text-xs text-body-muted mt-0.5 truncate">
-                        ${item.imei_sold ? `IMEI: ...${item.imei_sold.slice(-6)}` : `จำนวน: ${item.quantity}`}
+                        ${item.imei_sold ? `IMEI: ...${escHtml(item.imei_sold.slice(-6))}` : `จำนวน: ${item.quantity}`}
                     </p>
                 </div>
                 <div class="text-right flex-shrink-0">
@@ -7145,8 +7147,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         <div class="flex-1 min-w-0">
                             <div class="flex justify-between items-start">
                                 <div>
-                                    <p class="font-bold text-ink text-base leading-tight">${item.product_name}</p>
-                                    ${item.product_code ? `<p class="text-sm text-body-muted font-mono mt-1">รหัสสินค้า: ${item.product_code}</p>` : ''}
+                                    <p class="font-bold text-ink text-base leading-tight">${escHtml(item.product_name)}</p>
+                                    ${item.product_code ? `<p class="text-sm text-body-muted font-mono mt-1">รหัสสินค้า: ${escHtml(item.product_code)}</p>` : ''}
                                     <p class="text-sm text-body-muted mt-0.5">คงเหลือ: ${(item.stock_available !== null && item.stock_available !== undefined) ? item.stock_available.toLocaleString() : '-'}</p>
                                 </div>
                                 <div class="bg-surface-chip text-body-muted text-xs px-2.5 py-1 rounded-full flex items-center gap-1.5 shrink-0">
@@ -7157,7 +7159,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <div class="mt-3 flex flex-wrap gap-2 items-center">
                                 ${item.imei_sold ?
                         // สินค้าผูก IMEI = หนึ่งการ์ดต่อหนึ่งเครื่องเสมอ ปรับจำนวนไม่ได้ จึงไม่มีปุ่ม + -
-                        `<span class="border border-transparent inline-flex items-center gap-1.5 bg-surface-chip text-accent-ink ring-1 ring-accent-ink px-2.5 py-1 rounded-lg text-xs font-mono font-bold"><i class="fa-solid fa-sim-card"></i> ${item.imei_sold}</span>`
+                        `<span class="border border-transparent inline-flex items-center gap-1.5 bg-surface-chip text-accent-ink ring-1 ring-accent-ink px-2.5 py-1 rounded-lg text-xs font-mono font-bold"><i class="fa-solid fa-sim-card"></i> ${escHtml(item.imei_sold)}</span>`
                         : `<span class="elev-chip inline-flex items-center bg-surface-chip rounded-lg text-xs overflow-hidden">
                                         <button type="button" aria-label="ลดจำนวน" data-index="${index}" ${item.quantity <= 1 ? 'disabled' : ''}
                                             class="modal-item-qty-minus w-7 h-7 flex items-center justify-center text-body-muted hover:text-accent-ink hover:bg-field transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:text-body-muted disabled:hover:bg-transparent">
@@ -7168,7 +7170,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                             class="modal-item-qty-plus w-7 h-7 flex items-center justify-center text-body-muted hover:text-accent-ink hover:bg-field transition-colors cursor-pointer">
                                             <i class="fa-solid fa-plus text-[10px]"></i>
                                         </button>
-                                        <span class="text-body-muted pl-1 pr-2.5">${item.unit_name || 'ชิ้น'}</span>
+                                        <span class="text-body-muted pl-1 pr-2.5">${escHtml(item.unit_name) || 'ชิ้น'}</span>
                                     </span>`
                     }
                                 
@@ -7713,10 +7715,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     <span class="text-xs font-bold text-ink font-mono">฿${dep.deposit_amount.toLocaleString()}</span>
                 </div>
                 <div class="text-[11px] text-body-muted">
-                    ลูกค้า: ${dep.customer_name} (${dep.customer_phone})
+                    ลูกค้า: ${escHtml(dep.customer_name)} (${escHtml(dep.customer_phone)})
                 </div>
                 <div class="text-[10px] text-ink-muted-48 truncate">
-                    สินค้ามัดจำ: ${dep.product_name}
+                    สินค้ามัดจำ: ${escHtml(dep.product_name)}
                 </div>
             `;
             div.addEventListener('click', () => applyDepositDiscount(dep));
@@ -7793,8 +7795,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     <i class="fa-solid fa-user text-sm"></i>
                 </div>
                 <div class="flex-1 overflow-hidden">
-                    <p class="text-sm font-bold text-ink truncate">${member.prefix}${member.first_name} ${member.last_name}</p>
-                    <p class="text-xs text-body-muted truncate">${member.phone || 'ไม่มีเบอร์โทร'} | ${member.member_number || '-'}</p>
+                    <p class="text-sm font-bold text-ink truncate">${escHtml(member.prefix)}${escHtml(member.first_name)} ${escHtml(member.last_name)}</p>
+                    <p class="text-xs text-body-muted truncate">${escHtml(member.phone) || 'ไม่มีเบอร์โทร'} | ${escHtml(member.member_number) || '-'}</p>
                 </div>
             `;
             div.addEventListener('click', () => selectMember(member));
@@ -8040,7 +8042,7 @@ document.addEventListener('DOMContentLoaded', () => {
     //    บัมพ์เลขนี้ทุกครั้งที่แก้ receipt-rc.html ไม่งั้นผู้ใช้จะยังเห็นใบเสร็จแบบเดิม
     const RECEIPT_RC_VERSION = 'v7';
     // เหตุผลเดียวกัน สำหรับใบเสร็จไฟล์แยก (receipt-template.html)
-    const RECEIPT_TEMPLATE_VERSION = 'v4';
+    const RECEIPT_TEMPLATE_VERSION = 'v5';
 
     // opts.autoPrint === false: เปิดดูอย่างเดียว ไม่เด้ง print dialog (หน้าใบเสร็จมีปุ่มพิมพ์ของตัวเอง)
     const openReceiptRcWindow = (txnData, opts = {}) => {
@@ -8152,7 +8154,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!select || !dataArray) return;
         select.innerHTML = '<option value="">-- ไม่ระบุ --</option>';
         dataArray.forEach(item => {
-            select.innerHTML += `<option value="${item.name}">${item.name}</option>`;
+            select.innerHTML += `<option value="${escHtml(item.name)}">${escHtml(item.name)}</option>`;
         });
     };
 
@@ -8665,7 +8667,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const summary = document.getElementById('approve-modal-summary');
         if (summary) {
             const line = (label, value) =>
-                `<div class="flex justify-between gap-4"><span class="text-body-muted">${label}</span><span class="text-ink font-medium text-right">${value}</span></div>`;
+                `<div class="flex justify-between gap-4"><span class="text-body-muted">${escHtml(label)}</span><span class="text-ink font-medium text-right">${value}</span></div>`;
             summary.innerHTML = [
                 line('สินค้า', esc(item.product_name || '-')),
                 line('สาขา', esc(item.branch_id ? item.branch_id.name : '-')),
@@ -9596,9 +9598,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 tr.innerHTML = `
                     <td class="p-3 text-center text-body-muted">${item.index}</td>
                     <td class="p-3">${statusBadge}</td>
-                    <td class="p-3 font-medium text-ink">${item.code || '-'}</td>
-                    <td class="p-3 text-body-muted font-medium">${item.name || '-'}</td>
-                    <td class="p-3 text-body-muted">${item.branch}</td>
+                    <td class="p-3 font-medium text-ink">${escHtml(item.code) || '-'}</td>
+                    <td class="p-3 text-body-muted font-medium">${escHtml(item.name) || '-'}</td>
+                    <td class="p-3 text-body-muted">${escHtml(item.branch)}</td>
                     <td class="p-3 text-body-muted">฿${Number(item.cost).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</td>
                     <td class="p-3 text-body-muted">฿${Number(item.price).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</td>
                     <td class="p-3 text-center font-bold text-ink">${item.qty}</td>

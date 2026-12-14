@@ -55,7 +55,7 @@
         const t = TONE[s.tone];
         return `<div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] ${t.bg}">
                     <div class="w-2 h-2 rounded-full ${t.dot}"></div>
-                    <span class="${t.text} font-medium text-xs">${s.label}</span>
+                    <span class="${escHtml(t.text)} font-medium text-xs">${escHtml(s.label)}</span>
                 </div>`;
     };
 
@@ -461,7 +461,7 @@
                 class="px-4 py-2 rounded-xl text-sm transition-colors border ${active
                     ? 'border-primary text-primary bg-field'
                     : 'border-line text-body-muted hover:text-ink hover:border-primary/60'}">
-                ${t.label} <span class="ml-1 font-mono ${active ? 'text-primary' : 'text-body-muted'}">${count}</span>
+                ${escHtml(t.label)} <span class="ml-1 font-mono ${active ? 'text-primary' : 'text-body-muted'}">${count}</span>
             </button>`;
         }).join('');
     };
@@ -514,7 +514,7 @@
         const tracking = (r.tracking_numbers || []).map(esc).join(', ');
         const imgs = (r.shipment_images || []).map((u, i) =>
             `<a href="${esc(u)}" target="_blank" rel="noopener" class="underline hover:text-ink">รูปที่ ${i + 1}</a>`).join(' · ');
-        return `<p class="text-xs text-body-muted mt-1">เลขพัสดุ: ${tracking || '-'}${r.expected_arrival ? ` · คาดว่าจะถึง ${fmtDate(r.expected_arrival)}` : ''}</p>`
+        return `<p class="text-xs text-body-muted mt-1">เลขพัสดุ: ${escHtml(tracking) || '-'}${r.expected_arrival ? ` · คาดว่าจะถึง ${fmtDate(r.expected_arrival)}` : ''}</p>`
             + (imgs ? `<p class="text-xs text-body-muted mt-1">รูปหลักฐาน: ${imgs}</p>` : '');
     };
 
@@ -778,7 +778,7 @@
                 class="px-4 py-2 rounded-xl text-sm transition-colors border ${active
                     ? 'border-primary text-primary bg-field'
                     : 'border-line text-body-muted hover:text-ink hover:border-primary/60'}">
-                ${t.label}${t.count === null ? '' : ` <span class="ml-1 font-mono ${active ? 'text-primary' : 'text-body-muted'}">${t.count}</span>`}
+                ${escHtml(t.label)}${t.count === null ? '' : ` <span class="ml-1 font-mono ${active ? 'text-primary' : 'text-body-muted'}">${t.count}</span>`}
             </button>`;
         }).join('');
         $('srt-pending-panel').classList.toggle('hidden', srtTab !== 'pending');
@@ -813,7 +813,7 @@
                 </td>
                 <td class="px-6 py-4 text-ink text-sm">${itemSummary(sent)}</td>
                 <td class="px-6 py-4 text-sm">
-                    <p class="text-ink">เลขพัสดุ: ${tracking || '-'}</p>
+                    <p class="text-ink">เลขพัสดุ: ${escHtml(tracking) || '-'}</p>
                     <p class="text-xs text-body-muted mt-1">ใบโอน: ${esc(r.transfer_id?.transfer_number || '-')}${r.expected_arrival ? ` · คาดว่าจะถึง ${fmtDate(r.expected_arrival)}` : ''}</p>
                     ${imgs ? `<p class="text-xs text-body-muted mt-1">รูปหลักฐาน: ${imgs}</p>` : ''}
                 </td>

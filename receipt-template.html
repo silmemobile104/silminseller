@@ -276,6 +276,9 @@
     </div>
 
     <script>
+// กันโค้ดแฝง (XSS): ข้อความที่คนพิมพ์ต้องผ่านตัวนี้ก่อนใส่ลง HTML — ครอบซ้ำได้ ไม่ escape ซ้อน
+window.escHtml = (v) => String(v == null ? '' : v).replace(/&(?!#?\w+;)|[<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
         // ⚠️ script.js ส่งข้อมูลมาสองรอบ (onload + fallback ที่ 1000ms) เผื่อ onload ไม่ยิง
         //    ถ้าไม่กันไว้ populateReceipt() จะรันสองครั้ง แล้วสั่ง window.print() ซ้อนกัน
         //    (ที่ 500ms กับ 1500ms) → print dialog อันที่สองเปิดทับอันแรก renderer ค้างทั้ง process
@@ -395,10 +398,10 @@
                 row.innerHTML = `
                     <td>
                         <div style="font-weight: bold;">
-                            ${item.product_name}
+                            ${escHtml(item.product_name)}
                             ${isGift ? ' <span style="font-weight: normal; font-size: 11px; color: #e65100;">(ของแถม)</span>' : ''}
                         </div>
-                        ${item.imei_sold ? `<div class="item-details">IMEI: ${item.imei_sold}</div>` : ''}
+                        ${item.imei_sold ? `<div class="item-details">IMEI: ${escHtml(item.imei_sold)}</div>` : ''}
                         ${warrantyText ? `<div class="item-details" style="color: #2e7d32; font-weight: bold;">🛡️ ${warrantyText}</div>` : ''}
                     </td>
                     <td style="text-align: center;">${item.quantity}</td>

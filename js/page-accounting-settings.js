@@ -38,7 +38,7 @@
         if (!selectEl) return;
         selectEl.innerHTML = `<option value="">${placeholder}</option>`;
         _coaCache.categories.forEach(c => {
-            selectEl.innerHTML += `<option value="${c._id}">${c.category_name}</option>`;
+            selectEl.innerHTML += `<option value="${c._id}">${escHtml(c.category_name)}</option>`;
         });
     }
 
@@ -488,7 +488,7 @@
                 return id === catId;
             });
             groups.forEach(g => {
-                grpSelect.innerHTML += `<option value="${g._id}">${g.group_name}</option>`;
+                grpSelect.innerHTML += `<option value="${g._id}">${escHtml(g.group_name)}</option>`;
             });
         }
     }
@@ -541,7 +541,7 @@
         const label = code || name
             ? `<strong class="font-mono text-accent-ink">${escapeHtml(code || '')}</strong> ${escapeHtml(name || '')}`
             : 'บัญชีนี้';
-        showConfirm('ลบรหัสบัญชี', `ต้องการลบ ${label} ออกจากผังบัญชีหรือไม่<br><span class="text-xs text-ink/70">การลบนี้ย้อนกลับไม่ได้</span>`,
+        showConfirm('ลบรหัสบัญชี', `ต้องการลบ ${escHtml(label)} ออกจากผังบัญชีหรือไม่<br><span class="text-xs text-ink/70">การลบนี้ย้อนกลับไม่ได้</span>`,
             () => doDeleteAccountChart(id), 'ลบบัญชี', 'danger');
     }
 
@@ -1194,7 +1194,7 @@
                     <td class="${TD} text-right font-mono text-ink/70 whitespace-nowrap">${en.flow === 'receivable' || en.flow === 'payable' ? sumMoney(en.amount) + ' (' + escapeHtml(en.flow_label) + ')' : ''}</td>
                 </tr>`).join('');
             return `
-                <p class="text-sm font-medium text-ink mt-4 mb-2">${title}</p>
+                <p class="text-sm font-medium text-ink mt-4 mb-2">${escHtml(title)}</p>
                 <div class="rounded-lg border border-hairline" style="overflow-x:auto">
                     <table class="w-full text-sm" style="min-width:34rem">
                         <thead class="bg-surface-tile-3"><tr class="text-xs text-ink/80 border-b border-hairline">
@@ -1228,7 +1228,7 @@
     // สรุปบิลขาย เรียงตามความสำคัญ: ขายอะไร/ราคารวม → ไฟแนนซ์+ดาวน์ → ลูกค้าจ่ายสด/โอน → ไฟแนนซ์ค้างชำระ → รายละเอียดรอง
     function acctBillSummaryHtml(b) {
         const baht = (n) => '฿' + sumMoney(n);
-        const row = (label, value, cls = '') => `<div class="flex justify-between gap-4 py-1"><span class="text-ink/70">${label}</span><span class="font-mono ${cls}">${value}</span></div>`;
+        const row = (label, value, cls = '') => `<div class="flex justify-between gap-4 py-1"><span class="text-ink/70">${escHtml(label)}</span><span class="font-mono ${cls}">${value}</span></div>`;
         const f = b.finance;
         const items = b.items.map(it => `
             <div class="flex justify-between gap-4 py-1">
@@ -1840,7 +1840,7 @@
         const s = DOCLINK_STATES[stateKey];
         return `<div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] ${s.bg}">
                     <div class="w-2 h-2 rounded-full ${s.dot}"></div>
-                    <span class="${s.text} font-medium text-xs">${s.label}</span>
+                    <span class="${escHtml(s.text)} font-medium text-xs">${escHtml(s.label)}</span>
                 </div>`;
     };
 
@@ -2016,7 +2016,7 @@
             const label = `${r.doc ? (r.doc.doc_code ? r.doc.doc_code + ' ' : '') + r.doc.doc_name : 'เอกสาร'} ↔ ${r.book ? r.book.book_code : 'สมุดบัญชี'}`;
             return `
                 <tr class="hover:bg-divider transition-colors">
-                    <td class="px-6 py-4 ${dim} font-medium">${docName}</td>
+                    <td class="px-6 py-4 ${dim} font-medium">${escHtml(docName)}</td>
                     <td class="px-6 py-4">${bookCell}</td>
                     <td class="px-6 py-4 text-center">${docLinkBadge(r.state)}</td>
                     <td class="px-6 py-4 text-right">${docLinkActionButtons('link', r.link._id, r.link.is_active, label)}</td>
@@ -2340,7 +2340,7 @@
             // บัญชีที่ปิดการใช้งาน (is_active === false) ไม่ให้เลือกในใบสำคัญจ่ายใหม่
             const debits = _coaCache.accounts.filter(a => (a.account_code.startsWith('2') || a.account_code.startsWith('5')) && a.level === 3 && a.is_active !== false);
             debits.forEach(a => {
-                debitOpts += `<option value="${a._id}">${a.account_code} - ${a.account_name}</option>`;
+                debitOpts += `<option value="${a._id}">${a.account_code} - ${escHtml(a.account_name)}</option>`;
             });
             debitSelect.innerHTML = debitOpts;
         }
@@ -2350,7 +2350,7 @@
             // Credit: strictly Liquid Assets (11xxxx)
             const credits = _coaCache.accounts.filter(a => a.account_code.startsWith('11') && a.level === 3 && a.is_active !== false);
             credits.forEach(a => {
-                creditOpts += `<option value="${a._id}">${a.account_code} - ${a.account_name}</option>`;
+                creditOpts += `<option value="${a._id}">${a.account_code} - ${escHtml(a.account_name)}</option>`;
             });
             creditSelect.innerHTML = creditOpts;
         }

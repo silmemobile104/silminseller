@@ -45,7 +45,7 @@
         const t = TONE[tone] || TONE.expired;
         return `<div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] ${t.bg}">`
             + `<div class="w-2 h-2 rounded-full ${t.dot}"></div>`
-            + `<span class="${t.text} font-medium text-xs">${esc(label)}</span></div>`;
+            + `<span class="${escHtml(t.text)} font-medium text-xs">${esc(label)}</span></div>`;
     };
 
     // นับวันคงเหลือแบบเทียบ "ต้นวัน" ทั้งคู่ ไม่งั้นเครื่องที่หมดประกันวันนี้ตอนบ่าย

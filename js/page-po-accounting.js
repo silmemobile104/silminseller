@@ -1040,7 +1040,7 @@
                 <select name="po_item_category" class="hidden"><option value=""></option>${typeChips.map(t => `<option value="${t}">${t}</option>`).join('')}</select>
                 <select name="po_item_color" class="hidden"><option value=""></option><option value="${PO_NO_COLOR}">ไม่ระบุสี</option>${colorSwatches.map(c => `<option value="${c}">${c}</option>`).join('')}</select>
                 <select name="po_item_capacity" class="hidden"><option value=""></option>${capacityChips.map(c => `<option value="${c}">${c}</option>`).join('')}</select>
-                <select name="po_item_condition" class="hidden">${PO_CONDITIONS.map(c => `<option value="${c.value}">${c.label}</option>`).join('')}</select>
+                <select name="po_item_condition" class="hidden">${PO_CONDITIONS.map(c => `<option value="${c.value}">${escHtml(c.label)}</option>`).join('')}</select>
                 <select name="po_item_unit" class="hidden"><option value=""></option>${unitChips.map(u => `<option value="${u}">${u}</option>`).join('')}</select>
                 <!-- แถวมือถือ/แท็บเล็ตบันทึก IMEI เสมอ จึงติ๊กไว้ตายตัว ไม่มีตัวเลือกให้ผู้ใช้กดแล้ว -->
                 <input type="checkbox" name="po_item_track_imei" class="hidden" id="track_imei_${id}" checked>
@@ -1080,10 +1080,10 @@
             const name = c.name || c;
             const hex = window.resolveProductColorHex ? window.resolveProductColorHex(name, c) : '#6b7280';
             return `
-                            <div class="flex flex-col items-center gap-1 cursor-pointer po-chip-color group shrink-0" data-value="${name}">
+                            <div class="flex flex-col items-center gap-1 cursor-pointer po-chip-color group shrink-0" data-value="${escHtml(name)}">
                                 <div class="border-2 border-transparent w-7 h-7 rounded-full group-hover:scale-110 transition-all flex items-center justify-center color-ring relative" style="background-color: ${hex}">
                                 </div>
-                                <span class="text-[10px] text-body-muted color-label transition-colors">${name}</span>
+                                <span class="text-[10px] text-body-muted color-label transition-colors">${escHtml(name)}</span>
                             </div>`;
         }).join('')}
                     </div>
@@ -1111,7 +1111,7 @@
                 <div class="space-y-2">
                     <label class="text-ink font-medium flex items-center gap-2 text-xs"><i class="fa-solid fa-box text-ink"></i> สภาพเครื่อง <span class="text-red-500">*</span></label>
                     <div class="flex gap-2 po-chip-group" data-target="po_item_condition">
-                        ${PO_CONDITIONS.map(c => `<button type="button" class="elev-field px-4 py-2.5 rounded-xl bg-field text-body-muted text-sm hover:ring-1 hover:ring-accent-ink hover:text-ink transition-colors po-chip flex-1" data-value="${c.value}">${c.label}</button>`).join('')}
+                        ${PO_CONDITIONS.map(c => `<button type="button" class="elev-field px-4 py-2.5 rounded-xl bg-field text-body-muted text-sm hover:ring-1 hover:ring-accent-ink hover:text-ink transition-colors po-chip flex-1" data-value="${c.value}">${escHtml(c.label)}</button>`).join('')}
                     </div>
                 </div>
 
@@ -1907,7 +1907,7 @@
                 ? 'bg-surface-chip text-accent-ink ring-1 ring-accent-ink'
                 : 'bg-field text-body-muted hover:text-ink';
             const countLook = (f.danger && counts[f.key] > 0) ? 'text-state-danger-soft font-semibold' : '';
-            return `<button type="button" data-quick="${f.key}" aria-pressed="${on}" class="${base} ${look}">${f.label}<span class="font-mono text-xs ${countLook}">${counts[f.key].toLocaleString('th-TH')}</span></button>`;
+            return `<button type="button" data-quick="${f.key}" aria-pressed="${on}" class="${base} ${look}">${escHtml(f.label)}<span class="font-mono text-xs ${countLook}">${counts[f.key].toLocaleString('th-TH')}</span></button>`;
         }).join('');
 
         box.querySelectorAll('button[data-quick]').forEach(btn => {
@@ -1994,7 +1994,7 @@
         <div class="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1.5">
             <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] ${d.pay.badge}">
                 <div class="w-2 h-2 rounded-full ${d.pay.dot}"></div>
-                <span class="${d.pay.text} font-medium text-xs">${d.pay.label}</span>
+                <span class="${escHtml(d.pay.text)} font-medium text-xs">${escHtml(d.pay.label)}</span>
             </div>
             ${d.dueStr ? `
                 <span class="text-xs ${d.isOverdue ? 'text-state-danger-soft font-semibold' : 'text-ink/70'}" title="กำหนดจ่าย ${d.dueStr}">
@@ -2135,15 +2135,15 @@
                 <i class="fa-regular fa-clock text-ink/70 mr-1.5"></i>${d.dateStr}
             </td>
             <td class="px-6 py-4 font-mono font-semibold text-accent-ink whitespace-nowrap">${po.po_number || '-'}</td>
-            <td class="px-6 py-4 text-ink font-medium whitespace-nowrap">${po.supplier_name || '-'}</td>
+            <td class="px-6 py-4 text-ink font-medium whitespace-nowrap">${escHtml(po.supplier_name) || '-'}</td>
             <td class="px-6 py-4 text-ink text-sm whitespace-nowrap">
-                <i class="fa-solid fa-location-dot text-ink/70 mr-1.5"></i>${d.branchName}
+                <i class="fa-solid fa-location-dot text-ink/70 mr-1.5"></i>${escHtml(d.branchName)}
             </td>
             <td class="px-6 py-4 text-right font-mono text-ink whitespace-nowrap">฿${d.totalAmount.toLocaleString()}</td>
             <td class="px-6 py-4 text-center whitespace-nowrap">
                 <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] ${d.st.badge}">
                     <div class="w-2 h-2 rounded-full ${d.st.dot}"></div>
-                    <span class="${d.st.text} font-medium text-xs">${po.status || '-'}</span>
+                    <span class="${escHtml(d.st.text)} font-medium text-xs">${po.status || '-'}</span>
                 </div>
             </td>
             ${canPayPO() ? `<td class="px-6 py-4 text-center whitespace-nowrap">${poPaymentBadgeHtml(d, po)}</td>` : ''}
@@ -2165,15 +2165,15 @@
                 <span class="font-mono font-semibold text-accent-ink truncate">${po.po_number || '-'}</span>
                 <div class="shrink-0 inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] ${d.st.badge}">
                     <div class="w-2 h-2 rounded-full ${d.st.dot}"></div>
-                    <span class="${d.st.text} font-medium text-xs">${po.status || '-'}</span>
+                    <span class="${escHtml(d.st.text)} font-medium text-xs">${po.status || '-'}</span>
                 </div>
             </div>
-            <p class="text-ink font-medium mt-2.5 truncate">${po.supplier_name || '-'}</p>
+            <p class="text-ink font-medium mt-2.5 truncate">${escHtml(po.supplier_name) || '-'}</p>
 
             <div class="grid grid-cols-2 gap-2 mt-3.5 pt-3 border-t border-hairline text-xs">
                 <div class="min-w-0">
                     <p class="text-ink/60">สาขาปลายทาง</p>
-                    <p class="text-ink mt-0.5 truncate">${d.branchName}</p>
+                    <p class="text-ink mt-0.5 truncate">${escHtml(d.branchName)}</p>
                 </div>
                 <div class="min-w-0">
                     <p class="text-ink/60">ยอดรวม</p>
@@ -2352,7 +2352,7 @@
             <div class="flex items-center justify-between gap-3 text-xs mb-1.5">
                 <span class="text-ink flex items-center gap-2 min-w-0">
                     <span class="w-2.5 h-2.5 rounded-full shrink-0 ${dotCls}"></span>
-                    <span class="truncate">${label}</span>
+                    <span class="truncate">${escHtml(label)}</span>
                 </span>
                 <span class="font-mono text-ink shrink-0">${poDashBaht(amount)} <span class="text-ink/50">· ${count} ใบ</span></span>
             </div>
@@ -2508,7 +2508,7 @@
                         <td class="px-6 py-4 text-center">
                             <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] ${st.badge}">
                                 <div class="w-2 h-2 rounded-full ${st.dot}"></div>
-                                <span class="${st.text} font-medium text-xs">${poDashEsc(r.po.status || '-')}</span>
+                                <span class="${escHtml(st.text)} font-medium text-xs">${poDashEsc(r.po.status || '-')}</span>
                             </div>
                         </td>
                         <td class="px-6 py-4 text-right font-mono text-ink">${poDashBaht(r.total)}</td>
@@ -2603,7 +2603,7 @@
         const poSupplier = document.getElementById('po-supplier');
         if (poSupplier && md.suppliers) {
             poSupplier.innerHTML = '<option value="" disabled selected>-- เลือกผู้จัดจำหน่าย --</option>' +
-                md.suppliers.map(x => `<option value="${x.name}">${x.name}</option>`).join('');
+                md.suppliers.map(x => `<option value="${escHtml(x.name)}">${escHtml(x.name)}</option>`).join('');
             refreshPoSupplierCredit('');
         }
 
@@ -2614,7 +2614,7 @@
                 dl.innerHTML = arr.map(x => {
                     const val = x.name || x.product_code || x;
                     const label = (id === 'dl-product-names' && x.code) ? `(${x.code})` : '';
-                    return `<option value="${val}">${label}</option>`;
+                    return `<option value="${val}">${escHtml(label)}</option>`;
                 }).join('');
             }
         };
@@ -2627,7 +2627,7 @@
         if (typeof allProductsCache !== 'undefined' && allProductsCache && allProductsCache.length > 0) {
             const dlCodes = document.getElementById('dl-product-codes');
             if (dlCodes) {
-                dlCodes.innerHTML = allProductsCache.map(p => `<option value="${p.product_code}"></option>`).join('');
+                dlCodes.innerHTML = allProductsCache.map(p => `<option value="${escHtml(p.product_code)}"></option>`).join('');
             }
         }
 
@@ -2763,7 +2763,7 @@
                 const on = statusSel.value === c.value;
                 return `<button type="button" data-chip="${c.value}" aria-pressed="${on}"
                     class="h-9 pl-3.5 pr-2.5 rounded-xl text-sm font-medium transition-colors inline-flex items-center gap-2 cursor-pointer ${on ? CHIP_ON : CHIP_OFF}">
-                    ${c.label}
+                    ${escHtml(c.label)}
                     <span class="min-w-6 px-1.5 py-0.5 rounded-full bg-surface-chip text-[11px] leading-none text-center font-semibold ${on ? 'text-accent-ink' : 'text-body-muted'}">${countOf(c.value)}</span>
                 </button>`;
             }).join('');
@@ -3731,7 +3731,7 @@
 
         const dots = (pts, vals, color) => pts.map((p, i) =>
             vals[i] > 0
-                ? `<circle cx="${p.x}" cy="${p.y}" r="3.5" fill="${color}" stroke="${ACC_SURFACE}" stroke-width="1.5" />`
+                ? `<circle cx="${p.x}" cy="${p.y}" r="3.5" fill="${escHtml(color)}" stroke="${ACC_SURFACE}" stroke-width="1.5" />`
                 : '').join('');
 
         const bandW = n > 1 ? plotW / (n - 1) : plotW;
@@ -3855,7 +3855,7 @@
         const row = (label, value, color) => `
             <div class="flex items-center justify-between py-2.5 border-b border-line last:border-0">
                 <span class="text-xs text-ink/70">${accEsc(label)}</span>
-                <span class="text-sm font-mono font-semibold" style="color:${color}">${accBaht(value)}</span>
+                <span class="text-sm font-mono font-semibold" style="color:${escHtml(color)}">${accBaht(value)}</span>
             </div>`;
         host.innerHTML = `
             <div class="elev-field bg-field rounded-xl px-4 py-2">
@@ -4132,10 +4132,10 @@
         if (!modal) return;
 
         document.getElementById('view-po-number').textContent = po.po_number;
-        document.getElementById('view-po-supplier').innerHTML = `<i class="fa-solid fa-building text-ink/70 text-xs"></i> ${po.supplier_name}`;
+        document.getElementById('view-po-supplier').innerHTML = `<i class="fa-solid fa-building text-ink/70 text-xs"></i> ${escHtml(po.supplier_name)}`;
 
         const branchName = po.branch_id ? po.branch_id.name : '-';
-        document.getElementById('view-po-branch').innerHTML = `<i class="fa-solid fa-location-dot text-ink/70 text-xs"></i> ${branchName}`;
+        document.getElementById('view-po-branch').innerHTML = `<i class="fa-solid fa-location-dot text-ink/70 text-xs"></i> ${escHtml(branchName)}`;
 
         // ป้ายสถานะแบบจุดสี ชุดเดียวกับตารางประวัติ/หน้าตรวจรับ (rcStatusBadge)
         document.getElementById('view-po-status').innerHTML = rcStatusBadge(po.status);
@@ -4365,7 +4365,7 @@
         const label = rcIsImported(status) ? 'นำเข้าสำเร็จ' : status;
         return `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-pill ${t.bg}">
                     <span class="w-1.5 h-1.5 rounded-full ${t.dot}"></span>
-                    <span class="${t.text} font-semibold text-xs">${rcEsc(label)}</span>
+                    <span class="${escHtml(t.text)} font-semibold text-xs">${rcEsc(label)}</span>
                 </span>`;
     };
 
@@ -4519,7 +4519,7 @@
     const rcProgressHtml = (po, d, barW = 'w-32') => {
         const numCls = po.status === 'กำลังตรวจรับ' ? 'text-accent-ink' : (d.pct >= 100 ? 'text-ink' : 'text-body-muted');
         return `<p><span class="font-semibold ${numCls}">${d.totalReceived}</span>
-                    <span class="text-xs text-body-muted">/ ${d.totalOrdered} ${d.unit}</span></p>
+                    <span class="text-xs text-body-muted">/ ${d.totalOrdered} ${escHtml(d.unit)}</span></p>
                 <div class="mt-2 h-1.5 ${barW} rounded-full bg-surface-chip overflow-hidden">
                     <div class="h-full ${d.barColor} rounded-full" style="width:${d.pct}%"></div>
                 </div>`;
@@ -4901,7 +4901,7 @@
             <span class="w-2 h-2 rounded-full bg-primary"></span>
             <span class="font-semibold text-accent-ink">สแกนล่าสุด</span>
             <span class="font-mono font-semibold text-ink">${rcEsc(val)}</span>
-            <span class="text-body-muted">→ ${detail} (${arrRowCount(row)}/${row.dataset.orderedQty})</span>`;
+            <span class="text-body-muted">→ ${escHtml(detail)} (${arrRowCount(row)}/${row.dataset.orderedQty})</span>`;
         box.classList.remove('hidden');
     };
 
@@ -4969,13 +4969,13 @@
     const arrTableCard = (title, sub, cols, bodyId) => `
         <div class="bg-[#1F1F22] border border-line rounded-xl overflow-hidden">
             <div class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 px-5 pt-4 pb-3">
-                <h4 class="text-base font-semibold text-white">${title}</h4>
+                <h4 class="text-base font-semibold text-white">${escHtml(title)}</h4>
                 <span class="text-[13px] text-white/70">${sub}</span>
             </div>
             <div class="overflow-x-auto" tabindex="0">
                 <table class="w-full min-w-[720px] text-left border-collapse">
                     <thead class="bg-panel/40">
-                        <tr>${cols.map(([label, cls]) => `<th class="${ARR_TH} ${cls || ''}">${label}</th>`).join('')}</tr>
+                        <tr>${cols.map(([label, cls]) => `<th class="${ARR_TH} ${cls || ''}">${escHtml(label)}</th>`).join('')}</tr>
                     </thead>
                     <tbody id="${bodyId}" class="divide-y divide-divider"></tbody>
                 </table>
@@ -5115,7 +5115,7 @@
                 row.innerHTML = `
                     <td class="${ARR_TD}"><span class="font-mono font-semibold text-[13px] text-accent-ink">${rcEsc(item.product_code || '-')}</span></td>
                     <td class="${ARR_TD} font-medium">${rcEsc(item.product_name)}</td>
-                    <td class="${ARR_TD}"><span class="font-bold">${importedQty}</span> <span class="text-xs text-body-muted">/ ${item.ordered_qty} ${unit}</span></td>
+                    <td class="${ARR_TD}"><span class="font-bold">${importedQty}</span> <span class="text-xs text-body-muted">/ ${item.ordered_qty} ${escHtml(unit)}</span></td>
                     <td class="${ARR_TD}">
                         ${remainingQty > 0 ? `
                         <div class="flex items-center gap-2">
@@ -5128,7 +5128,7 @@
                                 <button type="button" class="arr-qty-plus w-8 h-8 text-accent-ink font-bold disabled:text-ink-muted-48 disabled:cursor-not-allowed cursor-pointer"
                                     aria-label="เพิ่มจำนวน ${rcEsc(item.product_name)}"><i class="fa-solid fa-plus text-xs"></i></button>
                             </div>
-                            <span class="text-xs text-body-muted">ค้างส่ง ${remainingQty} ${unit}</span>
+                            <span class="text-xs text-body-muted">ค้างส่ง ${remainingQty} ${escHtml(unit)}</span>
                         </div>` : `
                         <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-state-ok">
                             <i class="fa-solid fa-circle-check"></i> ได้รับครบแล้ว</span>`}
@@ -5255,11 +5255,11 @@
                         </div>
                         <div class="flex justify-between items-center">
                             <span class="text-body-muted font-medium">คู่ค้า / Supplier:</span>
-                            <span class="text-ink font-bold text-sm">${po.supplier_name || '-'}</span>
+                            <span class="text-ink font-bold text-sm">${escHtml(po.supplier_name) || '-'}</span>
                         </div>
                         <div class="flex justify-between items-center">
                             <span class="text-body-muted font-medium">สาขา:</span>
-                            <span class="text-ink font-bold text-sm">${branchName}</span>
+                            <span class="text-ink font-bold text-sm">${escHtml(branchName)}</span>
                         </div>
                     </div>
                     
@@ -5280,7 +5280,7 @@
                             <div class="border-b border-hairline pb-3.5 last:border-0 last:pb-0 space-y-2">
                                 <div class="flex justify-between items-start">
                                     <span class="font-bold text-ink text-sm flex items-center gap-2">
-                                        <i class="fa-solid fa-mobile-screen text-ink text-xs"></i> ${item.product_name}
+                                        <i class="fa-solid fa-mobile-screen text-ink text-xs"></i> ${escHtml(item.product_name)}
                                     </span>
                                     <span class="elev-chip text-xs bg-surface-chip text-ink px-2.5 py-0.5 rounded-full font-bold font-mono">
                                         ส่งมาเพิ่ม ${newImeisThisRound.length} เครื่อง (รวมรับแล้ว ${receivedInfo.imeis.length}/${item.ordered_qty})
@@ -5289,7 +5289,7 @@
                                 <!-- IMEI Pills -->
                                 <div class="flex flex-wrap gap-1.5 mt-2">
                                     ${newImeisThisRound.map(imei => `
-                                        <span class="elev-chip px-2.5 py-1 bg-surface-chip text-body-muted rounded-lg font-mono text-xs tracking-wider font-semibold">${imei}</span>
+                                        <span class="elev-chip px-2.5 py-1 bg-surface-chip text-body-muted rounded-lg font-mono text-xs tracking-wider font-semibold">${escHtml(imei)}</span>
                                     `).join('')}
                                 </div>
                             </div>
@@ -5301,7 +5301,7 @@
                         confirmHtml += `
                             <div class="border-b border-hairline pb-3.5 last:border-0 last:pb-0 flex justify-between items-center">
                                 <span class="font-bold text-ink text-sm flex items-center gap-2">
-                                    <i class="fa-solid fa-plug text-ink text-xs"></i> ${item.product_name}
+                                    <i class="fa-solid fa-plug text-ink text-xs"></i> ${escHtml(item.product_name)}
                                 </span>
                                 <span class="elev-chip text-xs bg-surface-chip text-ink px-2.5 py-0.5 rounded-full font-bold font-mono">
                                     ส่งมาเพิ่ม ${newQtyThisRound} ชิ้น (รวมรับแล้ว ${receivedInfo.qty}/${item.ordered_qty})
@@ -5519,7 +5519,7 @@
         const saved = JSON.parse(row.dataset.savedImeis || '[]');
         const isSaved = saved.includes(imeiVal);
 
-        showConfirm('ยืนยันการลบ IMEI', `คุณต้องการลบ IMEI: ${imeiVal} ใช่หรือไม่?`, async () => {
+        showConfirm('ยืนยันการลบ IMEI', `คุณต้องการลบ IMEI: ${escHtml(imeiVal)} ใช่หรือไม่?`, async () => {
             if (!isSaved) {
                 line.remove();
                 rcRecalc(row);
@@ -5598,7 +5598,7 @@
         box.innerHTML = `
             <i class="fa-solid fa-check text-[11px] text-accent-ink"></i>
             <span class="font-mono text-ink">${rcEsc(val)}</span>
-            <span class="text-body-muted">→ ${detail}</span>
+            <span class="text-body-muted">→ ${escHtml(detail)}</span>
             <span class="text-ink-muted-48">${rcRowCount(row)}/${row.dataset.pendingQty}</span>`;
         box.classList.remove('hidden');
         // ไฮไลต์แถวที่เพิ่งรับ IMEI ชั่วครู่ — ให้ตาตามไปเจอว่าเข้ารุ่นไหน
@@ -5675,13 +5675,13 @@
     const rcTableCard = (title, sub, countId, cols, bodyId) => `
         <section class="border-t border-divider">
             <div class="px-6 py-4 flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1">
-                <h4 class="text-lg text-ink">${title} <span class="ml-2 text-[13px] text-body-muted">${sub}</span></h4>
+                <h4 class="text-lg text-ink">${escHtml(title)} <span class="ml-2 text-[13px] text-body-muted">${sub}</span></h4>
                 <p id="${countId}" class="text-xs text-ink font-medium"></p>
             </div>
             <div class="overflow-x-auto" tabindex="0">
                 <table class="w-full min-w-[860px] text-left text-sm whitespace-nowrap border-collapse">
                     <thead class="bg-panel/40">
-                        <tr>${cols.map(([label, cls]) => `<th class="${RC_TH} ${cls || ''}">${label}</th>`).join('')}</tr>
+                        <tr>${cols.map(([label, cls]) => `<th class="${RC_TH} ${cls || ''}">${escHtml(label)}</th>`).join('')}</tr>
                     </thead>
                     <tbody id="${bodyId}" class="divide-y divide-divider"></tbody>
                 </table>
@@ -5708,7 +5708,7 @@
             const branchName = po.branch_id && po.branch_id.name ? po.branch_id.name : '-';
             const tile = (label, value, mono) => `
                 <div class="bg-panel/40 rounded-xl px-4 py-3 min-w-0">
-                    <p class="text-xs text-body-muted">${label}</p>
+                    <p class="text-xs text-body-muted">${escHtml(label)}</p>
                     <p class="mt-0.5 truncate ${mono ? 'font-mono font-semibold text-accent-ink' : 'text-ink font-medium'}">${value}</p>
                 </div>`;
             const parts = [
@@ -5993,7 +5993,7 @@
                 sumRows.push(`
                     <div class="py-3 border-b border-divider last:border-b-0">
                         <div class="flex items-start justify-between gap-3">
-                            <span class="text-ink text-sm font-semibold">${detail}</span>
+                            <span class="text-ink text-sm font-semibold">${escHtml(detail)}</span>
                             <span class="text-ink text-sm font-semibold font-mono whitespace-nowrap">${rcBaht(count * price)}</span>
                         </div>
                         <div class="mt-1 text-xs text-body-muted">${count.toLocaleString('th-TH')} ${row.dataset.trackImei === 'true' ? 'เครื่อง' : 'ชิ้น'} × ${rcBaht(price)}</div>
@@ -7169,7 +7169,7 @@
             <div class="elev-field bg-field rounded-xl p-4">
                 <div class="flex items-start justify-between gap-2">
                     <h4 class="text-base font-semibold text-ink truncate" title="${arEsc(item.product_name)}">${arEsc(item.product_name)}</h4>
-                    <span class="px-2 py-0.5 rounded-[0.375rem] text-[10px] font-medium shrink-0 ${tone.bg} ${tone.text}">${arEsc(item.status)}</span>
+                    <span class="px-2 py-0.5 rounded-[0.375rem] text-[10px] font-medium shrink-0 ${tone.bg} ${escHtml(tone.text)}">${arEsc(item.status)}</span>
                 </div>
                 <div class="mt-2 space-y-1">
                     ${npInfoRow('ประเภทสินค้า', item.type_name)}
@@ -7414,7 +7414,7 @@
         if (!items.length) return '<span class="text-ink/50">-</span>';
         return items.map(item => {
             const color = item.color ? ` <span class="text-ink/70">· ${aiEsc(item.color)}</span>` : '';
-            return `<p class="text-ink ${extraClass}">${aiEsc(item.product_name)}${color}</p>`;
+            return `<p class="text-ink ${extraClass}">${aiEsc(item.product_name)}${escHtml(color)}</p>`;
         }).join('');
     };
 
@@ -7422,7 +7422,7 @@
     const aiScanCell = (scanned, ordered) => {
         const done = ordered > 0 && scanned >= ordered;
         const color = done ? 'text-state-ok' : 'text-orange-400';
-        return `<span class="font-mono font-medium ${color}">${scanned}</span>`
+        return `<span class="font-mono font-medium ${escHtml(color)}">${scanned}</span>`
             + `<span class="text-ink/70 font-mono"> / ${ordered}</span>`;
     };
 

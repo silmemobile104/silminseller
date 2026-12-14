@@ -640,16 +640,75 @@ function eventFilter({ startDate, endDate, branchId }) {
     return match;
 }
 
+// บัญชีสินค้าคงเหลือ (รหัสที่เชื่อมกับ po_receive) แสดงเฉพาะมูลค่าของที่ "ยังไม่ได้ขาย" — คืน Map po_id -> ต้นทุนของที่ขายออกไปแล้วจากใบสั่งซื้อนั้น
+// เครื่องจับคู่ด้วย IMEI · ของไม่มี IMEI จับคู่ด้วยรหัสสินค้า ตัดจากใบสั่งซื้อเก่าสุดก่อน · นับการขาย (รวมของแถม) ถึงวันสิ้นสุดของตัวกรอง
+// ของที่ขายแต่ไม่ได้เข้ามาทาง PO ไม่ถูกหักจากรหัสนี้
+async function loadSoldCostByPo({ endDate } = {}) {
+    const end = eventFilter({ endDate }).event_date;
+    const [pos, txns] = await Promise.all([
+        PurchaseOrder.find({ status: { $ne: 'ยกเลิก' } }).sort({ createdAt: 1 })
+            .select('items.product_code items.track_imei items.imported_imeis items.imported_qty items.cost_price').lean(),
+        Transaction.find({ status: { $ne: 'ยกเลิกแล้ว' }, ...(end ? { created_at: end } : {}) })
+            .select('items.product_id items.imei_sold items.quantity').lean()
+    ]);
+    const byImei = new Map(); // IMEI -> { po, cost }
+    const byCode = new Map(); // รหัสสินค้า -> [{ po, cost, left }]
+    pos.forEach(po => (po.items || []).forEach(i => {
+        const id = String(po._id);
+        const cost = num(i.cost_price);
+        if (i.track_imei) return (i.imported_imeis || []).forEach(m => byImei.set(m, { po: id, cost }));
+        if (!byCode.has(i.product_code)) byCode.set(i.product_code, []);
+        byCode.get(i.product_code).push({ po: id, cost, left: num(i.imported_qty) });
+    }));
+
+    const sold = new Map();
+    const addSold = (po, amount) => sold.set(po, round2((sold.get(po) || 0) + amount));
+    const noImei = []; // [{ product_id, quantity }]
+    txns.forEach(t => (t.items || []).forEach(i => {
+        const hit = i.imei_sold ? byImei.get(i.imei_sold) : null;
+        if (hit) {
+            addSold(hit.po, hit.cost);
+            byImei.delete(i.imei_sold); // เครื่องเดียวหักครั้งเดียว
+        } else if (i.product_id) noImei.push({ product_id: String(i.product_id), quantity: Number(i.quantity) || 1 });
+    }));
+    const products = noImei.length
+        ? await Product.find({ _id: { $in: [...new Set(noImei.map(x => x.product_id))] } }).select('product_code').lean()
+        : [];
+    const codeById = new Map(products.map(p => [String(p._id), p.product_code]));
+    noImei.forEach(x => {
+        let need = x.quantity;
+        (byCode.get(codeById.get(x.product_id)) || []).forEach(lot => {
+            const take = Math.min(need, lot.left);
+            if (take <= 0) return;
+            lot.left -= take;
+            need -= take;
+            addSold(lot.po, take * lot.cost);
+        });
+    });
+    return sold;
+}
+
+// หักของที่ขายแล้วออกจากรายการ po_receive — ใบที่ขายหมดแล้วหายไปจากรายการ
+const unsoldOnly = (events, sold) => events.flatMap(e => {
+    if (e.item_key !== 'po_receive') return [e];
+    const amount = round2(e.amount - (sold.get(String(e.source_id)) || 0));
+    return amount > 0.004 ? [{ ...e, amount }] : [];
+});
+
 // ยอดต่อรหัสบัญชี: รวมยอดของทุกรายการที่เชื่อมกับรหัสนั้น "เต็มจำนวน" (รายการเดียวเชื่อมหลายรหัส → ลงทุกรหัสเต็มจำนวน)
 async function getAccountSummary(filter) {
-    const [rows, links, accounts] = await Promise.all([
+    const [rows, links, accounts, received, sold] = await Promise.all([
         AccountItemEvent.aggregate([
             { $match: eventFilter(filter) },
             { $group: { _id: { item_key: '$item_key', flow: '$flow', account_id: '$account_id' }, amount: { $sum: '$amount' }, count: { $sum: 1 } } }
         ]),
         AccountItemLink.find().select('account_id item_key').lean(),
-        AccountChart.find().select('account_code account_name is_active category_id').sort({ account_code: 1 }).lean()
+        AccountChart.find().select('account_code account_name is_active category_id').sort({ account_code: 1 }).lean(),
+        AccountItemEvent.find({ ...eventFilter(filter), item_key: 'po_receive' }).select('item_key source_id amount').lean(),
+        loadSoldCostByPo(filter)
     ]);
+    const unsold = unsoldOnly(received, sold);
+    const unsoldTotal = { flow: 'in', amount: round2(sum(unsold.map(e => e.amount))), count: unsold.length };
 
     const totalsByItem = new Map(); // item_key -> [{ flow, amount, count }]
     const directByAccount = new Map(); // account_id -> [{ key, flow, amount, count }] ยอดที่เอกสารระบุรหัสบัญชีเอง
@@ -690,7 +749,7 @@ async function getAccountSummary(filter) {
         const direct = directByAccount.get(String(a._id)) || [];
         if (!keys.length && !direct.length) return;
         const acc = { _id: a._id, account_code: a.account_code, account_name: a.account_name, category_id: a.category_id || null, is_active: a.is_active !== false, in: 0, out: 0, receivable: 0, payable: 0, items: [] };
-        keys.forEach(k => (totalsByItem.get(k) || []).forEach(t => {
+        keys.forEach(k => (k === 'po_receive' ? (unsold.length ? [unsoldTotal] : []) : (totalsByItem.get(k) || [])).forEach(t => {
             acc[t.flow] = round2(acc[t.flow] + t.amount);
             acc.items.push(itemRow(k, t));
         }));
@@ -734,7 +793,8 @@ async function getAccountEntries(accountId, filter, limit = 300) {
         .limit(max + 1)
         .lean();
     const truncated = fetched.length > max;
-    const events = truncated ? fetched.slice(0, max) : fetched;
+    const page = truncated ? fetched.slice(0, max) : fetched;
+    const events = keys.includes('po_receive') ? unsoldOnly(page, await loadSoldCostByPo(filter)) : page;
     const partyNames = await loadPartyNames(events);
 
     const productNames = await loadProductNames(events);
@@ -920,7 +980,8 @@ async function getEntriesBySource(sourceType, sourceRef) {
     });
 
     const groups = new Map(); // account_id ('' = ยังไม่เชื่อม) -> entries
-    events.forEach(e => {
+    const sold = linksByKey.has('po_receive') && events.some(e => e.item_key === 'po_receive') ? await loadSoldCostByPo() : new Map();
+    unsoldOnly(events, sold).forEach(e => {
         const targets = e.account_id && accById.has(String(e.account_id))
             ? [String(e.account_id)]
             : (linksByKey.get(e.item_key) || ['']);

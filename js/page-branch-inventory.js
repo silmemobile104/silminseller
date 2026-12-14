@@ -106,7 +106,7 @@
             chip.type = 'button';
             chip.className = 'pl-3.5 pr-2.5 py-1.5 rounded-xl bg-field text-ink text-sm transition-colors flex items-center gap-2';
             chip.setAttribute('aria-label', `ลบตัวกรอง ${label}`);
-            chip.innerHTML = `<span>${label}</span><i class="fa-solid fa-xmark text-[10px] text-body-muted hover:text-ink cursor-pointer p-1"></i>`;
+            chip.innerHTML = `<span>${escHtml(label)}</span><i class="fa-solid fa-xmark text-[10px] text-body-muted hover:text-ink cursor-pointer p-1"></i>`;
             chip.addEventListener('click', (e) => {
                 // ลบได้เฉพาะตอนคลิกที่กากบาท ตัวชิปเองไม่ตอบสนอง (ข้อ 11.5)
                 if (!e.target.closest('i.fa-xmark')) return;
@@ -259,7 +259,7 @@
         tr.className = 'group-row hidden'; // ซ่อนแถวหัวกลุ่ม แต่ยังเก็บไว้ใช้จัดลำดับ เรียง และนับในชื่อการ์ด
         tr.dataset.label = g.label;
         tr.innerHTML = `<td colspan="${cols}" class="px-6 py-3 text-ink font-semibold text-sm">
-            <i class="fa-solid ${g.icon} text-body-muted mr-2" aria-hidden="true"></i>${g.label}
+            <i class="fa-solid ${g.icon} text-body-muted mr-2" aria-hidden="true"></i>${escHtml(g.label)}
             <span class="group-count ml-2 text-xs font-normal text-body-muted"></span></td>`;
         return tr;
     };
@@ -695,14 +695,14 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
             <div class="num">${fmt(qty)}${total ? `<span class="pct">${pc(qty, total)}</span>` : ''}</div>
         </div>`;
     const barList = (items, total, clsFn, opts) => items.length
-        ? `<div style="display:flex;flex-direction:column;gap:14px">${items.map((i, k, arr, maxQty = arr.maxQty || (arr.maxQty = Math.max(1, ...arr.map(x => x.qty)))) => barRow(i.label, i.qty, maxQty, total, clsFn(i, k), { ...opts, bg: opts && opts.bgFn ? opts.bgFn(i) : '' })).join('')}</div>`
+        ? `<div style="display:flex;flex-direction:column;gap:14px">${escHtml(items.map((i, k, arr, maxQty = arr.maxQty || (arr.maxQty = Math.max(1, ...arr.map(x => x.qty)))) => barRow(i.label, i.qty, maxQty, total, clsFn(i, k), { ...opts, bg: opts && opts.bgFn ? opts.bgFn(i) : '' })).join(''))}</div>`
         : `<p class="empty">ยังไม่มีข้อมูล</p>`;
     const colChart = (items) => {
         if (!items.length) return `<p class="empty">ยังไม่มีข้อมูล</p>`;
         const max = Math.max(...items.map(i => i.qty), 1);
         return `<div class="cols">${items.map(i => `
             <div class="col"><div class="col-v">${fmt(i.qty)}</div>
-            <div class="col-b ${i.cls || ''}" style="height:${ht(i.qty, max, 130)}px;${i.color ? `background:${i.color}` : ''}"></div>
+            <div class="col-b ${i.cls || ''}" style="height:${ht(i.qty, max, 130)}px;${i.color ? `background:${escHtml(i.color)}` : ''}"></div>
             <div class="col-l">${esc(i.label)}</div></div>`).join('')}</div>`;
     };
     // ไอคอนหน้าชื่อการ์ด / หัวข้อ (ใช้เฉพาะไอคอนที่อยู่ในชุดฟอนต์ที่ build ไว้แล้ว)
@@ -719,11 +719,11 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
             <div class="card-h"><div class="card-top"><span class="ico" style="${CARD_TONE[title] ? `color:${CARD_TONE[title]}` : ''}"><i class="fa-solid ${CARD_ICON[title] || 'fa-chart-pie'}" aria-hidden="true"></i></span><div><h5 class="card-t">${esc(title)}</h5>${sub ? `<p class="card-s">${esc(sub)}</p>` : ''}</div></div>${side}</div>
             ${inner}
         </div>`;
-    const sec = (color, title, sub) => `<div class="sec"><span class="ico" style="background:color-mix(in srgb, ${color} 18%, transparent);color:${color}"><i class="fa-solid ${SEC_ICON[title] || 'fa-chart-pie'}" aria-hidden="true"></i></span><h4>${esc(title)}</h4><span class="sec-s">${esc(sub)}</span><span class="rule"></span></div>`;
+    const sec = (color, title, sub) => `<div class="sec"><span class="ico" style="background:color-mix(in srgb, ${escHtml(color)} 18%, transparent);color:${escHtml(color)}"><i class="fa-solid ${SEC_ICON[title] || 'fa-chart-pie'}" aria-hidden="true"></i></span><h4>${esc(title)}</h4><span class="sec-s">${esc(sub)}</span><span class="rule"></span></div>`;
     const pips = (left, max) => `<span class="pips">${Array.from({ length: max }, (_, i) => `<i class="pip ${i < left ? 'on' : ''}"></i>`).join('')}</span>`;
     // แสดงครบทุกรายการ — เกิน 6 แถวให้เลื่อนในกล่อง (รองรับอุปกรณ์เสริมหลักร้อยรายการ) ไม่ดันการ์ดให้ยาว
     const lowRows = (items, max, unit) => items.length
-        ? `<div class="${items.length > 6 ? 'scroll' : ''}" ${items.length > 6 ? 'tabindex="0" style="--mh:330px"' : ''}>${items.map(i => `<div class="list-row"><span>${esc(i.label)}</span>${pips(i.qty, max)}<span class="left">เหลือ ${fmt(i.qty)} ${unit}</span></div>`).join('')}</div>`
+        ? `<div class="${items.length > 6 ? 'scroll' : ''}" ${items.length > 6 ? 'tabindex="0" style="--mh:330px"' : ''}>${items.map(i => `<div class="list-row"><span>${esc(i.label)}</span>${pips(i.qty, max)}<span class="left">เหลือ ${fmt(i.qty)} ${escHtml(unit)}</span></div>`).join('')}</div>`
         : `<p class="empty">ไม่มีรายการที่ใกล้หมด</p>`;
 
     // สภาพ → กลุ่ม มือ 1 / มือ 2 / ไม่ระบุ (ชื่อสภาพที่ขึ้นต้นด้วย "มือ2" ทุกแบบรวมเป็นมือ 2)
@@ -773,7 +773,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
                 </div>
             </div>`;
         const stat = (label, color, value, unit, sub, cls = '', icon = 'fa-boxes-stacked') => `
-            <div class="stat ${cls}"><div class="stat-l"><i class="fa-solid ${icon}" aria-hidden="true" style="color:${color}"></i>${esc(label)}</div>
+            <div class="stat ${cls}"><div class="stat-l"><i class="fa-solid ${icon}" aria-hidden="true" style="color:${escHtml(color)}"></i>${esc(label)}</div>
             <div class="stat-v">${value}${unit ? `<span class="stat-u">${esc(unit)}</span>` : ''}</div><div class="stat-s">${esc(sub)}</div></div>`;
         const stats = `<div class="stats">
             ${stat('สินค้าทั้งหมด', '#C9CDD6', fmt(total), 'ชิ้น', `${fmt(D.models.size + A.models.size)} รายการ`, '', 'fa-boxes-stacked')}
@@ -793,7 +793,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
             const top3Sum = top3.reduce((s, x) => s + x.qty, 0);
             topCard = cardBox('รุ่นที่มีมากที่สุด', '10 อันดับแรก · จำนวนเครื่อง',
                 barList(top10, D.pieces, (i, k) => k < 3 ? 'f-y' : 'f-yd')
-                + (top3.length === 3 ? `<p class="insight">3 รุ่นแรก (${top3.map(x => esc(x.label)).join(', ')}) รวม <b>${fmt(top3Sum)} เครื่อง</b> หรือ <b>${pc(top3Sum, D.pieces)}</b> ของสต็อกเครื่อง</p>` : ''),
+                + (top3.length === 3 ? `<p class="insight">3 รุ่นแรก (${escHtml(top3.map(x => esc(x.label)).join(', '))}) รวม <b>${fmt(top3Sum)} เครื่อง</b> หรือ <b>${pc(top3Sum, D.pieces)}</b> ของสต็อกเครื่อง</p>` : ''),
                 'flex:6 1 480px');
 
             // สภาพ: โดนัท + มือ 2 แยกตามแหล่งที่มา
@@ -1037,7 +1037,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
                 const filter = document.getElementById(filterId);
                 if (!filter || !md.productTypes) return;
                 filter.innerHTML = '<option value="ALL">ประเภท: ทั้งหมด</option>'
-                    + md.productTypes.map(type => `<option value="${type.name}">${type.name}</option>`).join('');
+                    + md.productTypes.map(type => `<option value="${escHtml(type.name)}">${escHtml(type.name)}</option>`).join('');
             };
             populateTypeFilter('filter-branch-mystock-type');
             populateTypeFilter('filter-branch-globalstock-type');
@@ -1086,7 +1086,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
         if (groupsEl) {
             groupsEl.innerHTML = (value == null || !byGroup) ? '' : GROUPS
                 .filter(g => byGroup[g.kind] && byGroup[g.kind].pieces > 0)
-                .map(g => `<span class="inline-flex items-center gap-2 text-sm"><i class="fa-solid ${g.icon} text-body-muted" aria-hidden="true"></i><span class="text-body-muted">${g.label}</span><span class="text-ink font-medium">${byGroup[g.kind].pieces.toLocaleString('th-TH')} ชิ้น</span><span class="text-body-muted font-mono">฿${Math.round(byGroup[g.kind].value).toLocaleString('th-TH')}</span></span>`)
+                .map(g => `<span class="inline-flex items-center gap-2 text-sm"><i class="fa-solid ${g.icon} text-body-muted" aria-hidden="true"></i><span class="text-body-muted">${escHtml(g.label)}</span><span class="text-ink font-medium">${byGroup[g.kind].pieces.toLocaleString('th-TH')} ชิ้น</span><span class="text-body-muted font-mono">฿${Math.round(byGroup[g.kind].value).toLocaleString('th-TH')}</span></span>`)
                 .join('');
         }
     };

@@ -91,7 +91,7 @@
         const t = CLAIM_STATUS_STYLE[status] || CLAIM_STATUS_STYLE['ส่งเคลมแล้ว'];
         const label = status === 'ปฏิเสธ' ? 'ซัพปฏิเสธ' : status;
         return `<div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] ${t.bg}" title="${esc(title || '')}">`
-            + `<div class="w-2 h-2 rounded-full ${t.dot}"></div><span class="${t.text} font-medium text-xs">${esc(label)}</span></div>`;
+            + `<div class="w-2 h-2 rounded-full ${t.dot}"></div><span class="${escHtml(t.text)} font-medium text-xs">${esc(label)}</span></div>`;
     };
     // คอลัมน์สถานะเคลมในตาราง: ใบที่ไม่ใช่เคลมแสดง "-" ใบที่แตกหลายซัพแสดงป้ายต่อซัพ
     const claimCell = (issue) => {
@@ -99,7 +99,7 @@
         const lossCount = (issue.items || []).filter(x => x.claim_type === 'loss').length;
         const lossBadge = lossCount ? `<div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] bg-state-danger/[0.12]" title="${lossCount} ชิ้นที่จ่ายออกเปล่า ไม่เปิดใบเคลม"><div class="w-2 h-2 rounded-full bg-state-danger"></div><span class="text-state-danger-soft font-medium text-xs">ขาดทุน ${lossCount}</span></div>` : '';
         if (!issue.is_claim || claims.length === 0) return lossBadge || '<span class="text-ink/50">-</span>';
-        return `<div class="flex flex-wrap gap-1">${claims.map(c => claimBadge(c.status, `${c.claim_no} · ${c.supplier_name}`)).join('')}${lossBadge}</div>`;
+        return `<div class="flex flex-wrap gap-1">${escHtml(claims.map(c => claimBadge(c.status, `${c.claim_no} · ${c.supplier_name}`)).join(''))}${lossBadge}</div>`;
     };
 
     // ตัวกรองทั้งหมดของหน้า: แถบควบคุม (ค้นหา/ซัพ/เคลม/สาขา/วันที่) + ลิ้นชัก "เพิ่มเติม" (ชื่อรุ่น/สี/ความจุ/ประเภท)
@@ -176,7 +176,7 @@
             const sel = $(id);
             if (!sel) return;
             const keep = sel.value;
-            sel.innerHTML = `<option value="">${label}</option>` + [...set].sort().map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+            sel.innerHTML = `<option value="">${escHtml(label)}</option>` + [...set].sort().map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
             sel.value = set.has(keep) ? keep : '';
         };
         fill(DRAWER_FIELDS.color, 'ทุกสี', colors);
@@ -394,7 +394,7 @@
 
     const autoBtnCls = 'px-3 py-1 rounded-xl bg-field text-body-muted hover:text-ink text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap';
     const noteBox = (label) => `<div class="text-left space-y-2">
-        <div class="flex items-center justify-between gap-2"><label for="claim-result-note" class="text-ink font-medium text-xs">${label}</label>
+        <div class="flex items-center justify-between gap-2"><label for="claim-result-note" class="text-ink font-medium text-xs">${escHtml(label)}</label>
             <button type="button" id="claim-auto-note" class="${autoBtnCls}">กรอกอัตโนมัติ</button></div>
         <textarea id="claim-result-note" rows="3" class="elev-field w-full px-4 py-2.5 rounded-xl bg-field text-ink text-sm focus:ring-2 focus:ring-accent-ink focus:outline-none resize-none"></textarea></div>`;
 
@@ -586,7 +586,7 @@
         if (!i || !modal) return;
 
         $('stock-issue-detail-title').innerHTML = `<i class="fa-solid fa-clock-rotate-left text-accent-ink"></i> ใบจ่ายออก <span class="font-mono text-accent-ink">${esc(i.issue_no)}</span>`;
-        const info = (label, val) => `<div><p class="text-xs text-ink/70">${label}</p><p class="text-sm text-ink font-medium">${val}</p></div>`;
+        const info = (label, val) => `<div><p class="text-xs text-ink/70">${escHtml(label)}</p><p class="text-sm text-ink font-medium">${val}</p></div>`;
         const head = [
             info('วันที่', fmtDateTime(i.createdAt)),
             info('สาขา', esc(i.branch_name || '-')),

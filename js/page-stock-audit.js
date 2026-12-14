@@ -65,7 +65,7 @@
         const t = STATUS_TONE[tone] || STATUS_TONE.muted;
         return `<div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] ${t.bg}">`
             + `<div class="w-2 h-2 rounded-full ${t.dot}"></div>`
-            + `<span class="${t.text} font-medium text-xs">${label}</span></div>`;
+            + `<span class="${escHtml(t.text)} font-medium text-xs">${escHtml(label)}</span></div>`;
     };
 
     const stateRow = (cols, message, extraClass = 'text-ink/50 italic') =>
@@ -241,7 +241,7 @@
             if (modalProductName) {
                 modalProductName.className = 'flex flex-wrap items-center gap-2 pt-1';
                 modalProductName.innerHTML = statusBadge('ok', 'พบในระบบ')
-                    + `<span class="text-ink text-sm font-medium">${foundExpected.product_name}</span>`;
+                    + `<span class="text-ink text-sm font-medium">${escHtml(foundExpected.product_name)}</span>`;
             }
         } else {
             if (modalTitle) modalTitle.textContent = 'ไม่พบสินค้าในระบบคลัง';
@@ -552,7 +552,7 @@
         const t = AUDIT_CHIP_TONE[tone] || AUDIT_CHIP_TONE.muted;
         return `<span class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] ${t.bg}">`
             + `<span class="w-2 h-2 rounded-full ${t.dot}"></span>`
-            + `<span class="${t.text} font-medium text-xs whitespace-nowrap">${auditEsc(label)}</span></span>`;
+            + `<span class="${escHtml(t.text)} font-medium text-xs whitespace-nowrap">${auditEsc(label)}</span></span>`;
     };
     const AUDIT_STATE = {
         missing: ['muted', 'ยังไม่พบ'],
@@ -833,7 +833,7 @@
         if (!_auditSessionId) return;
 
         showConfirm('ยืนยันลบรายการ',
-            `ลบ IMEI <span class="font-mono text-accent-ink">${imei}</span> ออกจากรอบตรวจนับนี้? รูปกล่องและหมายเหตุที่บันทึกไว้จะหายไปด้วย ต้องสแกนใหม่อีกครั้งถ้ายังต้องนับเครื่องนี้`,
+            `ลบ IMEI <span class="font-mono text-accent-ink">${escHtml(imei)}</span> ออกจากรอบตรวจนับนี้? รูปกล่องและหมายเหตุที่บันทึกไว้จะหายไปด้วย ต้องสแกนใหม่อีกครั้งถ้ายังต้องนับเครื่องนี้`,
             async () => {
             try {
                 const token = localStorage.getItem('silmin_token');
@@ -923,7 +923,7 @@
             const chip = document.createElement('button');
             chip.type = 'button';
             chip.className = 'elev-card px-4 py-2.5 rounded-xl bg-panel/40 text-ink text-sm font-medium transition-colors flex items-center gap-2';
-            chip.innerHTML = `<span>${label}</span><i class="fa-solid fa-xmark text-[10px] opacity-80"></i>`;
+            chip.innerHTML = `<span>${escHtml(label)}</span><i class="fa-solid fa-xmark text-[10px] opacity-80"></i>`;
             chip.addEventListener('click', (e) => {
                 if (!e.target.closest('i.fa-xmark')) return; // ลบได้เฉพาะตอนคลิกกากบาท (ข้อ 11.5)
                 onRemove();
@@ -971,9 +971,9 @@
         <tr class="hover:bg-divider transition-colors">
             <td class="px-6 py-4">
                 <p class="font-medium text-ink">${d.dateStr}</p>
-                <p class="text-xs text-ink/70">${d.branchName}</p>
+                <p class="text-xs text-ink/70">${escHtml(d.branchName)}</p>
             </td>
-            <td class="px-6 py-4 text-ink">${d.createdByName}</td>
+            <td class="px-6 py-4 text-ink">${escHtml(d.createdByName)}</td>
             <td class="px-6 py-4 text-center text-ink font-medium">${session.total_items_scanned}<span class="text-xs text-ink/70 font-normal"> / ${session.total_items_expected}</span></td>
             <td class="px-6 py-4">${statusBadge(d.tone, session.status)}</td>
             <td class="px-6 py-4 text-right">
@@ -994,12 +994,12 @@
             <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
                     <p class="font-medium text-ink truncate">${d.dateStr}</p>
-                    <p class="text-xs text-ink/70 mt-0.5">${d.branchName}</p>
+                    <p class="text-xs text-ink/70 mt-0.5">${escHtml(d.branchName)}</p>
                 </div>
                 <div class="shrink-0">${statusBadge(d.tone, session.status)}</div>
             </div>
             <div class="flex items-center justify-between mt-3.5 pt-3 border-t border-hairline">
-                <span class="text-xs text-ink/70 truncate">${d.createdByName}</span>
+                <span class="text-xs text-ink/70 truncate">${escHtml(d.createdByName)}</span>
                 <span class="text-ink font-medium text-sm shrink-0">${session.total_items_scanned}<span class="text-xs text-ink/70 font-normal"> / ${session.total_items_expected}</span></span>
             </div>
         </div>`;
@@ -1195,7 +1195,7 @@
             const countCls = active ? '' : 'text-ink/50';
             return `<button type="button" onclick="filterReviewItemsByStatus('${t.key}')"
                 class="elev-chip tab-toggle-btn px-4 py-2.5 rounded-xl text-sm font-bold transition-colors flex items-center gap-2 cursor-pointer ${cls}">
-                ${dotHtml}<span>${t.label}</span><span class="font-mono ${countCls}">${t.count}</span>
+                ${dotHtml}<span>${escHtml(t.label)}</span><span class="font-mono ${countCls}">${t.count}</span>
             </button>`;
         }).join('');
     }
@@ -1206,7 +1206,7 @@
         const photoHtmlSmall = item.box_photo_url
             ? `<a href="${item.box_photo_url}" target="_blank" rel="noreferrer" title="เปิดรูปกล่องขนาดเต็ม"
                  class="elev-chip block w-10 h-10 rounded-[0.375rem] overflow-hidden hover:ring-1 hover:ring-accent-ink transition-colors">
-                 <img src="${item.box_photo_url}" referrerpolicy="no-referrer" class="w-full h-full object-cover" loading="lazy" width="40" height="40" alt="รูปกล่องสินค้าของ IMEI ${item.imei}" />
+                 <img src="${item.box_photo_url}" referrerpolicy="no-referrer" class="w-full h-full object-cover" loading="lazy" width="40" height="40" alt="รูปกล่องสินค้าของ IMEI ${escHtml(item.imei)}" />
                </a>`
             : `<div class="elev-card w-10 h-10 rounded-[0.375rem] bg-panel/40 flex items-center justify-center text-ink/50">
                  <i class="fa-solid fa-image text-sm"></i>
@@ -1215,7 +1215,7 @@
         const photoHtmlLarge = item.box_photo_url
             ? `<a href="${item.box_photo_url}" target="_blank" rel="noreferrer" title="เปิดรูปกล่องขนาดเต็ม"
                  class="elev-chip block w-14 h-14 rounded-[0.375rem] overflow-hidden hover:ring-1 hover:ring-accent-ink transition-colors shrink-0">
-                 <img src="${item.box_photo_url}" referrerpolicy="no-referrer" class="w-full h-full object-cover" loading="lazy" width="56" height="56" alt="รูปกล่องสินค้าของ IMEI ${item.imei}" />
+                 <img src="${item.box_photo_url}" referrerpolicy="no-referrer" class="w-full h-full object-cover" loading="lazy" width="56" height="56" alt="รูปกล่องสินค้าของ IMEI ${escHtml(item.imei)}" />
                </a>`
             : `<div class="elev-card w-14 h-14 rounded-[0.375rem] bg-panel/40 flex items-center justify-center text-ink/50 shrink-0">
                  <i class="fa-solid fa-image text-lg"></i>
@@ -1230,15 +1230,15 @@
         return `
         <tr class="hover:bg-divider transition-colors">
             <td class="px-6 py-4">${d.photoHtmlSmall}</td>
-            <td class="px-6 py-4"><span class="font-mono font-semibold text-accent-ink">${item.imei}</span></td>
+            <td class="px-6 py-4"><span class="font-mono font-semibold text-accent-ink">${escHtml(item.imei)}</span></td>
             <td class="px-6 py-4">
-                <p class="font-medium text-ink truncate">${item.product_name}</p>
-                <p class="text-xs text-ink/70">สแกนโดย ${item.scanned_by?.name || '—'}${item.scan_notes ? ` · "${item.scan_notes}"` : ''}</p>
+                <p class="font-medium text-ink truncate">${escHtml(item.product_name)}</p>
+                <p class="text-xs text-ink/70">สแกนโดย ${escHtml(item.scanned_by?.name) || '—'}${item.scan_notes ? ` · "${escHtml(item.scan_notes)}"` : ''}</p>
             </td>
             <td class="px-6 py-4">${statusBadge(d.tone, item.scan_status)}</td>
             <td class="px-6 py-4 text-right">
                 <button type="button" onclick="openAuditReviewItemModal('${item._id}')" title="${d.btnLabel}"
-                    aria-label="${d.btnLabel} IMEI ${item.imei}"
+                    aria-label="${d.btnLabel} IMEI ${escHtml(item.imei)}"
                     class="text-ink hover:text-accent-ink transition-colors p-2">
                     <i class="fa-solid ${d.btnIcon}"></i>
                 </button>
@@ -1255,15 +1255,15 @@
             <div class="flex items-start gap-3">
                 ${d.photoHtmlLarge}
                 <div class="min-w-0 flex-1">
-                    <span class="font-mono font-semibold text-accent-ink text-xs">${item.imei}</span>
-                    <p class="font-medium text-ink mt-0.5 truncate">${item.product_name}</p>
-                    <p class="text-xs text-ink/70 mt-0.5 truncate">สแกนโดย ${item.scanned_by?.name || '—'}${item.scan_notes ? ` · "${item.scan_notes}"` : ''}</p>
+                    <span class="font-mono font-semibold text-accent-ink text-xs">${escHtml(item.imei)}</span>
+                    <p class="font-medium text-ink mt-0.5 truncate">${escHtml(item.product_name)}</p>
+                    <p class="text-xs text-ink/70 mt-0.5 truncate">สแกนโดย ${escHtml(item.scanned_by?.name) || '—'}${item.scan_notes ? ` · "${escHtml(item.scan_notes)}"` : ''}</p>
                 </div>
             </div>
             <div class="flex items-center justify-between mt-3.5 pt-3 border-t border-hairline">
                 ${statusBadge(d.tone, item.scan_status)}
                 <button type="button" onclick="event.stopPropagation(); openAuditReviewItemModal('${item._id}')" title="${d.btnLabel}"
-                    aria-label="${d.btnLabel} IMEI ${item.imei}"
+                    aria-label="${d.btnLabel} IMEI ${escHtml(item.imei)}"
                     class="text-ink hover:text-accent-ink transition-colors p-2">
                     <i class="fa-solid ${d.btnIcon}"></i>
                 </button>
@@ -1374,7 +1374,7 @@
         if (elPhotoContainer) {
             elPhotoContainer.innerHTML = item.box_photo_url
                 ? `<div id="audit-review-zoom-box" class="elev-chip relative block w-full h-64 md:h-[30rem] rounded-xl overflow-hidden bg-black select-none" style="cursor:zoom-in;touch-action:none;">
-                   <img id="audit-review-zoom-img" src="${item.box_photo_url}" referrerpolicy="no-referrer" draggable="false" class="w-full h-full object-contain" style="transform-origin:0 0;" alt="รูปกล่องสินค้าของ IMEI ${item.imei}" />
+                   <img id="audit-review-zoom-img" src="${item.box_photo_url}" referrerpolicy="no-referrer" draggable="false" class="w-full h-full object-contain" style="transform-origin:0 0;" alt="รูปกล่องสินค้าของ IMEI ${escHtml(item.imei)}" />
                    </div>
                    <p class="text-xs text-body-muted mt-3 leading-relaxed">เลื่อนล้อเมาส์บนรูปเพื่อขยาย/ย่อ · ลากเพื่อเลื่อนดู · ดับเบิลคลิกเพื่อรีเซ็ต · <a href="${item.box_photo_url}" target="_blank" rel="noreferrer" class="text-accent-ink hover:underline">เปิดรูปเต็ม</a></p>`
                 : `<div class="elev-field w-full h-64 md:h-[30rem] rounded-xl bg-field flex flex-col items-center justify-center gap-2">
@@ -1419,8 +1419,8 @@
                 elActionsArea.innerHTML = `
                 <div class="elev-field w-full p-4 bg-field rounded-xl text-center flex flex-col items-center gap-2">
                     ${statusBadge(ITEM_STATUS_TONE[item.scan_status] || 'muted', item.scan_status)}
-                    ${item.reviewed_by ? `<p class="text-xs text-ink/70">โดย ${item.reviewed_by.name}</p>` : ''}
-                    ${item.review_notes ? `<p class="text-xs text-ink/70 mt-2 italic">"${item.review_notes}"</p>` : ''}
+                    ${item.reviewed_by ? `<p class="text-xs text-ink/70">โดย ${escHtml(item.reviewed_by.name)}</p>` : ''}
+                    ${item.review_notes ? `<p class="text-xs text-ink/70 mt-2 italic">"${escHtml(item.review_notes)}"</p>` : ''}
                 </div>`;
             }
         }

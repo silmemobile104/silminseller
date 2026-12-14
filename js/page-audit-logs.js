@@ -140,7 +140,7 @@
         const t = AUDIT_TONES[conf.tone];
         return `<div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] ${t.bg}" title="${adEsc(conf.label)} (${adEsc(action || '')})">
                     <div class="w-2 h-2 rounded-full ${t.dot}"></div>
-                    <span class="${t.text} font-medium text-xs">${adEsc(conf.label)}</span>
+                    <span class="${escHtml(t.text)} font-medium text-xs">${adEsc(conf.label)}</span>
                 </div>`;
     };
 

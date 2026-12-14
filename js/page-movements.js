@@ -174,7 +174,7 @@
                         <div class="flex items-center gap-2">
                             <span class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] ${tone.bg}">
                                 <span class="w-2 h-2 rounded-full" style="background-color:${tone.hex}"></span>
-                                <span class="${tone.text} font-medium text-xs">${mvEsc(mov.action || '-')}</span>
+                                <span class="${escHtml(tone.text)} font-medium text-xs">${mvEsc(mov.action || '-')}</span>
                             </span>
                             ${isLatest ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary text-on-primary">ล่าสุด</span>' : ''}
                         </div>
