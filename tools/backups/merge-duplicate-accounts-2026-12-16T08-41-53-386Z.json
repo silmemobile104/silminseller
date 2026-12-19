@@ -1,0 +1,66 @@
+{
+  "accounts": [
+    {
+      "_id": "6ae0140da676879095199c9a",
+      "account_code": "52001",
+      "account_name": "ค่าทำใบสัญญา-ไฟเเนนซ์",
+      "category_id": "6b111a7d1d472120edf00d1c",
+      "group_id": "6ae013dba676879095199c98",
+      "book_id": null,
+      "level": 3,
+      "is_system": false,
+      "is_active": true,
+      "createdAt": "2026-10-27T03:01:33.611Z",
+      "updatedAt": "2026-10-27T03:01:33.611Z",
+      "__v": 0
+    },
+    {
+      "_id": "6ae014e0a676879095199ca4",
+      "account_code": "52003",
+      "account_name": "ส่วนลดลูกค้า",
+      "category_id": "6b111a7d1d472120edf00d1c",
+      "group_id": "6ae013dba676879095199c98",
+      "book_id": null,
+      "level": 3,
+      "is_system": false,
+      "is_active": true,
+      "createdAt": "2026-10-27T03:05:04.040Z",
+      "updatedAt": "2026-10-27T03:05:04.040Z",
+      "__v": 0
+    },
+    {
+      "_id": "6ae31eaf61fb8277962a0aa0",
+      "account_code": "52910",
+      "account_name": "รายจ่ายอื่นๆ",
+      "category_id": "6b111a7d1d472120edf00d1c",
+      "group_id": "6aded83ad62d359ac58be25f",
+      "book_id": null,
+      "level": 3,
+      "is_system": false,
+      "is_active": true,
+      "createdAt": "2026-10-29T10:23:43.941Z",
+      "updatedAt": "2026-10-29T10:23:43.941Z",
+      "__v": 0
+    }
+  ],
+  "links": [
+    {
+      "_id": "6ae02aefe471e0a28601257a",
+      "account_id": "6ae014e0a676879095199ca4",
+      "item_key": "exp_other_order",
+      "created_by": "69f5a15ce0775d4f2c85bc09",
+      "__v": 0,
+      "createdAt": "2026-10-27T04:39:11.811Z",
+      "updatedAt": "2026-10-27T04:39:11.811Z"
+    },
+    {
+      "_id": "6ae31eb17ea9ac6c71955b9a",
+      "item_key": "other_expense",
+      "account_id": "6ae31eaf61fb8277962a0aa0",
+      "__v": 0,
+      "createdAt": "2026-10-29T10:23:45.113Z",
+      "created_by": null,
+      "updatedAt": "2026-10-29T10:23:45.113Z"
+    }
+  ]
+}

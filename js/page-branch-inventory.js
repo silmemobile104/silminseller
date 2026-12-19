@@ -695,7 +695,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
             <div class="num">${fmt(qty)}${total ? `<span class="pct">${pc(qty, total)}</span>` : ''}</div>
         </div>`;
     const barList = (items, total, clsFn, opts) => items.length
-        ? `<div style="display:flex;flex-direction:column;gap:14px">${escHtml(items.map((i, k, arr, maxQty = arr.maxQty || (arr.maxQty = Math.max(1, ...arr.map(x => x.qty)))) => barRow(i.label, i.qty, maxQty, total, clsFn(i, k), { ...opts, bg: opts && opts.bgFn ? opts.bgFn(i) : '' })).join(''))}</div>`
+        ? `<div style="display:flex;flex-direction:column;gap:14px">${items.map((i, k, arr, maxQty = arr.maxQty || (arr.maxQty = Math.max(1, ...arr.map(x => x.qty)))) => barRow(i.label, i.qty, maxQty, total, clsFn(i, k), { ...opts, bg: opts && opts.bgFn ? opts.bgFn(i) : '' })).join('')}</div>`
         : `<p class="empty">ยังไม่มีข้อมูล</p>`;
     const colChart = (items) => {
         if (!items.length) return `<p class="empty">ยังไม่มีข้อมูล</p>`;

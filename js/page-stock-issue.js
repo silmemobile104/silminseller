@@ -99,7 +99,7 @@
         const lossCount = (issue.items || []).filter(x => x.claim_type === 'loss').length;
         const lossBadge = lossCount ? `<div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] bg-state-danger/[0.12]" title="${lossCount} ชิ้นที่จ่ายออกเปล่า ไม่เปิดใบเคลม"><div class="w-2 h-2 rounded-full bg-state-danger"></div><span class="text-state-danger-soft font-medium text-xs">ขาดทุน ${lossCount}</span></div>` : '';
         if (!issue.is_claim || claims.length === 0) return lossBadge || '<span class="text-ink/50">-</span>';
-        return `<div class="flex flex-wrap gap-1">${escHtml(claims.map(c => claimBadge(c.status, `${c.claim_no} · ${c.supplier_name}`)).join(''))}${lossBadge}</div>`;
+        return `<div class="flex flex-wrap gap-1">${claims.map(c => claimBadge(c.status, `${c.claim_no} · ${c.supplier_name}`)).join('')}${lossBadge}</div>`;
     };
 
     // ตัวกรองทั้งหมดของหน้า: แถบควบคุม (ค้นหา/ซัพ/เคลม/สาขา/วันที่) + ลิ้นชัก "เพิ่มเติม" (ชื่อรุ่น/สี/ความจุ/ประเภท)
@@ -393,8 +393,8 @@
     };
 
     const autoBtnCls = 'px-3 py-1 rounded-xl bg-field text-body-muted hover:text-ink text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap';
-    const noteBox = (label) => `<div class="text-left space-y-2">
-        <div class="flex items-center justify-between gap-2"><label for="claim-result-note" class="text-ink font-medium text-xs">${escHtml(label)}</label>
+    const noteBox = (label, required = false) => `<div class="text-left space-y-2">
+        <div class="flex items-center justify-between gap-2"><label for="claim-result-note" class="text-ink font-medium text-xs">${escHtml(label)}${required ? ' <span class="text-red-500">*</span>' : ''}</label>
             <button type="button" id="claim-auto-note" class="${autoBtnCls}">กรอกอัตโนมัติ</button></div>
         <textarea id="claim-result-note" rows="3" class="elev-field w-full px-4 py-2.5 rounded-xl bg-field text-ink text-sm focus:ring-2 focus:ring-accent-ink focus:outline-none resize-none"></textarea></div>`;
 
@@ -571,7 +571,7 @@
             <fieldset class="space-y-2"><legend class="text-ink font-medium text-xs mb-1">เครื่องที่ถูกปฏิเสธ</legend>
                 <label class="flex items-center gap-2 text-sm text-ink cursor-pointer"><input type="radio" name="claim-reject-return" value="1" checked class="accent-accent-ink"> คืนเข้าสต็อกสาขาเดิม</label>
                 <label class="flex items-center gap-2 text-sm text-ink cursor-pointer"><input type="radio" name="claim-reject-return" value="0" class="accent-accent-ink"> ตัดทิ้ง (ไม่คืนสต็อก)</label></fieldset>
-            ${noteBox('เหตุผลที่ซัพปฏิเสธ <span class="text-red-500">*</span>')}</div>`,
+            ${noteBox('เหตุผลที่ซัพปฏิเสธ', true)}</div>`,
         () => {
             const note = (($('claim-result-note') || {}).value || '').trim();
             if (!note) { showToast('กรุณาระบุเหตุผลที่ซัพปฏิเสธเคลม', 'error'); setTimeout(() => confirmRejectClaim(id, issueId), 350); return; } // showConfirm ปิดตัวเองเสมอ จึงเปิดใหม่

@@ -5681,7 +5681,7 @@
             <div class="overflow-x-auto" tabindex="0">
                 <table class="w-full min-w-[860px] text-left text-sm whitespace-nowrap border-collapse">
                     <thead class="bg-panel/40">
-                        <tr>${cols.map(([label, cls]) => `<th class="${RC_TH} ${cls || ''}">${escHtml(label)}</th>`).join('')}</tr>
+                        <tr>${cols.map(([label, cls]) => `<th class="${RC_TH} ${cls || ''}">${label}</th>`).join('')}</tr>
                     </thead>
                     <tbody id="${bodyId}" class="divide-y divide-divider"></tbody>
                 </table>
@@ -7414,7 +7414,7 @@
         if (!items.length) return '<span class="text-ink/50">-</span>';
         return items.map(item => {
             const color = item.color ? ` <span class="text-ink/70">· ${aiEsc(item.color)}</span>` : '';
-            return `<p class="text-ink ${extraClass}">${aiEsc(item.product_name)}${escHtml(color)}</p>`;
+            return `<p class="text-ink ${extraClass}">${aiEsc(item.product_name)}${color}</p>`;
         }).join('');
     };
 

@@ -632,7 +632,8 @@ const importNotificationSchema = new mongoose.Schema({
     reported_by: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee', required: true },
     status: { type: String, enum: ['รอดำเนินการ', 'อนุมัติแล้ว', 'ปฏิเสธ'], default: 'รอดำเนินการ' },
     approved_by: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee' },
-    approved_at: { type: Date }
+    approved_at: { type: Date },
+    product_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', default: null } // ของไม่มี IMEI: สินค้าที่รับเข้า ใช้หักมูลค่าเมื่อขายออก
 }, { timestamps: true });
 importNotificationSchema.index({ branch_id: 1, status: 1 });
 const ImportNotification = mongoose.model('ImportNotification', importNotificationSchema, 'importnotification');

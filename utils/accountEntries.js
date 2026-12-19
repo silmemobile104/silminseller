@@ -191,14 +191,42 @@ function buildTransactionEvents(t, ctx) {
     return out;
 }
 
+// เงินมัดจำที่รับจริง แยกเงินสด/เงินโอน · ใบที่ไม่ได้แยกยอดไว้ ดูจากวิธีชำระ
+function depositMoney(d) {
+    const cash = num(d.cash_amount);
+    const transfer = num(d.transfer_amount);
+    if (cash + transfer > 0) return { cash, transfer };
+    return d.payment_method === 'โอนเงิน' ? { cash: 0, transfer: num(d.deposit_amount) } : { cash: num(d.deposit_amount), transfer: 0 };
+}
+
+// เงินมัดจำเข้าเงินสด/ธนาคารตั้งแต่วันที่รับ — บิลขายที่หักมัดจำนับเฉพาะเงินที่จ่ายเพิ่ม จึงไม่ซ้ำกัน
 function buildDepositEvents(d) {
     const date = d.createdAt || d.created_at || new Date();
-    const ev = [{ item_key: 'deposit_receive', amount: num(d.deposit_amount), date }];
+    const money = depositMoney(d);
+    const ev = [
+        { item_key: 'deposit_receive', amount: num(d.deposit_amount), date },
+        { item_key: 'sale_receive_cash', amount: money.cash, date },
+        { item_key: 'sale_receive_transfer', amount: money.transfer, date }
+    ];
     // ยกเลิกแบบไม่คืนเงิน (cancel_refund = false) = ร้านยึดมัดจำเป็นรายได้ ณ วันที่ยกเลิก · ใบเก่าไม่มีฟิลด์นี้ถือว่าคืน
     if (d.status === 'ยกเลิก' && d.cancel_refund === false) ev.push({ item_key: 'deposit_forfeit', amount: num(d.deposit_amount), date: d.cancelled_at || d.updatedAt || date });
     else if (d.status === 'ยกเลิก') ev.push({ item_key: 'deposit_refund', amount: num(d.deposit_amount), date: d.cancelled_at || d.updatedAt || date });
     if (d.status === 'ยึดมัดจำ') ev.push({ item_key: 'deposit_forfeit', amount: num(d.deposit_amount), date: d.forfeited_at || d.updatedAt || date });
     return { events: finish(ev, date), branch_id: d.branch_id || null, ref: d.deposit_number || '' };
+}
+
+// ขาคืนเงินของใบมัดจำที่ยกเลิก: เงินสด/เงินโอนออก ณ วันที่ยกเลิก (คืนทางเดิมที่รับมา เพราะระบบไม่ได้บันทึกช่องทางที่คืน)
+// แยกเป็น source_type 'deposit_refund' เพราะ 1 เอกสารเก็บได้ 1 ยอดต่อรายการ แต่ใบนี้มีทั้งขาเข้าและขาออกคนละวัน — ตอนอ่านรวมกลับเป็น 'deposit' (asShownSource)
+function buildDepositRefundEvents(d) {
+    const out = { events: [], branch_id: d.branch_id || null, ref: d.deposit_number || '' };
+    if (d.status !== 'ยกเลิก' || d.cancel_refund === false) return out;
+    const date = d.cancelled_at || d.updatedAt || d.createdAt || new Date();
+    const money = depositMoney(d);
+    out.events = finish([
+        { item_key: 'sale_receive_cash', amount: money.cash, date, flow: 'out' },
+        { item_key: 'sale_receive_transfer', amount: money.transfer, date, flow: 'out' }
+    ], date, out.ref);
+    return out;
 }
 
 function buildClaimEvents(c) {
@@ -268,10 +296,10 @@ function buildPurchaseOrderEvents(po, ctx) {
     if (po.status === 'ยกเลิก') return out;
     const items = po.items || [];
     const orderedCost = sum(items.map(i => num(i.cost_price) * num(i.ordered_qty)));
-    const importedCost = sum(items.map(i => {
-        const qty = i.track_imei ? (i.imported_imeis ? i.imported_imeis.length : 0) : num(i.imported_qty);
-        return num(i.cost_price) * qty;
-    }));
+    const importedQty = (i) => i.track_imei ? (i.imported_imeis ? i.imported_imeis.length : 0) : num(i.imported_qty);
+    const importedCost = sum(items.map(i => num(i.cost_price) * importedQty(i)));
+    // มูลค่าที่นำเข้าแล้วในราคาหลังหักส่วนลด — ยอดที่จ่ายจริงหักส่วนลดแล้ว จึงต้องเทียบกันด้วยราคาสุทธิ
+    const importedNetCost = sum(items.map(i => Math.max(0, num(i.cost_price) - num(i.discount_per_unit)) * importedQty(i)));
     const paid = num(po.paid_amount);
     const discount = num(po.discount);
     const payDate = po.paid_at || po.updatedAt || date;
@@ -280,8 +308,8 @@ function buildPurchaseOrderEvents(po, ctx) {
         { item_key: 'po_receive', amount: importedCost, date: receiveDate },
         { item_key: 'po_pay', amount: paid, date: payDate },
         { item_key: 'po_discount', amount: discount, date: payDate },
-        // จ่ายก่อนของเข้า: เงินที่จ่ายไปเกินมูลค่าที่นำเข้าแล้ว = ค่าสินค้าจ่ายล่วงหน้า (ลดลงเองเมื่อรับสินค้าเข้า)
-        { item_key: 'po_prepaid', amount: Math.max(0, round2(paid - importedCost)), date: payDate }
+        // จ่ายก่อนของเข้า: เงินที่จ่ายไปเกินมูลค่าสุทธิที่นำเข้าแล้ว = ค่าสินค้าจ่ายล่วงหน้า (ลดลงเองเมื่อรับสินค้าเข้า)
+        { item_key: 'po_prepaid', amount: Math.max(0, round2(paid - importedNetCost)), date: payDate }
     ];
     if (po.payment_status !== 'ชำระเงินแล้ว') ev.push({ item_key: 'ap_trade', amount: round2(orderedCost - paid - discount), date });
     out.events = finish(ev, date, po.po_number);
@@ -315,7 +343,11 @@ function buildCashMovementEvents(m, ctx) {
     if (m.type !== 'รายจ่าย') return out;
     const key = CASH_EXPENSE_ITEM[m.category];
     if (!key) return out;
-    if (m.category === 'อื่นๆ' && m.reference_id && ctx && ctx.voucherIds && ctx.voucherIds.has(String(m.reference_id))) return out;
+    if (m.category === 'อื่นๆ' && m.reference_id && ctx) {
+        const refId = String(m.reference_id);
+        if (ctx.voucherIds && ctx.voucherIds.has(refId)) return out;
+        if (ctx.depositIds && ctx.depositIds.has(refId)) return out; // เงินคืนมัดจำ — นับที่ใบมัดจำแล้ว ไม่ใช่ค่าใช้จ่าย
+    }
     const date = m.created_at || m.createdAt || new Date();
     out.events = finish([{ item_key: key, amount: num(m.amount), date }], date, out.ref);
     return out;
@@ -392,17 +424,22 @@ async function loadStockIssueContext(issues) {
     return { issueIdsWithClaim: new Set(withClaim.map(String)) };
 }
 
-// ใบสำคัญจ่ายที่ยังมีอยู่ของ CashMovement หมวด 'อื่นๆ' ที่อ้างถึง
+// ใบสำคัญจ่าย/ใบมัดจำที่ยังมีอยู่ของ CashMovement หมวด 'อื่นๆ' ที่อ้างถึง
 async function loadCashMovementContext(moves) {
     const refs = moves.filter(m => m.category === 'อื่นๆ' && m.reference_id).map(m => m.reference_id);
-    const found = refs.length ? await DisbursementVoucher.find({ _id: { $in: refs } }).select('_id').lean() : [];
-    return { voucherIds: new Set(found.map(v => String(v._id))) };
+    if (!refs.length) return { voucherIds: new Set(), depositIds: new Set() };
+    const [vouchers, deposits] = await Promise.all([
+        DisbursementVoucher.find({ _id: { $in: refs } }).select('_id').lean(),
+        Deposit.find({ _id: { $in: refs } }).select('_id').lean()
+    ]);
+    return { voucherIds: new Set(vouchers.map(v => String(v._id))), depositIds: new Set(deposits.map(d => String(d._id))) };
 }
 
 // ชนิดเอกสารต้นทางทั้งหมด: model, ตัวกรอง (ถ้ามี), ตัวโหลดประกอบ, ตัวสร้างยอด
 const SOURCES = {
     transaction: { model: Transaction, ctx: loadTransactionContext, build: buildTransactionEvents },
     deposit: { model: Deposit, build: buildDepositEvents },
+    deposit_refund: { model: Deposit, filter: { status: 'ยกเลิก', cancel_refund: { $ne: false } }, build: buildDepositRefundEvents },
     claim: { model: Claim, build: buildClaimEvents },
     stock_issue: { model: StockIssue, ctx: loadStockIssueContext, build: buildStockIssueEvents },
     stock_adjustment: { model: StockAdjustment, build: buildStockAdjustmentEvents },
@@ -529,6 +566,7 @@ async function refreshSourceOnce(sourceType, id) {
 function queueRefresh(sourceType, id) {
     if (!id) return;
     refreshSource(sourceType, id).catch(() => { /* refreshSource ไม่ throw อยู่แล้ว */ });
+    if (sourceType === 'deposit') queueRefresh('deposit_refund', id); // ใบมัดจำใบเดียวกัน ขาคืนเงิน
 }
 
 // บันทึกย้อนหลัง/คำนวณใหม่ทั้งหมด — dryRun=true นับอย่างเดียวไม่เขียน
@@ -640,35 +678,50 @@ function eventFilter({ startDate, endDate, branchId }) {
     return match;
 }
 
-// บัญชีสินค้าคงเหลือ (รหัสที่เชื่อมกับ po_receive) แสดงเฉพาะมูลค่าของที่ "ยังไม่ได้ขาย" — คืน Map po_id -> ต้นทุนของที่ขายออกไปแล้วจากใบสั่งซื้อนั้น
-// เครื่องจับคู่ด้วย IMEI · ของไม่มี IMEI จับคู่ด้วยรหัสสินค้า ตัดจากใบสั่งซื้อเก่าสุดก่อน · นับการขาย (รวมของแถม) ถึงวันสิ้นสุดของตัวกรอง
-// ของที่ขายแต่ไม่ได้เข้ามาทาง PO ไม่ถูกหักจากรหัสนี้
-async function loadSoldCostByPo({ endDate } = {}) {
+// รายการรับของเข้าที่แสดงเฉพาะมูลค่าของที่ "ยังไม่ได้ขาย" (บัญชีสินค้าคงเหลือ): รับตาม PO และรับโดยไม่ผ่าน PO (แจ้งสินค้าเข้า)
+const UNSOLD_KEYS = ['po_receive', 'receive_no_po'];
+
+// คืน Map id ของใบสั่งซื้อ/ใบแจ้งสินค้าเข้า -> ต้นทุนของที่ขายออกไปแล้วจากใบนั้น
+// เครื่องจับคู่ด้วย IMEI · ของไม่มี IMEI จับคู่ด้วยรหัสสินค้า (PO) หรือตัวสินค้า (ใบแจ้ง) · ตัดจากใบเก่าสุดก่อน · นับการขาย (รวมของแถม) ถึงวันสิ้นสุดของตัวกรอง
+// ของที่ขายแต่ไม่ได้เข้ามาทางสองใบนี้ไม่ถูกหัก
+async function loadSoldCostBySource({ endDate } = {}) {
     const end = eventFilter({ endDate }).event_date;
-    const [pos, txns] = await Promise.all([
+    const [pos, notes, txns] = await Promise.all([
         PurchaseOrder.find({ status: { $ne: 'ยกเลิก' } }).sort({ createdAt: 1 })
-            .select('items.product_code items.track_imei items.imported_imeis items.imported_qty items.cost_price').lean(),
+            .select('createdAt items.product_code items.track_imei items.imported_imeis items.imported_qty items.cost_price').lean(),
+        ImportNotification.find({ status: 'อนุมัติแล้ว' }).select('status imeis cost_price product_id approved_at updatedAt').lean(),
         Transaction.find({ status: { $ne: 'ยกเลิกแล้ว' }, ...(end ? { created_at: end } : {}) })
             .select('items.product_id items.imei_sold items.quantity').lean()
     ]);
-    const byImei = new Map(); // IMEI -> { po, cost }
-    const byCode = new Map(); // รหัสสินค้า -> [{ po, cost, left }]
+    const { approvedCost } = await loadImportNotificationContext(notes);
+    const byImei = new Map(); // IMEI -> [{ source, cost, at }]
+    const byCode = new Map(); // รหัสสินค้า -> [{ source, cost, left, at }]
+    const byProduct = new Map(); // product_id -> [{ source, cost, left, at }]
+    const add = (map, key, lot) => { if (!map.has(key)) map.set(key, []); map.get(key).push(lot); };
+    const time = (d) => (d ? new Date(d).getTime() : 0);
     pos.forEach(po => (po.items || []).forEach(i => {
-        const id = String(po._id);
-        const cost = num(i.cost_price);
-        if (i.track_imei) return (i.imported_imeis || []).forEach(m => byImei.set(m, { po: id, cost }));
-        if (!byCode.has(i.product_code)) byCode.set(i.product_code, []);
-        byCode.get(i.product_code).push({ po: id, cost, left: num(i.imported_qty) });
+        const lot = { source: String(po._id), cost: num(i.cost_price), at: time(po.createdAt) };
+        if (i.track_imei) (i.imported_imeis || []).forEach(m => add(byImei, m, lot));
+        else add(byCode, i.product_code, { ...lot, left: num(i.imported_qty) });
     }));
+    notes.forEach(n => {
+        const cost = n.cost_price != null ? n.cost_price : approvedCost.get(String(n._id));
+        if (cost == null) return;
+        const lot = { source: String(n._id), cost: num(cost), at: time(n.approved_at || n.updatedAt) };
+        if ((n.imeis || []).length) n.imeis.forEach(m => add(byImei, m, lot));
+        else if (n.product_id) add(byProduct, String(n.product_id), { ...lot, left: 1 });
+    });
+    const oldestFirst = (x, y) => x.at - y.at;
+    byImei.forEach(lots => lots.sort(oldestFirst));
 
     const sold = new Map();
-    const addSold = (po, amount) => sold.set(po, round2((sold.get(po) || 0) + amount));
+    const addSold = (id, amount) => sold.set(id, round2((sold.get(id) || 0) + amount));
     const noImei = []; // [{ product_id, quantity }]
     txns.forEach(t => (t.items || []).forEach(i => {
-        const hit = i.imei_sold ? byImei.get(i.imei_sold) : null;
-        if (hit) {
-            addSold(hit.po, hit.cost);
-            byImei.delete(i.imei_sold); // เครื่องเดียวหักครั้งเดียว
+        const lots = i.imei_sold ? byImei.get(i.imei_sold) : null;
+        if (lots && lots.length) {
+            const hit = lots.shift(); // รับเข้าหนึ่งครั้งหักได้ครั้งเดียว (ขายแล้วรับกลับเข้ามาใหม่ = คนละครั้ง)
+            addSold(hit.source, hit.cost);
         } else if (i.product_id) noImei.push({ product_id: String(i.product_id), quantity: Number(i.quantity) || 1 });
     }));
     const products = noImei.length
@@ -677,20 +730,20 @@ async function loadSoldCostByPo({ endDate } = {}) {
     const codeById = new Map(products.map(p => [String(p._id), p.product_code]));
     noImei.forEach(x => {
         let need = x.quantity;
-        (byCode.get(codeById.get(x.product_id)) || []).forEach(lot => {
+        [...(byCode.get(codeById.get(x.product_id)) || []), ...(byProduct.get(x.product_id) || [])].sort(oldestFirst).forEach(lot => {
             const take = Math.min(need, lot.left);
             if (take <= 0) return;
             lot.left -= take;
             need -= take;
-            addSold(lot.po, take * lot.cost);
+            addSold(lot.source, take * lot.cost);
         });
     });
     return sold;
 }
 
-// หักของที่ขายแล้วออกจากรายการ po_receive — ใบที่ขายหมดแล้วหายไปจากรายการ
+// หักของที่ขายแล้วออกจากรายการรับของเข้า (UNSOLD_KEYS) — ใบที่ขายหมดแล้วหายไปจากรายการ
 const unsoldOnly = (events, sold) => events.flatMap(e => {
-    if (e.item_key !== 'po_receive') return [e];
+    if (!UNSOLD_KEYS.includes(e.item_key)) return [e];
     const amount = round2(e.amount - (sold.get(String(e.source_id)) || 0));
     return amount > 0.004 ? [{ ...e, amount }] : [];
 });
@@ -704,11 +757,14 @@ async function getAccountSummary(filter) {
         ]),
         AccountItemLink.find().select('account_id item_key').lean(),
         AccountChart.find().select('account_code account_name is_active category_id').sort({ account_code: 1 }).lean(),
-        AccountItemEvent.find({ ...eventFilter(filter), item_key: 'po_receive' }).select('item_key source_id amount').lean(),
-        loadSoldCostByPo(filter)
+        AccountItemEvent.find({ ...eventFilter(filter), item_key: { $in: UNSOLD_KEYS } }).select('item_key source_id amount').lean(),
+        loadSoldCostBySource(filter)
     ]);
     const unsold = unsoldOnly(received, sold);
-    const unsoldTotal = { flow: 'in', amount: round2(sum(unsold.map(e => e.amount))), count: unsold.length };
+    const unsoldTotals = (key) => {
+        const list = unsold.filter(e => e.item_key === key);
+        return list.length ? [{ flow: 'in', amount: round2(sum(list.map(e => e.amount))), count: list.length }] : [];
+    };
 
     const totalsByItem = new Map(); // item_key -> [{ flow, amount, count }]
     const directByAccount = new Map(); // account_id -> [{ key, flow, amount, count }] ยอดที่เอกสารระบุรหัสบัญชีเอง
@@ -749,7 +805,7 @@ async function getAccountSummary(filter) {
         const direct = directByAccount.get(String(a._id)) || [];
         if (!keys.length && !direct.length) return;
         const acc = { _id: a._id, account_code: a.account_code, account_name: a.account_name, category_id: a.category_id || null, is_active: a.is_active !== false, in: 0, out: 0, receivable: 0, payable: 0, items: [] };
-        keys.forEach(k => (k === 'po_receive' ? (unsold.length ? [unsoldTotal] : []) : (totalsByItem.get(k) || [])).forEach(t => {
+        keys.forEach(k => (UNSOLD_KEYS.includes(k) ? unsoldTotals(k) : (totalsByItem.get(k) || [])).forEach(t => {
             acc[t.flow] = round2(acc[t.flow] + t.amount);
             acc.items.push(itemRow(k, t));
         }));
@@ -779,6 +835,9 @@ async function getAccountSummary(filter) {
 // รายการในบิลจัดไฟแนนซ์ที่ควรโชว์ว่าเป็นไฟแนนซ์ไหน (นอกเหนือจาก finance_*)
 const FINANCE_BILL_ITEMS = new Set(['sale_device_finance', 'sale_down_payment', 'sale_contract_fee', 'sale_icloud_fee']);
 
+// ขาคืนเงินเป็นใบมัดจำใบเดิม — ผู้ใช้ต้องเห็นเป็น "ใบมัดจำ" และกดดูรายละเอียดได้ครบทั้งใบ
+const asShownSource = (e) => (e.source_type === 'deposit_refund' ? { ...e, source_type: 'deposit' } : e);
+
 // รายการย่อยของรหัสบัญชีหนึ่งตัว (ไล่จากใหม่ไปเก่า) — คืน { entries, truncated }
 // truncated = มีรายการมากกว่าที่ส่งกลับ (ดึงเกินมา 1 แถวเพื่อรู้แน่ ไม่เดาจากจำนวนที่เท่ากับ limit)
 async function getAccountEntries(accountId, filter, limit = 300) {
@@ -793,8 +852,8 @@ async function getAccountEntries(accountId, filter, limit = 300) {
         .limit(max + 1)
         .lean();
     const truncated = fetched.length > max;
-    const page = truncated ? fetched.slice(0, max) : fetched;
-    const events = keys.includes('po_receive') ? unsoldOnly(page, await loadSoldCostByPo(filter)) : page;
+    const page = (truncated ? fetched.slice(0, max) : fetched).map(asShownSource);
+    const events = keys.some(k => UNSOLD_KEYS.includes(k)) ? unsoldOnly(page, await loadSoldCostBySource(filter)) : page;
     const partyNames = await loadPartyNames(events);
 
     const productNames = await loadProductNames(events);
@@ -960,10 +1019,10 @@ async function getBillSummary(receiptNumber) {
 async function getEntriesBySource(sourceType, sourceRef) {
     if (!sourceType || !sourceRef) return { groups: [], truncated: false };
     const MAX = 500;
-    const fetched = await AccountItemEvent.find({ source_type: sourceType, source_ref: sourceRef })
+    const fetched = await AccountItemEvent.find({ source_type: sourceType === 'deposit' ? { $in: ['deposit', 'deposit_refund'] } : sourceType, source_ref: sourceRef })
         .sort({ event_date: 1 }).limit(MAX + 1).lean();
     const truncated = fetched.length > MAX;
-    const events = (truncated ? fetched.slice(0, MAX) : fetched).filter(e => ACCOUNT_ITEM_KEYS.has(e.item_key));
+    const events = (truncated ? fetched.slice(0, MAX) : fetched).filter(e => ACCOUNT_ITEM_KEYS.has(e.item_key)).map(asShownSource);
 
     const keys = [...new Set(events.map(e => e.item_key))];
     const [links, accounts, partyNames] = await Promise.all([
@@ -980,7 +1039,7 @@ async function getEntriesBySource(sourceType, sourceRef) {
     });
 
     const groups = new Map(); // account_id ('' = ยังไม่เชื่อม) -> entries
-    const sold = linksByKey.has('po_receive') && events.some(e => e.item_key === 'po_receive') ? await loadSoldCostByPo() : new Map();
+    const sold = events.some(e => UNSOLD_KEYS.includes(e.item_key) && linksByKey.has(e.item_key)) ? await loadSoldCostBySource() : new Map();
     unsoldOnly(events, sold).forEach(e => {
         const targets = e.account_id && accById.has(String(e.account_id))
             ? [String(e.account_id)]
@@ -1008,7 +1067,7 @@ module.exports = {
     // ใช้ในหน้าประวัติการมัดจำ (routes/api.js GET /deposits/history) ให้ตัวเลขตรงกับที่ลงบัญชี
     analyzeBill, loadTransactionContext,
     // ส่งออกตัวสร้างยอดไว้ทดสอบ (ฟังก์ชันล้วน)
-    buildTransactionEvents, buildDepositEvents, buildClaimEvents, buildStockIssueEvents, buildStockAdjustmentEvents, buildPurchaseOrderEvents,
+    buildTransactionEvents, buildDepositEvents, buildDepositRefundEvents, buildClaimEvents, buildStockIssueEvents, buildStockAdjustmentEvents, buildPurchaseOrderEvents,
     buildImportNotificationEvents, buildExpenseEvents, buildCashMovementEvents, buildVoucherEvents, buildOtherEntryEvents,
     SOURCE_TYPES: Object.keys(SOURCES)
 };

@@ -6197,6 +6197,29 @@ const parseOptionalPrice = (v) => {
     return Number.isFinite(n) && n >= 0 ? n : null;
 };
 
+// IMEI ของใบแจ้งสินค้าเข้าต้องไม่ซ้ำกันเอง ไม่อยู่ในสต็อกสาขาใด และไม่ได้อยู่ระหว่างโอนย้าย — คืนข้อความผิดพลาด หรือ '' ถ้าผ่าน
+// (เครื่องที่เคยขายออกไปแล้วรับกลับเข้ามาใหม่ได้ เพราะไม่อยู่ในสต็อกแล้ว)
+const importImeiError = async (imeis) => {
+    if (!imeis.length) return '';
+    const repeated = [...new Set(imeis.filter((m, i) => imeis.indexOf(m) !== i))];
+    if (repeated.length) return `IMEI ${repeated.join(', ')} ซ้ำกันในรายการ`;
+    const [products, transfers] = await Promise.all([
+        Product.find({ $or: [{ 'stock_balances.imeis': { $in: imeis } }, { product_code: { $in: imeis } }] }).select('product_code stock_balances').lean(),
+        Transfer.find({ status: 'รอดำเนินการ', 'items.imeis': { $in: imeis } }).select('items.imeis').lean()
+    ]);
+    const wanted = new Set(imeis);
+    const inStock = new Set();
+    products.forEach(p => (p.stock_balances || []).forEach(b => {
+        (b.imeis || []).forEach(m => { if (wanted.has(m)) inStock.add(m); });
+        if (wanted.has(p.product_code) && Number(b.quantity) > 0) inStock.add(p.product_code);
+    }));
+    if (inStock.size) return `IMEI ${[...inStock].join(', ')} มีอยู่ในสต็อกแล้ว รับเข้าซ้ำไม่ได้`;
+    const moving = new Set();
+    transfers.forEach(t => (t.items || []).forEach(i => (i.imeis || []).forEach(m => { if (wanted.has(m)) moving.add(m); })));
+    if (moving.size) return `IMEI ${[...moving].join(', ')} อยู่ระหว่างโอนย้ายสาขา รับเข้าซ้ำไม่ได้`;
+    return '';
+};
+
 // POST /api/import-notifications - พนักงานขายแจ้งของถึงสาขา
 router.post('/import-notifications', requirePerm('report_arrival'), async (req, res) => {
     try {
@@ -6218,6 +6241,8 @@ router.post('/import-notifications', requirePerm('report_arrival'), async (req, 
         const cleanImeis = Array.isArray(imeis)
             ? imeis.map(x => x.toString().trim()).filter(Boolean)
             : (typeof imeis === 'string' ? imeis.split('\n').map(x => x.trim()).filter(Boolean) : []);
+        const imeiError = await importImeiError(cleanImeis);
+        if (imeiError) return res.status(409).json({ success: false, message: imeiError });
 
         const notification = new ImportNotification({
             product_name: product_name.trim(),
@@ -6311,6 +6336,8 @@ router.post('/import-notifications/:id/approve', requirePerm('approve_import'), 
 
         const branchId = notification.branch_id;
         const incomingImeis = notification.imeis || [];
+        const imeiError = await importImeiError(incomingImeis);
+        if (imeiError) return res.status(409).json({ success: false, message: imeiError });
 
         // Find or create Product(s)
         const savedProducts = [];
@@ -6423,6 +6450,7 @@ router.post('/import-notifications/:id/approve', requirePerm('approve_import'), 
         // เก็บราคาที่อนุมัติจริงลงใบแจ้งด้วย (เดิมอยู่แค่ในบันทึกกิจกรรม) — ใช้บันทึกยอดรับสินค้าเข้าโดยไม่ผ่าน PO
         notification.cost_price = finalCostPrice;
         notification.selling_price = finalSellingPrice;
+        if (incomingImeis.length === 0) notification.product_id = savedProducts[0]._id;
         await notification.save();
         queueAcctRefresh('import_notification', notification._id);
 
@@ -6481,6 +6509,8 @@ router.put('/import-notifications/:id', requirePerm('report_arrival', 'approve_i
         const cleanImeis = Array.isArray(imeis)
             ? imeis.map(x => x.toString().trim()).filter(Boolean)
             : (typeof imeis === 'string' ? imeis.split('\n').map(x => x.trim()).filter(Boolean) : []);
+        const imeiError = await importImeiError(cleanImeis);
+        if (imeiError) return res.status(409).json({ success: false, message: imeiError });
 
         notification.product_name = product_name.trim();
         notification.imeis = cleanImeis;
@@ -6640,6 +6670,21 @@ const normalizePoItem = (item) => {
         selling_price: Number(item.selling_price) || 0, // ใบสั่งซื้อไม่กรอกราคาขาย — กำหนดตอนตรวจรับ/อนุมัตินำเข้า
         imeis_scanned: []
     };
+};
+
+// แก้ใบสั่งซื้อแล้วรายการถูกสร้างใหม่ทั้งชุด ส่วนลดต่อชิ้นจึงหาย — กระจายส่วนลดเดิมลงรายการใหม่
+// แยกตามชนิด (เครื่อง/อุปกรณ์เสริม) เหมือนเดิม ถ้าชนิดนั้นไม่เหลือในใบแล้วให้เฉลี่ยลงทุกรายการแทน
+const carryPoItemDiscounts = (oldItems, newItems) => {
+    const kindOf = (i) => (i.item_kind === 'accessory' ? 'accessory' : 'device');
+    ['device', 'accessory'].forEach(kind => {
+        const amount = oldItems.filter(i => kindOf(i) === kind)
+            .reduce((t, i) => t + (i.discount_per_unit || 0) * (i.ordered_qty || 0), 0);
+        if (!(amount > 0)) return;
+        const sameKind = newItems.filter(i => kindOf(i) === kind);
+        const rows = sameKind.length ? sameKind : newItems;
+        const qty = rows.reduce((t, i) => t + i.ordered_qty, 0);
+        rows.forEach(i => { i.discount_per_unit = Math.min(i.cost_price, (i.discount_per_unit || 0) + amount / qty); });
+    });
 };
 
 // ตรวจรายการใบสั่งซื้อก่อนบันทึก — คืนข้อความผิดพลาดที่บอกว่ารายการไหนขาดอะไร หรือ '' ถ้าผ่าน
@@ -7040,10 +7085,17 @@ router.post('/purchase-orders/:id/update', async (req, res) => {
         }
 
         const poItems = items.map(item => normalizePoItem(item));
+        carryPoItemDiscounts(po.items, poItems);
 
         po.supplier_name = supplier_name;
         po.branch_id = branch_id;
         po.items = poItems;
+        // ใบที่จ่ายเงินไปแล้ว: ยอดรวมเปลี่ยน ต้องคิดสถานะการจ่ายใหม่ ไม่งั้นส่วนที่แพงขึ้นไม่ขึ้นเป็นยอดค้างจ่าย
+        if ((po.paid_amount || 0) > 0) {
+            const newTotal = poItems.reduce((t, i) => t + i.cost_price * i.ordered_qty, 0);
+            const settled = po.paid_amount + (po.discount || 0);
+            po.payment_status = settled >= newTotal - 0.01 ? 'ชำระเงินแล้ว' : 'ชำระเงินบางส่วน';
+        }
         po.payment_due_date = payment_due_date;
         po.expected_arrival = expected_arrival;
 

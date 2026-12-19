@@ -541,7 +541,7 @@
         const label = code || name
             ? `<strong class="font-mono text-accent-ink">${escapeHtml(code || '')}</strong> ${escapeHtml(name || '')}`
             : 'บัญชีนี้';
-        showConfirm('ลบรหัสบัญชี', `ต้องการลบ ${escHtml(label)} ออกจากผังบัญชีหรือไม่<br><span class="text-xs text-ink/70">การลบนี้ย้อนกลับไม่ได้</span>`,
+        showConfirm('ลบรหัสบัญชี', `ต้องการลบ ${label} ออกจากผังบัญชีหรือไม่<br><span class="text-xs text-ink/70">การลบนี้ย้อนกลับไม่ได้</span>`,
             () => doDeleteAccountChart(id), 'ลบบัญชี', 'danger');
     }
 
@@ -947,6 +947,7 @@
     let _sumBranchesLoaded = false;
     let _sumData = null;
     const _sumOpen = new Set();      // _id รหัสบัญชีที่กางรายละเอียดอยู่
+    const _sumCatOpen = new Set();   // _id หมวดหลักที่กางแฟ้มอยู่
     const _sumEntries = new Map();   // _id รหัสบัญชี -> รายการย่อยที่โหลดแล้ว
 
     const SUM_SOURCE_LABELS = {
@@ -1323,20 +1324,12 @@
         const emptyTotal = () => ({ in: 0, out: 0, net: 0, receivable: 0, payable: 0 });
         const total = accounts.reduce(addTo, emptyTotal()); // ใช้ตัดสินว่าจะโชว์คอลัมน์ค้างรับ/ค้างจ่ายเท่านั้น ไม่โชว์เป็นยอดรวม
 
-        // ยอดรวม "ต่อหมวด" (สินทรัพย์/หนี้สิน/รายได้/ค่าใช้จ่าย…) — ห้ามรวมข้ามหมวด:
+        // ยอดรวมอยู่บนหัวแฟ้ม "ต่อหมวด" (สินทรัพย์/หนี้สิน/รายได้/ค่าใช้จ่าย…) — ห้ามรวมข้ามหมวด:
         // ขายสด 1 ครั้งลงทั้งรายได้และเงินสด รวมข้ามหมวดจึงนับเงินก้อนเดียวหลายครั้ง
         const catById = new Map((_coaCache.categories || []).map(c => [c._id, c]));
         const catIdOf = (a) => idOf(a.category_id) || idOf((coaById.get(a._id) || {}).category_id) || '';
         // รหัส "แยกดูยอด" = ยอดอยู่ในรหัสอื่นแล้ว (เช่น 11300 เงินดาวน์ อยู่ในเงินสด/เงินโอนของบิลนั้นแล้ว) แสดงได้แต่ห้ามรวมในยอดกลุ่ม/หมวด ไม่งั้นเงินก้อนเดียวถูกนับสองรอบ
         const isMemoAccount = (a) => SUM_MEMO_ACCOUNT_CODES.has(String(a.account_code));
-        const catTotals = new Map();
-        accounts.filter(a => !isMemoAccount(a)).forEach(a => {
-            const cid = catIdOf(a);
-            if (!catTotals.has(cid)) catTotals.set(cid, emptyTotal());
-            addTo(catTotals.get(cid), a);
-        });
-        const catRows = [...catTotals].sort(([x], [y]) => String((catById.get(x) || {}).category_code || '~')
-            .localeCompare(String((catById.get(y) || {}).category_code || '~'), undefined, { numeric: true }));
         const multiLinked = d.multi_linked || [];
 
         // ค้างรับ/ค้างจ่ายแสดงเฉพาะเมื่อมียอดจริง — ไม่ให้คอลัมน์ว่างรกตา
@@ -1349,15 +1342,15 @@
         const groupKeyOf = (a) => (groupOf(a) ? groupOf(a)._id : '');
         accounts.sort((x, y) => String((groupOf(x) || {}).group_code || '~').localeCompare(String((groupOf(y) || {}).group_code || '~'), undefined, { numeric: true })
             || String(x.account_code).localeCompare(String(y.account_code), undefined, { numeric: true }));
-        let lastGroup = null;
 
-        const rows = accounts.map(a => {
+        // แถวรหัสบัญชีของหมวดหนึ่ง คั่นด้วยหัวกลุ่ม
+        const accountRows = (list) => { let lastGroup = null; return list.map(a => {
             const grp = groupOf(a);
             const grpKey = groupKeyOf(a);
             let groupHeader = '';
             if (grpKey !== lastGroup) {
                 lastGroup = grpKey;
-                const members = accounts.filter(x => groupKeyOf(x) === grpKey && !isMemoAccount(x));
+                const members = list.filter(x => groupKeyOf(x) === grpKey && !isMemoAccount(x));
                 const gIn = round2Sum(members.reduce((n, x) => n + (x.in || 0), 0));
                 const gOut = round2Sum(members.reduce((n, x) => n + (x.out || 0), 0));
                 groupHeader = `
@@ -1405,39 +1398,66 @@
                     ${showPending ? `<td class="${NUM_TD} text-ink/80">${a.receivable ? sumMoney(a.receivable) : '-'}</td>
                     <td class="${NUM_TD} text-ink/80">${a.payable ? sumMoney(a.payable) : '-'}</td>` : ''}
                 </tr>${detail}`;
+        }).join(''); };
+
+        // ตารางของหมวดหนึ่ง — กำหนดความกว้างคอลัมน์ตายตัว ตัวเลขจึงตรงแนวกันทุกแฟ้ม
+        const NUM_COL = '<col style="width:8.5rem">';
+        const categoryTable = (list) => `
+                <div style="overflow-x:auto" tabindex="0">
+                    <table class="w-full text-base text-left" style="table-layout:fixed;min-width:${showPending ? 68 : 52}rem">
+                        <colgroup><col style="width:3rem"><col style="width:7.5rem"><col>${NUM_COL.repeat(showPending ? 5 : 3)}</colgroup>
+                        <thead class="bg-panel/40 text-ink">
+                            <tr>
+                                <th class="px-4 py-3"><span class="sr-only">กาง/ยุบ</span></th>
+                                <th class="px-4 py-3 font-semibold text-[15px]">รหัสบัญชี</th>
+                                <th class="px-4 py-3 font-semibold text-[15px]">ชื่อบัญชี</th>
+                                <th class="${NUM_TH}">เงินเข้า</th>
+                                <th class="${NUM_TH}">เงินออก</th>
+                                <th class="${NUM_TH}">คงเหลือ</th>
+                                ${showPending ? `<th class="${NUM_TH}">ค้างรับ</th><th class="${NUM_TH}">ค้างจ่าย</th>` : ''}
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-divider">${accountRows(list)}</tbody>
+                    </table>
+                </div>`;
+
+        // แฟ้มหมวดหลัก (1 สินทรัพย์ · 2 หนี้สิน · 3 ทุน · 4 รายได้ · 5 ค่าใช้จ่าย) เรียงและนับกลุ่มแบบเดียวกับหน้าหมวดหมู่บัญชี
+        // กรองอยู่ = โชว์เฉพาะหมวดที่มีรหัสตรงและกางให้เลย · ไม่กรอง = ครบทุกหมวด กาง/ยุบตามที่กดไว้
+        const filtering = !!(catId || grpId || accId);
+        const folders = [...(_coaCache.categories || [])]
+            .sort((x, y) => String(x.category_code).localeCompare(String(y.category_code), undefined, { numeric: true }));
+        if (accounts.some(a => !catById.has(catIdOf(a)))) folders.push(null); // รหัสที่หาหมวดไม่เจอ ต้องยังเห็นยอด
+        const folderHtml = folders.map(cat => {
+            const list = accounts.filter(a => (cat ? catIdOf(a) === cat._id : !catById.has(catIdOf(a))));
+            if (filtering && !list.length) return '';
+            const key = cat ? cat._id : 'none';
+            const open = filtering || _sumCatOpen.has(key);
+            const t = list.filter(a => !isMemoAccount(a)).reduce(addTo, emptyTotal());
+            const groupCount = cat ? (_coaCache.groups || []).filter(g => idOf(g.category_id) === cat._id).length : 0;
+            const figure = (label, n, cls) => `<span class="whitespace-nowrap"><span class="text-xs text-ink/60">${label}</span> <span class="font-mono font-semibold ${cls}">${sumMoney(n)}</span></span>`;
+            return `
+            <div class="elev-card bg-surface-tile-3 rounded-xl overflow-hidden">
+                <button type="button" class="acct-sum-cat w-full flex flex-wrap items-center gap-3 px-4 py-3 text-left cursor-pointer" data-cat="${escapeHtml(key)}" aria-expanded="${open}">
+                    <i class="fa-solid ${open ? 'fa-chevron-down' : 'fa-chevron-right'} text-ink/60 w-4 text-center text-xs"></i>
+                    <i class="fa-solid ${open ? 'fa-folder-open' : 'fa-folder'} text-accent-ink text-lg"></i>
+                    ${cat ? `<span class="font-mono font-semibold text-accent-ink shrink-0">${escapeHtml(cat.category_code)}</span>` : ''}
+                    <span class="text-ink font-bold">${cat ? escapeHtml(cat.category_name) : 'ไม่ระบุหมวด'}</span>
+                    ${cat ? `<span class="text-xs text-ink/60 shrink-0">${groupCount} กลุ่ม</span>` : ''}
+                    ${list.length ? `<span class="flex flex-wrap items-center gap-4 text-sm" style="margin-left:auto">
+                        ${figure('เข้า', t.in, 'text-state-ok')}
+                        ${figure('ออก', t.out, 'text-state-danger')}
+                        ${figure('คงเหลือ', t.net, netClass(t.net))}
+                        ${t.receivable ? figure('ค้างรับ', t.receivable, 'text-ink') : ''}
+                        ${t.payable ? figure('ค้างจ่าย', t.payable, 'text-ink') : ''}
+                    </span>` : ''}
+                </button>
+                ${open ? (list.length ? categoryTable(list) : '<div class="px-4 pb-3 text-sm text-ink/60 italic">ยังไม่มีรหัสบัญชีที่มียอดในหมวดนี้</div>') : ''}
+            </div>`;
         }).join('');
 
-        const table = accounts.length ? `
-            <div class="rounded-xl overflow-hidden bg-panel/40" style="overflow-x:auto">
-                <table class="w-full text-base text-left" style="min-width:44rem">
-                    <thead class="bg-panel/40 text-ink">
-                        <tr>
-                            <th class="px-4 py-3 w-8"></th>
-                            <th class="px-4 py-3 font-semibold text-[15px]">รหัสบัญชี</th>
-                            <th class="px-4 py-3 font-semibold text-[15px] w-full">ชื่อบัญชี</th>
-                            <th class="${NUM_TH}">เงินเข้า</th>
-                            <th class="${NUM_TH}">เงินออก</th>
-                            <th class="${NUM_TH}">คงเหลือ</th>
-                            ${showPending ? `<th class="${NUM_TH}">ค้างรับ</th><th class="${NUM_TH}">ค้างจ่าย</th>` : ''}
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-divider">${rows}</tbody>
-                    <tfoot class="bg-panel/40 text-ink font-semibold border-t border-hairline">
-                        ${catRows.map(([cid, t]) => {
-                            const c = catById.get(cid);
-                            return `
-                        <tr>
-                            <td class="px-4 py-3" colspan="3">รวมหมวด ${c ? escapeHtml(c.category_code + ' ' + c.category_name) : 'ไม่ระบุหมวด'}</td>
-                            <td class="${NUM_TD} text-state-ok">${sumMoney(t.in)}</td>
-                            <td class="${NUM_TD} text-state-danger">${sumMoney(t.out)}</td>
-                            <td class="${NUM_TD} ${netClass(t.net)}">${sumMoney(t.net)}</td>
-                            ${showPending ? `<td class="${NUM_TD}">${sumMoney(t.receivable)}</td><td class="${NUM_TD}">${sumMoney(t.payable)}</td>` : ''}
-                        </tr>`;
-                        }).join('')}
-                    </tfoot>
-                </table>
-            </div>
-            <p class="text-xs text-ink/60 mt-2">เงินเข้า = รายรับ · เงินออก = รายจ่าย · คงเหลือ = เข้า − ออก · กดที่แถวรหัสบัญชีเพื่อดูว่ายอดมาจากอะไร · ยอดรวมแยกตามหมวดบัญชี ไม่รวมข้ามหมวด เพราะรายการเดียวกันลงได้หลายหมวด (เช่น ขายสด = รายได้ และเงินสด) รวมข้ามหมวดจะนับเงินก้อนเดียวซ้ำ · รหัสที่ติดป้าย "แยกดูยอด" (เช่น 11300 เงินดาวน์) ยอดอยู่ในเงินสด/เงินโอนแล้ว จึงไม่รวมในยอดกลุ่มและหมวด</p>` : '<div class="py-4 text-sm text-ink/60 italic">ยังไม่มีรหัสบัญชีที่ตรงกับตัวกรอง</div>';
+        const table = folderHtml ? `
+            <div class="space-y-3">${folderHtml}</div>
+            <p class="text-xs text-ink/60 mt-2">เงินเข้า = รายรับ · เงินออก = รายจ่าย · คงเหลือ = เข้า − ออก · กดที่แฟ้มเพื่อกาง/ยุบ · กดที่แถวรหัสบัญชีเพื่อดูว่ายอดมาจากอะไร · ยอดรวมแยกตามหมวดบัญชี ไม่รวมข้ามหมวด เพราะรายการเดียวกันลงได้หลายหมวด (เช่น ขายสด = รายได้ และเงินสด) รวมข้ามหมวดจะนับเงินก้อนเดียวซ้ำ · รหัสที่ติดป้าย "แยกดูยอด" (เช่น 11300 เงินดาวน์) ยอดอยู่ในเงินสด/เงินโอนแล้ว จึงไม่รวมในยอดกลุ่มและหมวด</p>` : '<div class="py-4 text-sm text-ink/60 italic">ยังไม่มีรหัสบัญชีที่ตรงกับตัวกรอง</div>';
 
         // รายการที่เชื่อมหลายรหัส: ยอดลงทุกรหัสเต็มจำนวน ยอดรวมหมวดที่มีรหัสเหล่านั้นจึงนับรายการนี้ซ้ำ
         const multiHtml = multiLinked.length ? `
@@ -1481,6 +1501,12 @@
 
         root.innerHTML = `${multiHtml}${table}${unlinkedHtml}`;
 
+        root.querySelectorAll('.acct-sum-cat').forEach(b => b.addEventListener('click', () => {
+            const key = b.dataset.cat;
+            if (_sumCatOpen.has(key)) _sumCatOpen.delete(key); else _sumCatOpen.add(key);
+            renderAcctSummary();
+            root.querySelector(`.acct-sum-cat[data-cat="${key}"]`)?.focus(); // วาดใหม่ทั้งหน้า คืนโฟกัสให้คนใช้คีย์บอร์ด
+        }));
         root.querySelectorAll('.acct-sum-toggle').forEach(b => b.addEventListener('click', () => {
             const id = b.dataset.id;
             if (_sumOpen.has(id)) _sumOpen.delete(id); else _sumOpen.add(id);
