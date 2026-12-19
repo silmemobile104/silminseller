@@ -529,6 +529,8 @@ const transactionSchema = new mongoose.Schema({
     cash_amount: { type: Number, default: 0 }, // เงินสดที่รับมา (กรณีซื้อสด)
     transfer_amount: { type: Number, default: 0 }, // เงินโอนที่รับมา (กรณีซื้อสด)
     finance_company: { type: String, default: '' }, // ชื่อบริษัทไฟแนนซ์
+    // เรตค่าคอม ณ วันที่ขาย { commission_rate, commission_rates[] } — ล็อกไว้ในบิล แก้เรตของไฟแนนซ์ทีหลังต้องไม่กระทบบิลที่ทำไปแล้ว
+    commission_snapshot: { type: mongoose.Schema.Types.Mixed, default: null },
     finance_payment_day: { type: Number, default: 0 }, // ชำระเงินทุกวันที่เท่าไหร่
     finance_months: { type: Number, default: 0 }, // ผ่อนชำระกี่เดือน
     finance_down_payment_cash: { type: Number, default: 0 }, // เงินดาวน์ที่เป็นเงินสด

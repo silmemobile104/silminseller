@@ -568,6 +568,16 @@
                     </select>`
                 : '';
 
+            // บริษัทจัดไฟแนนซ์: ช่องเปอร์เซ็นค่าคอมเริ่มต้น แก้ตรงบนการ์ดแล้วบันทึกทันที
+            const rateEdit = currentSettingsTab === 'financecompany'
+                ? `<label class="flex items-center gap-1 shrink-0 text-xs text-ink/70">
+                        <input type="number" min="0" max="100" step="any" inputmode="decimal" class="st-fc-rate w-16 text-right elev-modal bg-elevated text-ink text-sm rounded-lg px-2 py-1.5 focus:ring-2 focus:ring-accent-ink focus:outline-none"
+                            value="${stEsc(Number.isFinite(Number(item.commission_rate)) ? Number(item.commission_rate) : 10)}"
+                            data-id="${stEsc(item._id)}" data-name="${stEsc(item.name)}" data-old="${stEsc(Number.isFinite(Number(item.commission_rate)) ? Number(item.commission_rate) : 10)}"
+                            aria-label="เปอร์เซ็นค่าคอมของ ${stEsc(item.name)}">%
+                    </label>`
+                : '';
+
             return `
             <div class="elev-field bg-field rounded-xl px-4 py-3 flex flex-wrap items-center gap-x-3 hover:ring-1 hover:ring-accent-ink transition-colors">
                 ${swatch}
@@ -575,6 +585,7 @@
                 ${codeBadge}
                 ${typeSelect}
                 ${colorEdit}
+                ${rateEdit}
                 <!-- ปุ่มต้องเห็นตลอด ของเดิมหรี่ไว้ครึ่งหนึ่งแล้วค่อยชัดตอนเอาเมาส์ชี้
                      ซึ่งคนใช้คีย์บอร์ดและผู้ใช้บนมือถือเสียเปรียบ -->
                 <div class="flex items-center gap-0.5 shrink-0">
@@ -607,6 +618,18 @@
         masterDataList.querySelectorAll('.st-color-pick').forEach(inp => {
             // change (ไม่ใช่ input) = ผู้ใช้เลือกเสร็จแล้ว ไม่ยิงบันทึกทุกครั้งที่ลากในจานสี
             inp.addEventListener('change', () => editMasterData(inp.dataset.id, inp.dataset.name, '', undefined, inp.value.toUpperCase()));
+        });
+
+        masterDataList.querySelectorAll('.st-fc-rate').forEach(inp => {
+            inp.addEventListener('change', () => {
+                const v = Number(inp.value);
+                if (inp.value.trim() === '' || !Number.isFinite(v) || v < 0 || v > 100) {
+                    showToast('เปอร์เซ็นต้องอยู่ระหว่าง 0 - 100', 'error');
+                    inp.value = inp.dataset.old;
+                    return;
+                }
+                editMasterData(inp.dataset.id, inp.dataset.name, '', undefined, undefined, undefined, v);
+            });
         });
 
         masterDataList.querySelectorAll('.st-name-type').forEach(sel => {
@@ -728,11 +751,12 @@
     }
 
     // typeId: undefined = ไม่แตะประเภท, null = ล้างประเภท, string = ตั้งประเภทใหม่
-    const editMasterData = async (id, name, code, typeId, colorCode, creditLimit) => {
+    const editMasterData = async (id, name, code, typeId, colorCode, creditLimit, commissionRate) => {
         try {
             const payload = { name };
             if (currentSettingsTab === 'productcolor' && colorCode !== undefined) payload.color_code = colorCode;
             if (currentSettingsTab === 'supplier' && creditLimit !== undefined) payload.credit_limit = creditLimit;
+            if (currentSettingsTab === 'financecompany' && commissionRate !== undefined) payload.commission_rate = commissionRate;
             if (currentSettingsTab === 'productname') {
                 payload.code = code || '';
                 if (typeId !== undefined) payload.type_id = typeId;

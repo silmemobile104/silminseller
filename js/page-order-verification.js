@@ -1384,6 +1384,7 @@
     let ovReportLines = [];
     let ovReportAllLines = []; // ทุกบิลก่อนกรองรูปแบบชำระ (ตารางสรุปการชำระเงินใช้ ovReportLines ที่กรองแล้ว)
     let ovReportMeta = { branchText: '-- ทุกสาขา --', paymentText: 'ทุกช่องทาง', dateText: 'ข้อมูลทั้งหมด' };
+    let ovReportPage = 1; // หน้าที่โชว์ในพรีวิว (1 = รายละเอียดการขาย, 2 = สรุปการชำระเงิน) — ตอนพิมพ์ออกครบทั้งสองหน้า
     let ovReportSeq = 0; // กันผลของคำขอเก่าทับผลใหม่เวลาเปลี่ยนเงื่อนไขรัวๆ
 
     // CSS เดียวกันทั้งพรีวิวในโมดัลและหน้าต่างพิมพ์ — ผูกกับ .ovr เพื่อไม่ไปชนสไตล์ของหน้า
@@ -1392,7 +1393,11 @@
         .ovr h2 { margin: 0 0 4px; font-size: 22px; font-weight: 700; }
         .ovr h3 { margin: 18px 0 6px; font-size: 15px; font-weight: 700; }
         .ovr .ovr-pay { margin-top: 28px; }
-        @media print { .ovr .ovr-pay { page-break-before: always; } }
+        @media print { .ovr .ovr-pay { page-break-before: always; margin-top: 0; } }
+        /* พรีวิว: แสดงทีละหน้า (ตอนพิมพ์ไม่มี class show-p* จึงออกครบทั้งสองหน้า) */
+        .ovr.show-p1 .ovr-pay { display: none; }
+        .ovr.show-p2 .ovr-p1 { display: none; }
+        .ovr.show-p2 .ovr-pay { margin-top: 0; }
         .ovr .ovr-sub { margin: 0 0 14px; font-size: 13px; color: #444; }
         .ovr table { width: 100%; border-collapse: collapse; font-size: 12px; }
         .ovr th, .ovr td { border: 1px solid #000; padding: 5px 7px; vertical-align: middle; }
@@ -1516,6 +1521,9 @@
                     name: it.product_name || '-',
                     qty, price, discount, total, cost,
                     entries,
+                    // ค่าคอมระดับบิล (เฉพาะบิลไฟแนนซ์) ใส่แถวแรกของบิลเท่านั้น กันนับซ้ำ — ใช้ในตารางค่าคอมของหน้าสรุปการชำระเงิน
+                    commission: idx === 0 && row.is_financing ? (Number(row.finance && row.finance.commission) || 0) : null,
+                    commissionRate: idx === 0 && row.is_financing ? (Number(row.finance && row.finance.commission_rate) || 0) : null,
                     // ยอดชำระระดับบิล ใส่แถวแรกของบิลเท่านั้น กันนับซ้ำ
                     paid: idx === 0 ? entries.reduce((x, e) => x + e.amount, 0) : null,
                     profit: total - discount - cost,
@@ -1568,20 +1576,30 @@
             </table>`;
     };
 
-    const ovPaymentTablesHtml = (cols) => {
+    // หน้าสรุปการชำระเงินไม่แสดงคอลัมน์รายการสินค้าและตัวเลขกำไร — เหลือเฉพาะข้อมูลบิลกับยอดที่ชำระ
+    const OV_PAY_HIDDEN_COLS = new Set(['code', 'name', 'qty', 'price', 'discount', 'total', 'cost', 'profit', 'net']);
+    const OV_PAY_TOTAL_COL = { key: 'payTotal', label: 'รวม (ชำระ + ค่าคอม)', num: true, fmt: ovMoneyOrBlank, sum: true };
+    const OV_COMMISSION_COL = { key: 'commission', label: 'ค่าคอม', num: true, fmt: ovMoneyOrBlank, sum: true };
+    const ovPaymentTablesHtml = (allCols) => {
         if (ovReportLines.length === 0) return '';
+        const cols = allCols.filter(c => !OV_PAY_HIDDEN_COLS.has(c.key));
+        if (cols.length === 0) return '';
         const tables = OV_PAY_TABLES.map(t => {
             const lines = ovPayTableLines(t.method);
-            return `<h3>${escHtml(t.title)}</h3>` + (lines.length === 0 ? '<div class="ovr-empty">ไม่มีรายการ</div>' : ovTableHtml(lines, cols));
+            // หน้านี้ไม่มีคอลัมน์สินค้า จึงแสดงบิลละหนึ่งแถว (แถวที่ไม่มียอดชำระคือรายการสินค้าตัวที่ 2 ขึ้นไปของบิลเดียวกัน)
+            const billLines = lines.filter(l => l.paid !== null).map(l => ({ ...l, payTotal: (l.paid || 0) + (l.commission || 0) }));
+            // ตารางไฟแนนซ์มีคอลัมน์ค่าคอมต่อท้าย (ยอดเดียวกับที่ไฟแนนซ์จ่าย)
+            const tCols = t.method === 'finance' ? [...cols, OV_COMMISSION_COL, OV_PAY_TOTAL_COL] : cols;
+            return `<h3>${escHtml(t.title)}</h3>` + (billLines.length === 0 ? '<div class="ovr-empty">ไม่มีรายการ</div>' : ovTableHtml(billLines, tCols));
         }).join('');
         return `<div class="ovr-pay"><h2>สรุปการชำระเงิน</h2>${tables}</div>`;
     };
 
     const ovReportTotals = (lines) => lines.reduce((t, l) => {
         t.qty += l.qty; t.discount += l.discount; t.total += l.total;
-        t.cost += l.cost; t.profit += l.profit; t.net += l.net; t.paid += l.paid || 0;
+        t.cost += l.cost; t.profit += l.profit; t.net += l.net; t.paid += l.paid || 0; t.commission += l.commission || 0; t.payTotal += l.payTotal || 0;
         return t;
-    }, { qty: 0, discount: 0, total: 0, cost: 0, profit: 0, net: 0, paid: 0 });
+    }, { qty: 0, discount: 0, total: 0, cost: 0, profit: 0, net: 0, paid: 0, commission: 0, payTotal: 0 });
 
     const ovReportSubtitle = () => `สาขา: ${ovReportMeta.branchText} | ช่องทางชำระเงิน: ${ovReportMeta.paymentText} | ${ovReportMeta.dateText}`;
 
@@ -1594,8 +1612,8 @@
         if (cols.length === 0) {
             return `${head}<div class="ovr-empty">กรุณาเลือกอย่างน้อย 1 คอลัมน์</div>`;
         }
-        return `${head}
-            ${ovTableHtml(ovReportLines, cols)}
+        return `<div class="ovr-p1">${head}
+            ${ovTableHtml(ovReportLines, cols)}</div>
             ${ovPaymentTablesHtml(cols)}`;
     };
 
@@ -1630,7 +1648,15 @@
 
     const renderOvReportPreview = () => {
         if (!ovReportPreview) return;
-        ovReportPreview.innerHTML = `<style>${OV_REPORT_CSS}</style><div class="ovr">${ovReportBodyHtml()}</div>`;
+        const hasData = ovReportLines.length > 0 && ovReportSelectedCols.size > 0;
+        const tab = (n, label) => `<button type="button" data-ovr-page="${n}" class="px-4 py-2 rounded-xl text-sm font-semibold cursor-pointer ${ovReportPage === n ? 'bg-primary text-on-primary' : 'bg-field text-ink'}">${label}</button>`;
+        ovReportPreview.innerHTML = `<style>${OV_REPORT_CSS}</style>
+            ${hasData ? `<div class="flex gap-2 mb-3">${tab(1, 'หน้า 1 รายงานรายละเอียดการขาย')}${tab(2, 'หน้า 2 สรุปการชำระเงิน')}</div>` : ''}
+            <div class="ovr${hasData ? ` show-p${ovReportPage}` : ''}">${ovReportBodyHtml()}</div>`;
+        ovReportPreview.querySelectorAll('[data-ovr-page]').forEach(b => b.addEventListener('click', () => {
+            ovReportPage = Number(b.dataset.ovrPage);
+            renderOvReportPreview();
+        }));
         ovSyncReportButtons();
     };
 

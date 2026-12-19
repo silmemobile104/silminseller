@@ -148,8 +148,17 @@ function buildTransactionEvents(t, ctx) {
     const ev = [];
     const add = (key, amount, opts) => ev.push({ item_key: key, amount, ...(opts || {}) });
 
+    // บิลไฟแนนซ์ที่ไฟแนนซ์ยังไม่โอน: ส่วนที่ไฟแนนซ์ต้องจ่าย (ราคาเครื่อง − ดาวน์) ยังไม่ใช่รายได้ — เป็นลูกหนี้ไฟแนนซ์ (finance_receivable) ไปก่อน
+    // นับเป็นรายได้เมื่อชำระแล้วเท่านั้น (เหลือรายได้เฉพาะเงินดาวน์ที่รับจริง)
+    let deviceRevenue = devicesTotal;
     if (isFinance) {
-        add('sale_device_finance', devicesTotal);
+        const rcv = receivableByTxn.get(String(t._id)) || null;
+        if (!(rcv && rcv.status === 'ยกเลิก') && helpers.resolvePaymentStatus(t, rcv) !== 'ชำระแล้ว') {
+            deviceRevenue = Math.min(devicesTotal, num(t.down_payment));
+        }
+    }
+    if (isFinance) {
+        add('sale_device_finance', deviceRevenue);
         add('sale_down_payment', num(t.down_payment));
     } else {
         add('sale_device_cash', devicesTotal);

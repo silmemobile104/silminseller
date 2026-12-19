@@ -1012,7 +1012,14 @@ router.delete('/other-entries/:id', async (req, res) => {
 // รายงานเรียงตามกลุ่ม (รหัสกลุ่ม) แล้วตามรหัสบัญชี — ไม่มีการตั้งค่า "รายการงบ" แยกอีกแล้ว
 // รายการที่เข้ารายงานกำไรขาดทุน (key ตาม utils/accountItems.js)
 const PNL_SALES = ['sale_device_cash', 'sale_device_finance', 'sale_accessory', 'sale_contract_fee', 'sale_icloud_fee'];
-const PNL_REVENUE = ['finance_commission', 'deposit_forfeit', 'deposit_excess_income', 'other_income'];
+const PNL_REVENUE = ['deposit_forfeit', 'deposit_excess_income', 'other_income'];
+// รายได้จากการขายสินค้าและบริการ 4 บรรทัดที่แสดงในงบ (ค่าคอมไฟแนนซ์แยกเป็นบรรทัดต่างหาก)
+const PNL_SALES_LINES = [
+    { name: 'รายได้จากการขายสินค้า - iPhone', keys: ['sale_device_cash', 'sale_device_finance'] },
+    { name: 'รายได้จากการขาย - Accessories', keys: ['sale_accessory'] },
+    { name: 'รายได้จากค่าทำใบสัญญา', keys: ['sale_contract_fee'] },
+    { name: 'รายได้ค่าสมัคร iCloud', keys: ['sale_icloud_fee'] }
+];
 const PNL_EXPENSE = ['sale_cogs', 'sale_gift', 'stock_loss', 'stock_issue_untyped', 'claim_reject_writeoff',
     'exp_rent', 'exp_utilities', 'exp_salary', 'exp_other_accounting', 'exp_contract_prep', 'exp_other_order', 'other_expense'];
 
@@ -1029,7 +1036,8 @@ router.get('/pnl-report', async (req, res) => {
             AccountChart.find().sort({ account_code: 1 }).lean(),
             DisbursementVoucher.find({ payment_date: { $gte: startDate, $lte: endDate } }, 'debit_account_id amount').lean(),
             AccountItemEvent.aggregate([
-                { $match: { event_date: eventDate, item_key: { $in: [...PNL_SALES, ...PNL_REVENUE, ...PNL_EXPENSE, 'sale_discount'] } } },
+                // ค่าคอมที่ไฟแนนซ์ยังไม่โอน (flow = receivable) ยังไม่ใช่รายได้ — เป็นลูกหนี้ไฟแนนซ์
+                { $match: { event_date: eventDate, item_key: { $in: [...PNL_SALES, ...PNL_REVENUE, ...PNL_EXPENSE, 'sale_discount', 'finance_commission'] }, $nor: [{ item_key: 'finance_commission', flow: 'receivable' }] } },
                 { $group: { _id: '$item_key', amount: { $sum: '$amount' } } }
             ])
         ]);
@@ -1054,6 +1062,9 @@ router.get('/pnl-report', async (req, res) => {
         const amountOf = (key) => itemAmount.get(key) || 0;
         // ยอดขายสุทธิ = ราคาสินค้าและค่าธรรมเนียมในบิล หักส่วนลดท้ายบิล (บิลยกเลิกไม่มียอดอยู่แล้ว)
         const salesRevenue = Math.round((PNL_SALES.reduce((n, k) => n + amountOf(k), 0) - amountOf('sale_discount')) * 100) / 100;
+        const commission = amountOf('finance_commission');
+        const salesBreakdown = PNL_SALES_LINES.map(l => ({ name: l.name, amount: Math.round(l.keys.reduce((n, k) => n + amountOf(k), 0) * 100) / 100 }));
+        const discount = amountOf('sale_discount');
         // รายได้/ค่าใช้จ่ายอื่นจากเอกสารของระบบ — ใบสำคัญจ่ายไม่อยู่ในชุดนี้ เพราะนับตามรหัสบัญชีด้านล่างแล้ว (กันนับซ้ำ)
         for (const [section, keys] of [['revenue', PNL_REVENUE], ['expense', PNL_EXPENSE]]) {
             const lines = keys.filter(k => amountOf(k) !== 0);
@@ -1097,7 +1108,8 @@ router.get('/pnl-report', async (req, res) => {
         }
 
         const salesVat = Math.round((salesRevenue * 7 / 107) * 100) / 100;
-        const netProfit = totalRevenue + salesRevenue - totalExpense;
+        const salesGroupTotal = salesRevenue + commission; // ขายสุทธิหลังส่วนลด + ค่าคอม (ใช้รวมยอด)
+        const netProfit = totalRevenue + salesGroupTotal - totalExpense;
 
         res.json({
             success: true,
@@ -1105,7 +1117,11 @@ router.get('/pnl-report', async (req, res) => {
             reportLines,
             summary: {
                 salesRevenue,
-                totalRevenue: totalRevenue + salesRevenue,
+                salesBreakdown,
+                commission,
+                salesDiscount: discount,
+                salesGroupTotal,
+                totalRevenue: totalRevenue + salesGroupTotal,
                 totalExpense,
                 salesVat,
                 netProfit

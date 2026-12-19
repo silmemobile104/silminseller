@@ -355,9 +355,17 @@ const splitFinanceReceived = (txn, receivedTotal) => {
     return { cash, transfer: Math.max(0, receivedTotal - cash) };
 };
 
+// ภาพเรตค่าคอมของไฟแนนซ์ ณ ตอนนี้ — เก็บลงบิลตอนขาย
+const buildCommissionSnapshot = (fcDoc) => fcDoc ? {
+    commission_rate: Number.isFinite(Number(fcDoc.commission_rate)) ? Number(fcDoc.commission_rate) : DEFAULT_COMMISSION_RATE,
+    commission_rates: (fcDoc.commission_rates || []).map(r => ({ type_id: r.type_id, rate: Number(r.rate) }))
+} : null;
+
 // deviceItems: รายการเครื่องในบิล ({ product_name, type_id, type_name, price, quantity })
 // ราคาเต็มและค่าคอมคิดจากอาร์เรย์นี้ตัวเดียว ผู้เรียกจึงไม่ต้องส่ง fullPrice มาซ้ำ
-const buildOrderFinanceSheet = (txn, deviceItems, fcDoc, receivable = null) => {
+const buildOrderFinanceSheet = (txn, deviceItems, liveFcDoc, receivable = null) => {
+    // บิลที่ล็อกเรตไว้ตอนขายใช้เรตนั้นเสมอ ไม่ตามเรตปัจจุบันของไฟแนนซ์
+    const fcDoc = txn.commission_snapshot || liveFcDoc;
     const down = Number(txn.down_payment) || 0;
     const contractFee = Number(txn.contract_fee) || 0;
     const icloudFee = Number(txn.icloud_fee) || 0;
@@ -4138,6 +4146,14 @@ router.post('/transactions', async (req, res) => {
             cash_amount: saleCash,
             transfer_amount: saleTransfer,
             finance_company: finance_company || '',
+            // ล็อกเรตค่าคอมของไฟแนนซ์เจ้านี้ ณ ตอนขาย (เฉพาะบิลจัดไฟแนนซ์)
+            commission_snapshot: await (async () => {
+                if ((payment_type || payment_method) !== 'จัดไฟแนนซ์' || !finance_company) return null;
+                const mdSnap = await mdCache.get();
+                const fc = mdSnap.maps.financeCompanies.get(String(finance_company)) ||
+                    mdSnap.lists.financeCompanies.find(c => c.name === finance_company) || null;
+                return buildCommissionSnapshot(fc);
+            })(),
             finance_payment_day: Number(finance_payment_day) || 0,
             finance_months: Number(finance_months) || 0,
             finance_down_payment_cash: Number(finance_down_payment_cash) || 0,
@@ -9308,7 +9324,7 @@ router.put('/deposits/:id/cancel', async (req, res) => {
 
 // ฟังก์ชันคำนวณเดิมของหน้าตรวจสอบออเดอร์ ให้ utils/accountEntries.js ใช้สูตรเดียวกัน (ฝ่ายบัญชียืนยันสูตรแล้ว ห้ามเขียนซ้ำ)
 // แนบกับ router แทนการ export แยก เพราะ module.exports ของไฟล์นี้คือ router (server.js ใช้งานตรงๆ)
-router.accountingHelpers = { buildOrderFinanceSheet, splitFinanceReceived, resolvePaymentStatus };
+router.accountingHelpers = { buildCommissionSnapshot, buildOrderFinanceSheet, splitFinanceReceived, resolvePaymentStatus };
 
 // ใบมัดจำ "เลยกำหนด" = วันนี้ (เวลาท้องถิ่น) อยู่หลังวันที่นัดรับเครื่อง
 // appointment_date เก็บเป็นเที่ยงคืน UTC ของวันที่เลือกในฟอร์ม จึงเทียบเป็นสตริงวันที่ YYYY-MM-DD ไม่ให้เขตเวลาทำวันเลื่อน

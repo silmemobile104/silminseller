@@ -45,7 +45,10 @@
         const head = (label) => `<tr><td colspan="${COLS}" class="px-4 pt-5 pb-1 text-xs font-semibold text-accent-ink">${esc(label)}</td></tr>`;
 
         let html = head('รายได้');
-        html += row('รายได้จากการขาย (สุทธิหลังส่วนลด)', s.salesRevenue, { indent: true });
+        html += row('รายได้จากการขายสินค้าและบริการ', s.salesRevenue, { bold: true });
+        (s.salesBreakdown || []).forEach((l) => { html += row(l.name, l.amount, { indent: true }); });
+        if (Number(s.salesDiscount || 0) !== 0) html += row('หัก ส่วนลดท้ายบิล', -Number(s.salesDiscount), { indent: true, cls: 'text-red-400' });
+        html += row('ค่าคอมมิชชันจากไฟแนนซ์', s.commission, { bold: true });
         revenueLines.forEach(l => {
             const label = l.account_code ? `${l.account_code} ${l.display_name}` : l.display_name;
             html += row(label, l.amount, { indent: !l.is_bold, bold: l.is_bold });
