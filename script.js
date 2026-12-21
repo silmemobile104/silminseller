@@ -173,7 +173,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // โหลดสคริปต์เฉพาะหน้า (js/page-<name>.js) แบบ dynamic ครั้งเดียว แล้ว cache ไว้
     // PAGE_SCRIPT_VERSION: บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน js/ เพื่อไม่ให้เบราว์เซอร์ใช้ของเก่าที่ cache ไว้
-    const PAGE_SCRIPT_VERSION = 'apple_active_v365';
+    const PAGE_SCRIPT_VERSION = 'apple_active_v373';
     const __loadedPageScripts = {};
     function loadPageScript(name) {
         if (__loadedPageScripts[name]) return __loadedPageScripts[name];
@@ -226,7 +226,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // ไม่ได้รอ init function ถ้า HTML ยังไม่ถูกแทรกเข้า DOM ก่อน ตัวแปรที่ query ไว้จะเป็น null ถาวร
     // ชื่อ name ต้องตรงกับชื่อที่ใช้ใน loadPageScript — ไฟล์เดียวอาจมีหลาย <div id="view-XXX"> รวมกัน
     // ถ้าหน้านั้นถูก share โดยสคริปต์เดียวกันหลาย view (ดูตาราง mapping ในแผน)
-    const VIEW_FRAGMENT_VERSION = 'v271'; // บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน views/
+    const VIEW_FRAGMENT_VERSION = 'v277'; // บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน views/
     const __loadedPageViews = {};
     function loadPageView(name) {
         if (__loadedPageViews[name]) return __loadedPageViews[name];
@@ -1223,9 +1223,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // ใช้สีดิบจาก resolveProductColorHex ไม่ใช่สีที่ปรับให้สว่างขึ้น เพราะจุดนี้คือ "สีเครื่อง" ตรงๆ
     // เป็นวงกลมสีล้วนไม่มีขอบ ตามที่กำหนดไว้ — สีเครื่องที่เข้มมาก (เช่น 'ดำ' #000000)
     // จะกลืนกับพื้นการ์ดสีเข้ม เป็นข้อแลกที่ยอมรับแล้ว
-    const productColorDot = (colorName, colorDoc) => {
+    const productColorDot = (colorName, colorDoc, sizePx = 16) => {
         const hex = toSixDigitHex(resolveProductColorHex(colorName, colorDoc));
-        return `<span class="w-4 h-4 rounded-full shrink-0 border border-gray-400" style="background-color:${hex};"></span>`;
+        return `<span class="rounded-full shrink-0 border border-gray-400" style="background-color:${hex};width:${sizePx}px;height:${sizePx}px;min-width:${sizePx}px;"></span>`;
     };
     window.productColorDot = productColorDot;
     // สีเครื่องแบบ hex ล้วน — สำหรับหน้าที่ต้องวาดจุดสีขนาดอื่นเอง (เช่น ตารางใน popup ตรวจรับสินค้า PO)
@@ -4891,7 +4891,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!badge) {
             badge = document.createElement('p');
             badge.id = 'pos-branch-badge';
-            badge.className = 'text-[11px] text-ink-muted-48 mt-1';
+            badge.className = 'text-[11px] text-accent-ink mt-1';
             headerContainer.appendChild(badge);
         }
 
@@ -4952,7 +4952,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const posSkeletonBar = (cls) => `<div class="rounded-full bg-skeleton animate-pulse ${cls}"></div>`;
 
     const posSkeletonCard = () => `
-        <div class="elev-card bg-surface-tile-3 rounded-md p-3.5">
+        <div class="bg-surface-tile-3 rounded-2xl p-4">
             <div class="flex items-start gap-3">
                 <div class="w-10 h-10 rounded-md bg-skeleton animate-pulse shrink-0"></div>
                 <div class="min-w-0 flex-1">
@@ -5032,7 +5032,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     </table>
                 </div>`;
         } else {
-            posSearchResults.className = 'grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5';
+            posSearchResults.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3';
             posSearchResults.innerHTML = Array.from({ length: count }, posSkeletonCard).join('');
         }
     };
@@ -5098,7 +5098,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const setPosCategory = (value) => {
-        posActiveCategory = value || '';
+        posActiveCategory = value || POS_KIND_DEVICE;
         // sync ค่าไปที่ <select> ที่ซ่อนไว้เท่าที่ทำได้ เผื่อโค้ดส่วนอื่นยังอ่านจากมัน แต่ไม่ใช้เป็นแหล่งความจริง
         const categorySelect = document.getElementById('pos-filter-category');
         if (categorySelect) categorySelect.value = posActiveCategory;
@@ -5116,12 +5116,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // หมวดหมู่ที่เลือกค้างไว้อาจหายไปหลังโหลดข้อมูลรอบใหม่ ถ้าหายให้ตกกลับเป็น "ทั้งหมด"
         // ยกเว้นแท็บชนิด (เครื่อง/อุปกรณ์เสริม) ซึ่งไม่ได้อิงรายชื่อ ProductType จึงไม่มีวันหาย
-        if (posActiveCategory && !posIsKindTab(posActiveCategory) && !categories.includes(posActiveCategory)) {
-            posActiveCategory = '';
+        // ไม่มีแท็บ "ทั้งหมด" แล้ว: ค่าเริ่มต้น/ค่าที่หายไปให้ตกเป็นแท็บ "เครื่อง"
+        if (!posActiveCategory || (!posIsKindTab(posActiveCategory) && !categories.includes(posActiveCategory))) {
+            posActiveCategory = POS_KIND_DEVICE;
         }
 
         const kindTabs = [
-            { value: '', label: 'ทั้งหมด', icon: 'fa-table-cells-large' },
             { value: POS_KIND_DEVICE, label: 'เครื่อง', icon: 'fa-mobile-screen' },
             { value: POS_KIND_ACCESSORY, label: 'อุปกรณ์เสริม', icon: 'fa-plug' }
         ];
@@ -5148,8 +5148,8 @@ document.addEventListener('DOMContentLoaded', () => {
             // แต่ทิ้ง elev-card ไว้ก็ทำให้โค้ดอ่านสับสนว่าปุ่มนี้ตั้งใจให้มีเงาระดับการ์ดใหญ่
             const cls = isActive
                 ? 'bg-primary text-on-primary ring-1 ring-accent-ink apple-active-accent'
-                : 'bg-canvas-elevated text-body-muted hover:text-ink hover:ring-1 hover:ring-accent-ink/40';
-            return `<button type="button" class="elev-chip pos-cat-tab shrink-0 px-5 py-2.5 rounded-md text-[13px] font-semibold transition-colors flex items-center gap-2 ${cls}" data-category="${escapeAttr(t.value)}" aria-pressed="${isActive}"><i class="fa-solid ${t.icon}"></i> ${escHtml(t.label)}</button>`;
+                : 'bg-transparent text-body-muted hover:text-ink';
+            return `<button type="button" class="pos-cat-tab shrink-0 px-4 py-2 rounded-full text-[13px] font-semibold transition-colors flex items-center gap-2 ${cls}" data-category="${escapeAttr(t.value)}" aria-pressed="${isActive}"><i class="fa-solid ${t.icon}"></i> ${escHtml(t.label)}</button>`;
         }).join('');
 
         // ผูก listener ครั้งเดียวที่ตัวคอนเทนเนอร์ แท็บถูก re-render บ่อย การผูกรายปุ่มทำให้หลุดง่าย
@@ -5197,7 +5197,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // แหล่งความจริงคือ posActiveCategory เสมอ ที่นี่แค่ทำให้ select เดินตาม
             // แท็บชนิด (เครื่อง/อุปกรณ์เสริม) ไม่มีใน select นี้ จึงต้องข้ามการรีเซ็ต ไม่งั้นกดแท็บแล้วค่าหลุดทันที
             if (posActiveCategory && !posIsKindTab(posActiveCategory) && !categories.has(posActiveCategory)) {
-                posActiveCategory = '';
+                posActiveCategory = POS_KIND_DEVICE;
             }
             categorySelect.value = posIsKindTab(posActiveCategory) ? '' : posActiveCategory;
         }
@@ -5237,7 +5237,7 @@ document.addEventListener('DOMContentLoaded', () => {
             firstImei,
             imeiCount,
             colorName,
-            colorDot: productColorDot(colorName, product.color_id),
+            colorDot: productColorDot(colorName, product.color_id, 24),
             branchName: (product.branch_id && product.branch_id.name) ? product.branch_id.name : '',
             conditionName: (product.condition_id && product.condition_id.name) ? product.condition_id.name : '',
             unitName: (product.unit_id && product.unit_id.name) ? product.unit_id.name : 'ชิ้น',
@@ -5252,17 +5252,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const posQtyControlsMarkup = (product, d) => `
         <div class="pos-qty-controls flex items-center gap-2.5 ${d.qtyInCart > 0 ? '' : 'hidden'}">
-            <button type="button" class="border-2 border-transparent pos-card-qty-minus w-7 h-7 rounded-full flex items-center justify-center text-body-muted hover:text-ink hover:bg-surface-chip transition-colors" data-product-id="${product._id}" aria-label="ลดจำนวน">
+            <button type="button" class="border-2 border-transparent pos-card-qty-minus cursor-pointer w-7 h-7 rounded-full flex items-center justify-center text-body-muted hover:text-ink hover:bg-surface-chip transition-colors" data-product-id="${product._id}" aria-label="ลดจำนวน">
                 <i class="fa-solid fa-minus text-[10px]"></i>
             </button>
             <span class="pos-card-qty-display font-bold font-mono text-base text-ink w-4 text-center tabular-nums">${d.qtyInCart}</span>
-            <button type="button" class="border-2 border-transparent pos-card-qty-plus w-7 h-7 rounded-full flex items-center justify-center text-body-muted hover:text-ink hover:bg-surface-chip transition-colors" data-product-id="${product._id}" aria-label="เพิ่มจำนวน">
+            <button type="button" class="border-2 border-transparent pos-card-qty-plus cursor-pointer w-7 h-7 rounded-full flex items-center justify-center text-body-muted hover:text-ink hover:bg-surface-chip transition-colors" data-product-id="${product._id}" aria-label="เพิ่มจำนวน">
                 <i class="fa-solid fa-plus text-[10px]"></i>
             </button>
         </div>`;
 
     const posAddButtonMarkup = (product, d, extraClass = '') => `
-        <button type="button" class="pos-add-btn ${extraClass} px-4 py-2 rounded-pill text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${d.qtyInCart > 0 ? 'hidden' : ''} ${d.isOutOfStock ? 'bg-surface-chip text-ink-muted-48 cursor-not-allowed' : 'bg-primary hover:bg-primary-pressed active:scale-95 text-on-primary'}" data-product-id="${product._id}" ${d.isOutOfStock ? 'disabled' : ''}>
+        <button type="button" class="pos-add-btn ${extraClass} px-4 py-2 rounded-pill text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${d.qtyInCart > 0 ? 'hidden' : ''} ${d.isOutOfStock ? 'bg-surface-chip text-ink-muted-48 cursor-not-allowed' : 'bg-primary hover:bg-primary-pressed active:scale-95 text-on-primary cursor-pointer'}" data-product-id="${product._id}" ${d.isOutOfStock ? 'disabled' : ''}>
             <i class="fa-solid fa-plus text-[10px]"></i> เพิ่ม
         </button>`;
 
@@ -5285,36 +5285,44 @@ document.addEventListener('DOMContentLoaded', () => {
         const d = buildPosCardData(product);
         const reservedBadge = posReservedBadgeMarkup(product);
         const card = document.createElement('div');
-        card.className = `elev-card pos-card relative bg-surface-tile-3 rounded-md p-3.5 transition-all hover:-translate-y-1 hover:shadow-2xl border-none`;
+        card.className = `pos-card relative bg-surface-tile-3 rounded-3xl p-2.5 transition-all active:scale-[0.98] border-none`;
         card.setAttribute('data-product-id', product._id);
         if (reservedBadge) card.style.outline = '2px solid #FFE169';
+        // สไตล์ iOS/App Store: บล็อกสีของเครื่องด้านบนแทน "ภาพสินค้า" · ชื่อ+ข้อมูลรองใต้บล็อก · ราคาซ้าย ปุ่มขวา
+        const swatchHex = (window.productColorHex && window.productColorHex(d.colorName, product.color_id)) || '#3a3a3c';
+        const lum = (() => {
+            const m = /^#?([0-9a-f]{6})$/i.exec(swatchHex);
+            if (!m) return 0;
+            const n = parseInt(m[1], 16);
+            return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+        })();
+        const iconColor = lum > 0.55 ? 'rgba(0,0,0,0.45)' : 'rgba(255,255,255,0.7)';
+        const swatchIcon = posIsDeviceProduct(product) ? 'fa-mobile-screen' : 'fa-box';
         card.innerHTML = `
-            <div class="flex items-start gap-3">
-                <div class="min-w-0 flex-1">
-                    <div class="flex items-start gap-2">
-                        <h4 class="flex-1 min-w-0 flex items-center gap-2 font-bold text-ink text-[13px] leading-snug">
-                            ${d.colorDot}<span class="truncate">${d.nameFull}</span>
-                        </h4>
-                        <span class="shrink-0 flex items-center gap-1.5 max-w-[46%] px-2 py-1 rounded-pill bg-surface-chip text-[10px] font-bold ${d.branchName ? 'text-body-muted' : 'text-ink-muted-48'}">
-                            <i class="fa-solid fa-shop text-[9px] text-ink-muted-48 shrink-0"></i>
-                            <span class="truncate">${escHtml(d.branchName) || 'ไม่ระบุสาขา'}</span>
-                        </span>
-                    </div>
-                    <p class="text-[11px] text-body-muted mt-0.5">คงเหลือ: ${d.stockQty}</p>
-                    <div class="inline-flex items-center gap-2 mt-2">
-                        <span class="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-sm bg-primary/10  max-w-full">
-                            <i class="fa-solid fa-barcode text-accent-ink text-[10px] shrink-0"></i>
-                            <span class="font-mono font-extrabold text-[12px] text-accent-ink tracking-widest truncate">${escHtml(product.product_code) || '-'}</span>
-                        </span>
-                    </div>
-                    ${reservedBadge ? `<div class="min-w-0">${reservedBadge}</div>` : ''}
-                </div>
+            <div class="relative flex items-center justify-center h-28 rounded-[20px]" style="background-color:${swatchHex};box-shadow:inset 0 0 0 1px rgba(255,255,255,0.12);" ${d.colorName ? `title="${escapeAttr(d.colorName)}"` : ''}>
+                <i class="fa-solid ${swatchIcon} text-5xl" style="color:${iconColor}"></i>
             </div>
-            <div class="flex items-center gap-2 mt-3.5">
-                <span class="text-[17px] font-extrabold font-mono text-accent-ink tabular-nums">฿${d.price.toLocaleString()}</span>
-                <div class="ml-auto flex items-center gap-1.5">
-                    ${posQtyControlsMarkup(product, d)}
-                    ${posAddButtonMarkup(product, d)}
+            <div class="px-2 pt-3">
+                <h4 class="font-semibold text-ink text-[15px] leading-snug tracking-tight line-clamp-2 min-h-[2.5rem]">${d.nameFull}</h4>
+                <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-body-muted">
+                    <span>คงเหลือ ${d.stockQty}</span>
+                    <span aria-hidden="true">·</span>
+                    <span class="inline-flex items-center gap-1 min-w-0 ${d.branchName ? '' : 'text-ink-muted-48'}">
+                        <i class="fa-solid fa-shop text-[10px] shrink-0"></i>
+                        <span class="truncate">${escHtml(d.branchName) || 'ไม่ระบุสาขา'}</span>
+                    </span>
+                </p>
+                <span class="inline-flex items-center gap-1.5 mt-2 max-w-full">
+                    <i class="fa-solid fa-barcode text-accent-ink text-[13px] shrink-0"></i>
+                    <span class="font-mono font-bold text-[15px] text-accent-ink tracking-wider truncate">${escHtml(product.product_code) || '-'}</span>
+                </span>
+                ${reservedBadge ? `<div class="min-w-0">${reservedBadge}</div>` : ''}
+                <div class="flex items-center justify-between gap-2 mt-3 pb-1.5">
+                    <span class="text-xl font-bold tracking-tight font-mono text-ink tabular-nums">฿${d.price.toLocaleString()}</span>
+                    <div class="ml-auto flex items-center gap-1.5">
+                        ${posQtyControlsMarkup(product, d)}
+                        ${posAddButtonMarkup(product, d)}
+                    </div>
                 </div>
             </div>
         `;
@@ -5547,7 +5555,7 @@ document.addEventListener('DOMContentLoaded', () => {
             posSearchResults.className = 'block';
             posSearchResults.innerHTML = posTableShellMarkup();
         } else {
-            posSearchResults.className = 'grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5';
+            posSearchResults.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3';
         }
 
         if (posProductGrid) posProductGrid.scrollTop = 0;
@@ -5558,7 +5566,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (posSearchInput) posSearchInput.value = '';
         const categorySelect = document.getElementById('pos-filter-category');
         const brandSelect = document.getElementById('pos-filter-brand');
-        posActiveCategory = '';
+        posActiveCategory = POS_KIND_DEVICE;
         if (categorySelect) categorySelect.value = '';
         if (brandSelect) brandSelect.value = '';
         renderPosCategoryTabs();
@@ -5947,38 +5955,36 @@ document.addEventListener('DOMContentLoaded', () => {
 
         cart.forEach((item, index) => {
             const cartEl = document.createElement('div');
-            cartEl.className = 'elev-chip cart-item bg-canvas rounded-md p-3 flex items-center gap-3 transition-colors animate-fade-in';
+            cartEl.className = 'cart-item bg-surface-tile-3 rounded-3xl p-3 flex items-center gap-3 transition-colors animate-fade-in';
             const itemColorTheme = getProductColorTheme(item.color_name, null);
+            // สไตล์ iOS: ไอคอนทรงสี่เหลี่ยมมน · ชื่อ+รายละเอียดซ้าย · ราคาตัวหนาขวา · ตัวปรับจำนวนเป็นแคปซูล · ปุ่มลบเป็นวงกลมแดงจาง
             cartEl.innerHTML = `
-                <div class="elev-chip w-10 h-10 rounded-sm flex items-center justify-center flex-shrink-0" style="color:${itemColorTheme.icon};background-color:${itemColorTheme.bg};border-color:${itemColorTheme.border};">
-                    <i class="fa-solid ${item._isDevice ? 'fa-mobile-screen' : 'fa-box'} text-lg"></i>
+                <div class="elev-chip w-12 h-12 rounded-2xl flex items-center justify-center flex-shrink-0" style="color:${itemColorTheme.icon};background-color:${itemColorTheme.bg};border-color:${itemColorTheme.border};">
+                    <i class="fa-solid ${item._isDevice ? 'fa-mobile-screen' : 'fa-box'} text-xl"></i>
                 </div>
                 <div class="flex-1 min-w-0">
-                    <p class="font-medium text-ink text-sm truncate">${escHtml(item.product_name)}</p>
+                    <p class="font-semibold text-ink text-[15px] leading-snug truncate">${escHtml(item.product_name)}</p>
                     <p class="text-xs text-body-muted mt-0.5 truncate">
-                        ${item.imei_sold ? `IMEI: ...${escHtml(item.imei_sold.slice(-6))}` : `จำนวน: ${item.quantity}`}
+                        ${item.imei_sold ? `IMEI: ...${escHtml(item.imei_sold.slice(-6))}` : `${item.price.toLocaleString()} ต่อหน่วย`}
                     </p>
-                </div>
-                <div class="text-right flex-shrink-0">
-                    <div class="flex flex-col items-end justify-center">
-                        <span class="text-[10px] text-ink-muted-48 uppercase font-bold tracking-wider">ราคา/หน่วย</span>
-                    </div>
-                    <p class="cart-line-subtotal font-bold text-ink font-mono text-sm mt-0.5">฿${item.subtotal.toLocaleString()}</p>
                     ${!item.imei_sold ? `
-                        <div class="flex items-center gap-1 mt-1 justify-end">
-                            <button class="cart-qty-minus w-6 h-6 rounded-sm bg-surface-chip text-body-muted hover:bg-surface-tile-2 text-xs flex items-center justify-center transition-colors" data-index="${index}">
+                        <div class="inline-flex items-center mt-2 rounded-full bg-surface-chip">
+                            <button class="cart-qty-minus w-7 h-7 rounded-full text-body-muted hover:text-ink flex items-center justify-center transition-colors cursor-pointer" data-index="${index}" aria-label="ลดจำนวน">
                                 <i class="fa-solid fa-minus text-[10px]"></i>
                             </button>
-                            <span class="text-xs text-body-muted font-mono w-6 text-center">${item.quantity}</span>
-                            <button class="cart-qty-plus w-6 h-6 rounded-sm bg-surface-chip text-body-muted hover:bg-surface-tile-2 text-xs flex items-center justify-center transition-colors" data-index="${index}">
+                            <span class="text-sm text-ink font-semibold font-mono w-6 text-center tabular-nums">${item.quantity}</span>
+                            <button class="cart-qty-plus w-7 h-7 rounded-full text-body-muted hover:text-ink flex items-center justify-center transition-colors cursor-pointer" data-index="${index}" aria-label="เพิ่มจำนวน">
                                 <i class="fa-solid fa-plus text-[10px]"></i>
                             </button>
                         </div>
                     ` : ''}
                 </div>
-                <button class="cart-remove-btn text-body-muted hover:text-red-400 transition-colors p-1.5 rounded-sm hover:bg-red-500/10 flex-shrink-0" data-index="${index}">
-                    <i class="fa-solid fa-trash-can text-sm"></i>
-                </button>
+                <div class="flex flex-col items-end justify-between self-stretch flex-shrink-0 gap-2">
+                    <p class="cart-line-subtotal font-bold text-ink font-mono text-base tabular-nums">฿${item.subtotal.toLocaleString()}</p>
+                    <button class="cart-remove-btn w-8 h-8 rounded-full bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors flex items-center justify-center cursor-pointer flex-shrink-0" data-index="${index}" aria-label="ลบรายการ">
+                        <i class="fa-solid fa-trash-can text-xs"></i>
+                    </button>
+                </div>
             `;
             cartItemsContainer.appendChild(cartEl);
         });
@@ -6461,12 +6467,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 const missing = grandTotal - receivedSum;
                 if (paymentStatusBadge) {
                     paymentStatusBadge.className = 'px-2.5 py-1 rounded-lg text-xs font-black uppercase tracking-wider flex items-center gap-1.5 bg-red-500/20 text-red-400 ring-1 ring-red-500/30';
-                    paymentStatusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span> ขาดเงินอีก`;
+                    paymentStatusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-red-500"></span> ขาดเงินอีก`;
                 }
                 if (verifyResultLabel) verifyResultLabel.textContent = 'ยอดขาดคงเหลือ';
                 if (verifyChangeDisplay) {
                     verifyChangeDisplay.textContent = `฿${missing.toLocaleString(undefined, { minimumFractionDigits: 2 })}`;
-                    verifyChangeDisplay.className = 'text-2xl font-black font-mono text-red-400 animate-pulse';
+                    verifyChangeDisplay.className = 'text-2xl font-black font-mono text-red-400';
                 }
 
             } else {
@@ -6741,7 +6747,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (filterClearBtn) {
         filterClearBtn.addEventListener('click', () => {
-            posActiveCategory = '';
+            posActiveCategory = POS_KIND_DEVICE;
             if (categorySelect) categorySelect.value = '';
             if (brandSelect) brandSelect.value = '';
             if (filterShowOut) filterShowOut.checked = false;
@@ -7134,85 +7140,78 @@ document.addEventListener('DOMContentLoaded', () => {
             cart.forEach((item, index) => {
                 const posBranchNameForRow = item.branch_name || posUserBranchName || '-';
                 const card = document.createElement('div');
-                card.className = 'elev-card bg-surface-tile-3 rounded-sm p-3 flex flex-col gap-4 relative';
+                card.className = 'elev-card ios-item-card bg-surface-tile-3 rounded-3xl p-2.5 flex items-stretch gap-4 relative';
                 const detailLines = [];
                 if (item.color_name) detailLines.push(`สี: ${item.color_name}`);
                 if (item.type_name) detailLines.push(`ประเภท: ${item.type_name}`);
-                const itemColorTheme = getProductColorTheme(item.color_name, null);
+                // การ์ดแนวนอนสไตล์เดียวกับการ์ดสินค้าหน้าขาย: บล็อกสีเครื่องซ้าย · ข้อมูลขวา · ราคาขาว · IMEI เหลืองไม่มีพื้น
+                const swatchHex = (window.productColorHex && window.productColorHex(item.color_name, item.color_id)) || '#3a3a3c';
+                const swatchLum = (() => {
+                    const m = /^#?([0-9a-f]{6})$/i.exec(swatchHex);
+                    if (!m) return 0;
+                    const n = parseInt(m[1], 16);
+                    return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+                })();
+                const swatchIconColor = swatchLum > 0.55 ? 'rgba(0,0,0,0.45)' : 'rgba(255,255,255,0.7)';
+                const itemCode = item.imei_sold || item.product_code || '';
+                const stockText = (item.stock_available !== null && item.stock_available !== undefined) ? item.stock_available.toLocaleString() : '-';
                 card.innerHTML = `
-                    <div class="flex items-start gap-4">
-                        <div class="elev-chip w-12 h-12 rounded-full flex items-center justify-center shrink-0" style="color:${itemColorTheme.icon};background-color:${itemColorTheme.bg};border-color:${itemColorTheme.border};">
-                            <i class="fa-solid ${item._isDevice ? 'fa-mobile-screen' : 'fa-box'} text-xl"></i>
-                        </div>
-                        <div class="flex-1 min-w-0">
-                            <div class="flex justify-between items-start">
-                                <div>
-                                    <p class="font-bold text-ink text-base leading-tight">${escHtml(item.product_name)}</p>
-                                    ${item.product_code ? `<p class="text-sm text-body-muted font-mono mt-1">รหัสสินค้า: ${escHtml(item.product_code)}</p>` : ''}
-                                    <p class="text-sm text-body-muted mt-0.5">คงเหลือ: ${(item.stock_available !== null && item.stock_available !== undefined) ? item.stock_available.toLocaleString() : '-'}</p>
-                                </div>
-                                <div class="bg-surface-chip text-body-muted text-xs px-2.5 py-1 rounded-full flex items-center gap-1.5 shrink-0">
-                                    <i class="fa-solid fa-store"></i> ${posBranchNameForRow}
-                                </div>
-                            </div>
-                            
-                            <div class="mt-3 flex flex-wrap gap-2 items-center">
-                                ${item.imei_sold ?
-                        // สินค้าผูก IMEI = หนึ่งการ์ดต่อหนึ่งเครื่องเสมอ ปรับจำนวนไม่ได้ จึงไม่มีปุ่ม + -
-                        `<span class="border border-transparent inline-flex items-center gap-1.5 bg-surface-chip text-accent-ink ring-1 ring-accent-ink px-2.5 py-1 rounded-lg text-xs font-mono font-bold"><i class="fa-solid fa-sim-card"></i> ${escHtml(item.imei_sold)}</span>`
-                        : `<span class="elev-chip inline-flex items-center bg-surface-chip rounded-lg text-xs overflow-hidden">
-                                        <button type="button" aria-label="ลดจำนวน" data-index="${index}" ${item.quantity <= 1 ? 'disabled' : ''}
-                                            class="modal-item-qty-minus w-7 h-7 flex items-center justify-center text-body-muted hover:text-accent-ink hover:bg-field transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:text-body-muted disabled:hover:bg-transparent">
-                                            <i class="fa-solid fa-minus text-[10px]"></i>
-                                        </button>
-                                        <span class="modal-item-qty text-ink font-mono font-bold min-w-[1.75rem] text-center" data-index="${index}">${item.quantity}</span>
-                                        <button type="button" aria-label="เพิ่มจำนวน" data-index="${index}"
-                                            class="modal-item-qty-plus w-7 h-7 flex items-center justify-center text-body-muted hover:text-accent-ink hover:bg-field transition-colors cursor-pointer">
-                                            <i class="fa-solid fa-plus text-[10px]"></i>
-                                        </button>
-                                        <span class="text-body-muted pl-1 pr-2.5">${escHtml(item.unit_name) || 'ชิ้น'}</span>
-                                    </span>`
-                    }
-                                
-                                ${detailLines.length ? detailLines.map(l => `<span class="elev-chip text-xs text-body-muted bg-surface-tile-2 px-2 py-1 rounded-lg">${l}</span>`).join('') : ''}
-                            </div>
-                        </div>
+                    <div class="ios-item-swatch flex items-center justify-center shrink-0 rounded-[20px]" style="background-color:${swatchHex};box-shadow:inset 0 0 0 1px rgba(255,255,255,0.12);" ${item.color_name ? `title="${escapeAttr(item.color_name)}"` : ''}>
+                        <i class="fa-solid ${item._isDevice ? 'fa-mobile-screen' : 'fa-box'} text-5xl" style="color:${swatchIconColor}"></i>
                     </div>
-                    
-                    <div class="flex items-end justify-between mt-1">
-                        <div class="flex flex-col gap-1 w-[150px]">
-                            <div class="relative w-full">
-                                <span class="absolute left-0 top-1/2 -translate-y-1/2 text-accent-ink text-xl font-bold">฿</span>
-                                <input type="number" value="${item.price}" min="0" step="1" data-index="${index}"
-                                    class="modal-item-price-input w-full pl-5 pr-2 py-1 rounded bg-transparent border-none text-accent-ink text-2xl font-bold focus:bg-surface-chip focus:outline-none transition-all"
-                                    aria-label="ราคา ${escapeAttr(item.product_name || '')}"
-                                    ${canEditModalPrice(item) ? '' : 'disabled'}>
-                            </div>
-                            <div class="modal-item-price-badge w-full text-xs" data-index="${index}"></div>
-                        </div>
-                        
-                        <div class="flex items-center gap-2">
-                            ${(item._isDevice || item.imei_sold) ? `
-                                <select class="elev-chip modal-warranty-select bg-surface-chip text-body-muted text-sm rounded-[5px] px-4 py-2 focus:outline-none focus:ring-2 focus:ring-accent-ink transition-all cursor-pointer hover:bg-field hover:text-ink" data-index="${index}">
-                                    <option value="1 เดือน" ${(!item.warranty_period || item.warranty_period === '1 เดือน') ? 'selected' : ''}>ประกัน 1 เดือน</option>
-                                    <option value="2 เดือน" ${(item.warranty_period === '2 เดือน') ? 'selected' : ''}>ประกัน 2 เดือน</option>
-                                    <option value="3 เดือน" ${(item.warranty_period === '3 เดือน') ? 'selected' : ''}>ประกัน 3 เดือน</option>
-                                    <option value="1 ปี" ${(item.warranty_period === '1 ปี') ? 'selected' : ''}>ประกัน 1 ปี</option>
-                                </select>
-                            ` : `
-                                <!-- อุปกรณ์เสริมไม่มีประกันรายเครื่อง จึงใช้ปุ่มเลือกว่า "กดขาย" หรือ "ของแถม" แทน
-                                     เดิมจำกัดไว้เฉพาะ unit_name === 'ชิ้น' ทำให้ของที่นับเป็น อัน/กล่อง ไม่มีปุ่มให้กดเลย -->
-                                <div class="elev-chip inline-flex rounded-full overflow-hidden" role="group" aria-label="รูปแบบการขาย">
-                                    <button type="button" data-index="${index}" data-type="normal" aria-pressed="${!item.is_gift}"
-                                        class="gift-toggle-btn px-4 py-2 text-sm font-semibold transition-all ${!item.is_gift ? 'bg-primary text-on-primary' : 'bg-surface-chip text-body-muted hover:text-ink'}">
-                                        กดขาย
-                                    </button>
-                                    <button type="button" data-index="${index}" data-type="gift" aria-pressed="${!!item.is_gift}"
-                                        class="gift-toggle-btn px-4 py-2 text-sm font-semibold transition-all ${item.is_gift ? 'bg-primary text-on-primary' : 'bg-surface-chip text-body-muted hover:text-ink'}">
-                                        ของแถม
-                                    </button>
+                    <div class="flex-1 min-w-0 flex flex-col py-1 pr-2">
+                        <h4 class="font-semibold text-ink text-[17px] leading-snug tracking-tight">${escHtml(item.product_name)}</h4>
+                        <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-body-muted">
+                            <span>คงเหลือ ${stockText}</span>
+                            <span aria-hidden="true">·</span>
+                            <span class="inline-flex items-center gap-1 min-w-0"><i class="fa-solid fa-shop text-[11px] shrink-0"></i><span class="truncate">${escHtml(posBranchNameForRow)}</span></span>
+                        </p>
+                        ${itemCode ? `<span class="inline-flex items-center gap-1.5 mt-2 max-w-full"><i class="fa-solid fa-barcode text-accent-ink text-[13px] shrink-0"></i><span class="font-mono font-bold text-[15px] text-accent-ink tracking-wider truncate">${escHtml(itemCode)}</span></span>` : ''}
+                        ${detailLines.length ? `<p class="mt-1 text-xs text-body-muted">${detailLines.map(l => escHtml(l)).join(' · ')}</p>` : ''}
+                        <div class="mt-auto pt-3 flex items-end justify-between gap-3">
+                            <div class="flex flex-col gap-1 w-[150px]">
+                                <div class="relative w-full">
+                                    <span class="absolute left-0 top-1/2 -translate-y-1/2 text-ink text-xl font-bold">฿</span>
+                                    <input type="number" value="${item.price}" min="0" step="1" data-index="${index}"
+                                        class="modal-item-price-input w-full pl-5 pr-2 py-1 rounded bg-transparent border-none text-ink text-2xl font-bold font-mono focus:bg-surface-chip focus:outline-none transition-all"
+                                        aria-label="ราคา ${escapeAttr(item.product_name || '')}"
+                                        ${canEditModalPrice(item) ? '' : 'disabled'}>
                                 </div>
-                            `}
+                                <div class="modal-item-price-badge w-full text-xs" data-index="${index}"></div>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                ${item.imei_sold ? '' : `<span class="elev-chip inline-flex items-center bg-surface-chip rounded-lg text-xs overflow-hidden">
+                                    <button type="button" aria-label="ลดจำนวน" data-index="${index}" ${item.quantity <= 1 ? 'disabled' : ''}
+                                        class="modal-item-qty-minus w-7 h-7 flex items-center justify-center text-body-muted hover:text-accent-ink hover:bg-field transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:text-body-muted disabled:hover:bg-transparent">
+                                        <i class="fa-solid fa-minus text-[10px]"></i>
+                                    </button>
+                                    <span class="modal-item-qty text-ink font-mono font-bold min-w-[1.75rem] text-center" data-index="${index}">${item.quantity}</span>
+                                    <button type="button" aria-label="เพิ่มจำนวน" data-index="${index}"
+                                        class="modal-item-qty-plus w-7 h-7 flex items-center justify-center text-body-muted hover:text-accent-ink hover:bg-field transition-colors cursor-pointer">
+                                        <i class="fa-solid fa-plus text-[10px]"></i>
+                                    </button>
+                                    <span class="text-body-muted pl-1 pr-2.5">${escHtml(item.unit_name) || 'ชิ้น'}</span>
+                                </span>`}
+                                ${(item._isDevice || item.imei_sold) ? `
+                                    <select class="elev-chip modal-warranty-select bg-surface-chip text-body-muted text-sm rounded-[5px] px-4 py-2 focus:outline-none focus:ring-2 focus:ring-accent-ink transition-all cursor-pointer hover:bg-field hover:text-ink" data-index="${index}">
+                                        <option value="1 เดือน" ${(!item.warranty_period || item.warranty_period === '1 เดือน') ? 'selected' : ''}>ประกัน 1 เดือน</option>
+                                        <option value="2 เดือน" ${(item.warranty_period === '2 เดือน') ? 'selected' : ''}>ประกัน 2 เดือน</option>
+                                        <option value="3 เดือน" ${(item.warranty_period === '3 เดือน') ? 'selected' : ''}>ประกัน 3 เดือน</option>
+                                        <option value="1 ปี" ${(item.warranty_period === '1 ปี') ? 'selected' : ''}>ประกัน 1 ปี</option>
+                                    </select>
+                                ` : `
+                                    <div class="elev-chip inline-flex rounded-full overflow-hidden" role="group" aria-label="รูปแบบการขาย">
+                                        <button type="button" data-index="${index}" data-type="normal" aria-pressed="${!item.is_gift}"
+                                            class="gift-toggle-btn px-4 py-2 text-sm font-semibold transition-all ${!item.is_gift ? 'bg-primary text-on-primary' : 'bg-surface-chip text-body-muted hover:text-ink'}">
+                                            กดขาย
+                                        </button>
+                                        <button type="button" data-index="${index}" data-type="gift" aria-pressed="${!!item.is_gift}"
+                                            class="gift-toggle-btn px-4 py-2 text-sm font-semibold transition-all ${item.is_gift ? 'bg-primary text-on-primary' : 'bg-surface-chip text-body-muted hover:text-ink'}">
+                                            ของแถม
+                                        </button>
+                                    </div>
+                                `}
+                            </div>
                         </div>
                     </div>
                 `;

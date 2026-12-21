@@ -1,48 +1,69 @@
 <div id="view-pnl-report">
     <!-- หน้า "งบกำไรขาดทุน" — ดูอย่างเดียว ข้อมูลจาก GET /api/acct/pnl-report (คิดจากยอดรายการที่เชื่อมบัญชีและใบสำคัญจ่าย)
-         วาดโดย js/page-pnl-report.js -->
-    <div class="space-y-6">
+         วาดโดย js/page-pnl-report.js · สไตล์ iOS: ตัวเลือกเดือนแบบสเต็ปเปอร์, รายการแบบ inset grouped, การ์ดสรุปมุมมน -->
+    <div class="space-y-5 w-full">
         <div class="flex items-center gap-4">
             <i class="hidden md:block bi bi-clipboard-data text-ink w-5 text-2xl text-center"></i>
             <h3 class="hidden md:block text-2xl text-ink">งบกำไรขาดทุน</h3>
         </div>
 
-        <div class="bg-panel/40 rounded-2xl shadow-lg overflow-hidden backdrop-blur-sm">
-            <div class="p-6 pb-4 space-y-4">
-                <p class="text-xs text-ink/70">รายได้จากการขายหักส่วนลดแล้ว รวมรายได้อื่นๆ และค่าใช้จ่ายตามช่วงวันที่เลือก (ราคาขายรวม VAT)</p>
-                <div class="flex flex-wrap items-end gap-3">
-                    <div>
-                        <label for="pnl-start" class="block text-body-muted text-xs mb-1">ตั้งแต่วันที่</label>
-                        <input type="date" id="pnl-start"
-                            class="page-filter-control bg-panel/40 text-sm rounded-[0.5rem] px-3 py-2 text-ink focus:outline-none focus:ring-1 focus:ring-accent-ink">
-                    </div>
-                    <div>
-                        <label for="pnl-end" class="block text-body-muted text-xs mb-1">ถึงวันที่</label>
-                        <input type="date" id="pnl-end"
-                            class="page-filter-control bg-panel/40 text-sm rounded-[0.5rem] px-3 py-2 text-ink focus:outline-none focus:ring-1 focus:ring-accent-ink">
-                    </div>
-                    <button type="button" id="btn-pnl-load"
-                        class="px-5 py-2 bg-primary hover:bg-[#E2B93C] text-on-primary font-medium rounded-xl transition-all flex items-center gap-2 w-fit cursor-pointer text-sm">
-                        <i class="fa-solid fa-filter"></i>
-                        <span>แสดงงบ</span>
-                    </button>
+        <!-- ตัวเลือกช่วงเวลา (ค้างอยู่ด้านบนเมื่อเลื่อนหน้า) -->
+        <div class="space-y-3 sticky top-0 z-20 bg-canvas/85 backdrop-blur-xl py-3 -mx-1 px-1">
+          <div class="flex flex-col lg:flex-row lg:items-stretch gap-3">
+            <div class="bg-field rounded-2xl p-1.5 flex items-center gap-1 lg:w-72 shrink-0">
+                <button type="button" id="btn-pnl-prev" aria-label="เดือนก่อนหน้า"
+                    class="w-10 h-10 rounded-xl flex items-center justify-center text-accent-ink hover:bg-panel/60 active:scale-95 transition cursor-pointer">
+                    <i class="fa-solid fa-chevron-left"></i>
+                </button>
+                <input type="hidden" id="pnl-month">
+                <div class="flex-1 min-w-0 flex items-center justify-center gap-2">
+                    <label for="pnl-month-m" class="sr-only">เดือน</label>
+                    <select id="pnl-month-m"
+                        class="bg-transparent text-lg font-semibold text-ink py-2 pl-2 pr-1 focus:outline-none focus:ring-1 focus:ring-accent-ink rounded-xl cursor-pointer"></select>
+                    <label for="pnl-month-y" class="sr-only">ปี (พ.ศ.)</label>
+                    <select id="pnl-month-y"
+                        class="bg-transparent text-lg font-semibold text-ink py-2 pl-2 pr-1 focus:outline-none focus:ring-1 focus:ring-accent-ink rounded-xl cursor-pointer"></select>
+                </div>
+                <button type="button" id="btn-pnl-next" aria-label="เดือนถัดไป"
+                    class="w-10 h-10 rounded-xl flex items-center justify-center text-accent-ink hover:bg-panel/60 active:scale-95 transition cursor-pointer">
+                    <i class="fa-solid fa-chevron-right"></i>
+                </button>
+            </div>
+
+            <div class="bg-field rounded-2xl overflow-hidden flex flex-col sm:flex-row sm:items-center lg:flex-1">
+                <div class="flex items-center justify-between gap-3 px-4 py-2.5 sm:flex-1">
+                    <label for="pnl-start" class="text-base text-ink">ตั้งแต่วันที่</label>
+                    <input type="date" id="pnl-start"
+                        class="bg-transparent text-base text-body-muted text-right focus:outline-none focus:ring-1 focus:ring-accent-ink rounded-lg px-1 py-1">
+                </div>
+                <div class="ml-4 border-t border-skeleton/50 sm:hidden"></div>
+                <div class="hidden sm:block self-stretch my-2 border-l border-skeleton/50"></div>
+                <div class="flex items-center justify-between gap-3 px-4 py-2.5 sm:flex-1">
+                    <label for="pnl-end" class="text-base text-ink">ถึงวันที่</label>
+                    <input type="date" id="pnl-end"
+                        class="bg-transparent text-base text-body-muted text-right focus:outline-none focus:ring-1 focus:ring-accent-ink rounded-lg px-1 py-1">
                 </div>
             </div>
 
-            <div id="pnl-cards" class="px-6 pb-4 grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
-
-            <div class="px-6 pb-6 overflow-x-auto">
-                <table class="w-full text-sm text-left">
-                    <caption class="sr-only">งบกำไรขาดทุน</caption>
-                    <thead>
-                        <tr class="text-body-muted text-xs">
-                            <th scope="col" class="px-4 py-2 font-medium">รายการ</th>
-                            <th scope="col" class="px-4 py-2 font-medium text-right">จำนวนเงิน (บาท)</th>
-                        </tr>
-                    </thead>
-                    <tbody id="pnl-body" class="divide-y divide-skeleton/50"></tbody>
-                </table>
+            <div class="flex gap-3">
+                <button type="button" id="btn-pnl-load"
+                    class="flex-1 lg:flex-none px-6 py-3 bg-primary hover:bg-[#E2B93C] text-on-primary font-semibold rounded-2xl transition-all flex items-center justify-center gap-2 cursor-pointer text-base active:scale-95">
+                    <i class="fa-solid fa-filter"></i>
+                    <span>แสดงงบ</span>
+                </button>
+                <button type="button" id="btn-pnl-export" disabled
+                    class="flex-1 lg:flex-none px-6 py-3 bg-field text-ink font-semibold rounded-2xl hover:ring-1 hover:ring-accent-ink transition-all flex items-center justify-center gap-2 cursor-pointer text-base active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed">
+                    <i class="fa-solid fa-file-excel"></i>
+                    <span>Export Excel</span>
+                </button>
             </div>
+          </div>
         </div>
+
+        <!-- การ์ดสรุป -->
+        <div id="pnl-cards" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+
+        <!-- รายการงบ (วาดเป็นกลุ่ม inset) -->
+        <div id="pnl-body" class="space-y-5" aria-live="polite"></div>
     </div>
 </div>

@@ -26,7 +26,7 @@
     </script>
 
     <link rel="icon" type="image/png" href="logo.png?v=2">
-    <link rel="stylesheet" href="tailwind.css?v=175">
+    <link rel="stylesheet" href="tailwind.css?v=189">
     <!-- xlsx ถูกย้ายไปโหลดแบบ on-demand ตอนเปิด modal นำเข้า Excel แล้ว (ดู ensureXlsxLoaded ใน script.js)
          เดิมโหลดตรงนี้แบบ render-blocking ทุกครั้งที่เข้าเว็บ ทั้งที่ใช้แค่ฟีเจอร์เดียว -->
     <!-- ไอคอน: self-host + ตัดเหลือเฉพาะที่ใช้จริง (Font Awesome 144 + Bootstrap Icons 28)
@@ -52,7 +52,7 @@
          ที่เหลือปล่อยให้โหลดตามที่ CSS สั่ง เพื่อไม่ให้แย่ง bandwidth ตอนเปิดหน้าแรก -->
     <link rel="preload" as="font" type="font/woff2" crossorigin href="vendor/fonts/sarabun-thai-400.woff2">
     <link rel="preload" as="font" type="font/woff2" crossorigin href="vendor/fonts/sarabun-thai-700.woff2">
-    <link rel="stylesheet" href="style.css?v=14">
+    <link rel="stylesheet" href="style.css?v=27">
 
 </head>
 
@@ -485,7 +485,7 @@
             </nav>
 
             <!-- Sidebar Footer / Logout -->
-            <div class="p-4 border-t border-line">
+            <div class="p-3">
                 <button id="logout-btn" class="w-full flex items-center justify-center px-3 py-2 rounded-xl">
                     <img src="icons_img/logout-4.png?v=2" alt="" width="19" height="19">
                     <span class="sidebar-text ml-2 font-medium text-ink">ออกจากระบบ</span>
@@ -496,7 +496,7 @@
         <!-- MAIN CONTENT AREA -->
         <main class="flex-1 flex flex-col h-full min-w-0 bg-canvas">
             <!-- Top App Bar -->
-            <header
+            <header id="app-navbar"
                 class="h-20 bg-canvas/80 backdrop-blur-[20px] backdrop-saturate-[1.8]  flex items-center justify-between px-4 sm:px-6 z-10">
                 <div class="flex items-center gap-4 min-w-0">
                     <!-- ปุ่มเมนู: เดิมเป็น icon/menu.png ซึ่งเป็น PNG สีขาว จึงหายไปกับพื้นในโหมดสว่าง
@@ -520,21 +520,7 @@
                     <!-- Global System Information: เหมือนกันทุกหน้า ห้ามใส่ชื่อหน้า (ชื่อหน้าอยู่ที่ Page Header เท่านั้น) -->
                     <div id="navbar-global-info"
                         class="hidden md:flex items-center gap-2.5 lg:gap-3 min-w-0 text-[14px] text-body-muted select-none">
-                        <span class="flex items-center gap-1.5 shrink-0">
-                            <span id="navbar-status-dot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
-                            <span id="navbar-status-text" class=" whitespace-nowrap">ระบบออนไลน์</span>
-                        </span>
-                        <span class="text-on-primary shrink-0" aria-hidden="true">|</span>
-                        <span class="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
-                            <i class="fa-regular fa-calendar text-[12px] text-body-muted"></i>
-                            <span id="navbar-date">-</span>
-                        </span>
-                        <span class="text-on-primary shrink-0" aria-hidden="true">|</span>
-                        <span class="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
-                            <i class="fa-regular fa-clock text-[12px] text-body-muted"></i>
-                            <span id="navbar-time" class="tabular-nums">-</span>
-                        </span>
-                        <span class="hidden lg:inline text-on-primary shrink-0" aria-hidden="true">|</span>
+                        <!-- เอาสถานะระบบ/วันที่/เวลาออกตามที่ขอ (initNavbarGlobalInfo ใน script.js ปลอดภัยเมื่อไม่มี element เหล่านี้) -->
                         <span class="hidden lg:flex items-center gap-1.5 min-w-0 truncate">
                             <i class="fa-solid fa-location-dot text-[12px] text-body-muted"></i>
                             <span id="navbar-branch" class="truncate">กำลังโหลด...</span>
@@ -780,38 +766,41 @@
                     <div class="flex flex-col lg:flex-row gap-4 h-auto lg:h-full">
                         <!-- Left Column: Catalog -->
                         <div class="flex-1 min-w-0 flex flex-col gap-3 h-auto lg:h-full">
+                            <!-- แถบค้นหา + หมวดหมู่ — จอกว้างอยู่แถวเดียวกัน (ค้นหาซ้าย / segmented control ขวา) -->
+                            <div class="flex flex-col xl:flex-row xl:items-center gap-3">
                             <!-- Command Row: stock counter · search · filter -->
-                            <div class="flex flex-col sm:flex-row gap-3">
+                            <div class="flex flex-col sm:flex-row gap-3 flex-1 min-w-0">
                                 <div class="flex-1 min-w-0 relative">
                                     <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                                         <i class="fa-solid fa-magnifying-glass text-body-muted"></i>
                                     </div>
                                     <input type="text" id="pos-search-input"
                                         placeholder="ค้นหาสินค้า / สแกนบาร์โค้ด / สแกน IMEI..."
-                                        class="w-full h-full min-h-[58px] bg-canvas-elevated rounded-lg pl-11 pr-14 py-3 text-[15px] text-ink focus:ring-2 focus:ring-primary-focus transition-colors placeholder-ink-muted-48 font-medium"
+                                        class="w-full h-full min-h-[48px] bg-canvas-elevated rounded-full pl-11 pr-14 py-3 text-[15px] text-ink focus:ring-2 focus:ring-primary-focus transition-colors placeholder-ink-muted-48 font-medium"
                                         autocomplete="off">
                                     <button type="button" id="pos-btn-scan" aria-label="สแกนบาร์โค้ด / IMEI"
-                                        class="absolute inset-y-0 right-0 mr-2 my-2 w-10 rounded-md bg-surface-chip text-body-muted hover:text-ink hover:bg-surface-tile-2 transition-colors flex items-center justify-center">
+                                        class="absolute inset-y-0 right-0 mr-2 my-2 w-10 rounded-xl bg-surface-chip text-body-muted hover:text-ink hover:bg-surface-tile-2 transition-colors flex items-center justify-center">
                                         <i class="fa-solid fa-barcode text-lg"></i>
                                     </button>
                                 </div>
                             </div>
                             <!-- Category tabs -->
-                            <div id="pos-category-tabs" class="flex gap-2 overflow-x-auto pb-1 -mb-1">
+                            <div id="pos-category-tabs" class="flex gap-1 overflow-x-auto p-1 bg-canvas-elevated rounded-full xl:max-w-[55%] shrink-0">
                                 <!-- Tabs injected from product data -->
+                            </div>
                             </div>
                             <!-- Product panel -->
                             <div
-                                class="flex-1 min-h-0 flex flex-col bg-canvas-elevated rounded-xl  overflow-hidden shadow-lg">
+                                class="flex-1 min-h-0 flex flex-col bg-canvas-elevated rounded-3xl overflow-hidden">
                                 <div
-                                    class="flex flex-col sm:flex-row sm:items-center gap-3 px-5 py-3.5 border-b border-hairline">
-                                    <h3 class="text-[15px] font-bold text-ink whitespace-nowrap"> สินค้าทั้งหมด (<span
+                                    class="flex flex-col sm:flex-row sm:items-center gap-3 px-5 py-4 border-b border-hairline/60">
+                                    <h3 class="text-lg font-bold tracking-tight text-ink whitespace-nowrap"> สินค้าทั้งหมด (<span
                                             id="pos-result-count">0</span> รายการ) </h3>
                                     <div class="sm:ml-auto flex items-center gap-2">
                                         <label for="pos-sort"
                                             class="text-xs font-medium text-body-muted whitespace-nowrap">เรียงตาม:</label>
                                         <select id="pos-sort"
-                                            class="elev-chip px-3 py-2 rounded-md bg-surface-chip text-ink text-xs font-semibold transition-colors">
+                                            class="px-3 py-2 rounded-xl bg-surface-chip text-ink text-xs font-semibold transition-colors">
                                             <option value="name-asc">ชื่อสินค้า A-Z</option>
                                             <option value="name-desc">ชื่อสินค้า Z-A</option>
                                             <option value="price-asc">ราคาน้อยไปมาก</option>
@@ -819,15 +808,15 @@
                                             <option value="stock-desc">คงเหลือมากไปน้อย</option>
                                             <option value="recent">เพิ่มล่าสุด</option>
                                         </select>
-                                        <div class="flex items-center gap-1 ml-1">
+                                        <div class="flex items-center gap-0.5 ml-1 p-0.5 rounded-xl bg-surface-chip">
                                             <button type="button" id="pos-view-grid" aria-label="มุมมองตาราง"
                                                 aria-pressed="true"
-                                                class="w-9 h-9 rounded-md flex items-center justify-center transition-colors bg-primary text-on-primary">
+                                                class="w-9 h-8 rounded-[9px] flex items-center justify-center transition-colors bg-primary text-on-primary">
                                                 <i class="fa-solid fa-table-cells-large text-sm"></i>
                                             </button>
                                             <button type="button" id="pos-view-list" aria-label="มุมมองรายการ"
                                                 aria-pressed="false"
-                                                class="w-9 h-9 rounded-md flex items-center justify-center transition-colors bg-surface-chip text-body-muted">
+                                                class="w-9 h-8 rounded-[9px] flex items-center justify-center transition-colors bg-transparent text-body-muted">
                                                 <i class="fa-solid fa-list text-sm"></i>
                                             </button>
                                         </div>
@@ -849,7 +838,7 @@
                                     </div>
                                     <!-- Product cards / rows injected here -->
                                     <div id="pos-search-results"
-                                        class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5 hidden">
+                                        class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 hidden">
                                     </div>
                                 </div>
                                 <!-- Pagination -->
@@ -863,22 +852,22 @@
                         </div>
                         <!-- Right Column: Cart -->
                         <div
-                            class="w-full lg:w-[340px] shrink-0 flex flex-col h-auto lg:h-full bg-canvas-elevated rounded-lg  overflow-hidden">
+                            class="w-full lg:w-[340px] shrink-0 flex flex-col h-auto lg:h-full bg-canvas-elevated rounded-3xl overflow-hidden">
                             <!-- Cart Header -->
-                            <div class="px-5 pt-4 pb-3 border-b border-hairline" id="pos-cart-header-container">
-                                <h3 class="text-[15px] font-bold text-ink flex items-center gap-2">
+                            <div class="px-5 pt-5 pb-3 border-b border-hairline/60" id="pos-cart-header-container">
+                                <h3 class="text-lg font-bold tracking-tight text-ink flex items-center gap-2">
                                     <i class="fa-solid fa-basket-shopping text-body-muted"></i> ตะกร้าสินค้า <span
                                         id="cart-count-badge"
-                                        class="ml-auto text-xs font-semibold text-body-muted tabular-nums">0
+                                        class="ml-auto px-3 py-1 rounded-full bg-surface-chip text-xs font-semibold text-body-muted tabular-nums">0
                                         รายการ</span>
                                 </h3>
-                                <p id="pos-branch-badge" class="text-[11px] text-ink-muted-48 mt-1">คลังสินค้า : -</p>
+                                <p id="pos-branch-badge" class="text-[11px] text-accent-ink mt-1">คลังสินค้า : -</p>
                             </div>
                             <!-- Cart Items List -->
-                            <div id="cart-items-container" class="flex-1 overflow-y-auto px-4 py-4 space-y-3">
+                            <div id="cart-items-container" class="flex-1 overflow-y-auto px-3 py-3 space-y-2.5">
                                 <!-- Hint banner -->
                                 <div id="cart-hint-banner"
-                                    class="border border-transparent flex items-center gap-3 rounded-md ring-1 ring-primary-muted bg-primary/10 px-3.5 py-3">
+                                    class="border border-transparent flex items-center gap-3 rounded-2xl ring-1 ring-primary-muted bg-primary/10 px-4 py-3.5">
                                     <i class="fa-solid fa-tag text-accent-ink"></i>
                                     <div class="min-w-0">
                                         <p class="text-[13px] font-bold text-accent-ink leading-tight">
@@ -901,24 +890,24 @@
                                 <!-- Cart items injected here -->
                             </div>
                             <!-- Cart Summary & Checkout -->
-                            <div class="px-5 py-4 border-t border-hairline space-y-3">
+                            <div class="m-3 mt-0 p-4 rounded-2xl bg-surface-tile-3 space-y-3">
                                 <div class="flex justify-between items-center">
-                                    <span class="text-[13px] font-medium text-body-muted">ยอดรวมทั้งหมด</span>
+                                    <span class="text-sm font-medium text-body-muted">ยอดรวมทั้งหมด</span>
                                     <span id="cart-subtotal"
-                                        class="text-[15px] font-bold font-mono text-ink tabular-nums">฿0.00</span>
+                                        class="text-base font-semibold font-mono text-ink tabular-nums">฿0.00</span>
                                 </div>
                                 <div class="flex justify-between items-center">
-                                    <span class="text-[13px] font-medium text-body-muted">ส่วนลด</span>
+                                    <span class="text-sm font-medium text-body-muted">ส่วนลด</span>
                                     <span id="cart-discount"
-                                        class="text-[13px] font-semibold font-mono text-body-muted tabular-nums">฿0.00</span>
+                                        class="text-sm font-medium font-mono text-body-muted tabular-nums">฿0.00</span>
                                 </div>
-                                <div class="flex justify-between items-center border-t border-hairline pt-3">
-                                    <span class="text-sm font-bold text-ink">ยอดสุทธิ</span>
+                                <div class="flex justify-between items-center border-t border-hairline/60 pt-3">
+                                    <span class="text-base font-semibold text-ink">ยอดสุทธิ</span>
                                     <span id="cart-net-total"
-                                        class="text-xl font-extrabold font-mono text-ink tabular-nums">฿0.00</span>
+                                        class="text-2xl font-extrabold tracking-tight font-mono text-ink tabular-nums">฿0.00</span>
                                 </div>
                                 <button id="btn-checkout"
-                                    class="w-full py-3.5 mt-1 bg-primary hover:bg-primary-pressed active:scale-95 text-on-primary font-bold text-[15px] rounded-pill transition-all flex items-center justify-center gap-2.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none">
+                                    class="w-full py-4 mt-1 bg-primary hover:bg-primary-pressed active:scale-95 text-on-primary font-bold text-[15px] rounded-pill transition-all flex items-center justify-center gap-2.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none">
                                     <i class="fa-solid fa-cash-register text-base"></i> ชำระเงินและออกใบเสร็จ </button>
                             </div>
                         </div>
@@ -3867,13 +3856,14 @@
                 </div>
 
                 <!-- ================= RIGHT COLUMN: Customer + Payment ================= -->
-                <div class="w-full lg:w-[480px] flex overflow-auto flex-col gap-5 pb-6" style="width: 400px;">
+                <div class="ios-pay-right w-full lg:w-[480px] flex flex-col min-h-0" style="width: 400px;">
+                    <div class="ios-pay-scroll flex-1 min-h-0 overflow-auto flex flex-col gap-4 pb-4" tabindex="0">
 
                     <!-- Member Selection Section -->
                     <div class="elev-chip space-y-3 bg-hairline rounded-sm p-3">
                         <div class="flex items-center justify-between gap-3">
                             <h4 class="text-sm font-bold text-ink flex items-center gap-3">
-                                <i class="fa-solid fa-user text-w"></i>
+                                <span class="ios-step" aria-hidden="true">1</span>
                                 ข้อมูลลูกค้า / สมาชิก
                             </h4>
                             <button id="btn-pos-add-member"
@@ -3964,7 +3954,7 @@
                         <!-- Discount Field -->
                         <div>
                             <label class="text-sm font-bold text-ink mb-2 flex items-center gap-2">
-                                <i class="fa-solid fa-circle-dollar-to-slot text-body-muted"></i> ส่วนลด
+                                <span class="ios-step" aria-hidden="true">2</span> ส่วนลด
                             </label>
                             <div class="relative">
                                 <span
@@ -3978,7 +3968,7 @@
                         <!-- Payment Type Field -->
                         <div>
                             <label class="text-sm font-bold text-ink mb-2 flex items-center gap-2">
-                                <i class="fa-solid fa-money-bill text-ink"></i> วิธีชำระเงิน
+                                <span class="ios-step" aria-hidden="true">3</span> วิธีชำระเงิน
                             </label>
                             <select id="modal-pos-payment-method" class="sr-only" tabindex="-1" aria-hidden="true">
                                 <option value="" disabled>-- เลือกช่องทาง --</option>
@@ -4161,8 +4151,38 @@
                         </div>
                     </div>
 
-                    <!-- Totals & Checkout Actions -->
-                    <div class="mt-auto ">
+                        <!-- หลักฐานการชำระเงิน (บังคับเมื่อรับเงินสด/เงินโอนจริง) -->
+                        <div id="pos-proof-section" class="elev-chip bg-hairline rounded-sm p-3 space-y-3 mb-4">
+                            <div class="flex items-center justify-between gap-3">
+                                <label for="pos-proof-input" class="text-sm font-bold text-ink flex items-center gap-2">
+                                    <span class="ios-step" aria-hidden="true">4</span> หลักฐานการชำระเงิน
+                                </label>
+                                <span id="pos-proof-count" class="text-xs text-body-muted font-mono">0/5 รูป</span>
+                            </div>
+                            <p class="text-xs text-body-muted">ถ่ายสลิปโอน หรือรูปเงินสดที่รับ แนบได้สูงสุด 5 รูป (บังคับทุกบิล)</p>
+                            <div id="pos-proof-kind-group" class="flex gap-2" role="group" aria-label="ประเภทหลักฐานการชำระเงิน">
+                                <button type="button" data-proof-kind="เงินสด" aria-pressed="false"
+                                    class="elev-chip pos-proof-kind-btn flex-1 py-2 rounded-sm text-xs font-bold transition-all cursor-pointer bg-surface-tile-2 text-body-muted hover:text-ink">เงินสด</button>
+                                <button type="button" data-proof-kind="เงินโอน" aria-pressed="false"
+                                    class="elev-chip pos-proof-kind-btn flex-1 py-2 rounded-sm text-xs font-bold transition-all cursor-pointer bg-surface-tile-2 text-body-muted hover:text-ink">เงินโอน</button>
+                                <button type="button" data-proof-kind="เงินสด+เงินโอน" aria-pressed="false"
+                                    class="elev-chip pos-proof-kind-btn flex-1 py-2 rounded-sm text-xs font-bold transition-all cursor-pointer bg-surface-tile-2 text-body-muted hover:text-ink">เงินสด+เงินโอน</button>
+                            </div>
+                            <input type="file" id="pos-proof-input" accept="image/*" multiple class="sr-only">
+                            <div class="flex flex-wrap gap-2" id="pos-proof-previews">
+                                <button type="button" id="pos-proof-add-btn" aria-label="เพิ่มรูปหลักฐาน"
+                                    class="elev-chip w-16 h-16 rounded-lg bg-surface-tile-2 text-body-muted hover:text-ink flex items-center justify-center cursor-pointer transition-all">
+                                    <i class="fa-solid fa-plus text-lg"></i>
+                                </button>
+                            </div>
+                            <p id="pos-proof-error" class="hidden text-red-500 text-xs flex items-center gap-1.5">
+                                <i class="fa-solid fa-circle-exclamation"></i> กรุณาเลือกประเภทหลักฐาน (เงินสด / เงินโอน / เงินสด+เงินโอน) และแนบรูปอย่างน้อย 1 รูป
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Footer ติดล่าง: สรุปยอด + ปุ่มชำระเงิน -->
+                    <div class="ios-pay-footer">
                         <div class="elev-chip bg-surface-tile-2 mb-4 rounded-sm p-3 space-y-3">
                             <!-- Cost Ledger Breakdown -->
                             <div class="flex justify-between text-sm text-body-muted">
@@ -4231,35 +4251,6 @@
                                         class="text-sm font-mono font-bold text-red-500">฿0.00</span>
                                 </div>
                             </div>
-                        </div>
-
-                        <!-- หลักฐานการชำระเงิน (บังคับเมื่อรับเงินสด/เงินโอนจริง) -->
-                        <div id="pos-proof-section" class="elev-chip bg-hairline rounded-sm p-3 space-y-3 mb-4">
-                            <div class="flex items-center justify-between gap-3">
-                                <label for="pos-proof-input" class="text-sm font-bold text-ink flex items-center gap-2">
-                                    <i class="fa-solid fa-camera text-body-muted"></i> หลักฐานการชำระเงิน
-                                </label>
-                                <span id="pos-proof-count" class="text-xs text-body-muted font-mono">0/5 รูป</span>
-                            </div>
-                            <p class="text-xs text-body-muted">ถ่ายสลิปโอน หรือรูปเงินสดที่รับ แนบได้สูงสุด 5 รูป (บังคับทุกบิล)</p>
-                            <div id="pos-proof-kind-group" class="flex gap-2" role="group" aria-label="ประเภทหลักฐานการชำระเงิน">
-                                <button type="button" data-proof-kind="เงินสด" aria-pressed="false"
-                                    class="elev-chip pos-proof-kind-btn flex-1 py-2 rounded-sm text-xs font-bold transition-all cursor-pointer bg-surface-tile-2 text-body-muted hover:text-ink">เงินสด</button>
-                                <button type="button" data-proof-kind="เงินโอน" aria-pressed="false"
-                                    class="elev-chip pos-proof-kind-btn flex-1 py-2 rounded-sm text-xs font-bold transition-all cursor-pointer bg-surface-tile-2 text-body-muted hover:text-ink">เงินโอน</button>
-                                <button type="button" data-proof-kind="เงินสด+เงินโอน" aria-pressed="false"
-                                    class="elev-chip pos-proof-kind-btn flex-1 py-2 rounded-sm text-xs font-bold transition-all cursor-pointer bg-surface-tile-2 text-body-muted hover:text-ink">เงินสด+เงินโอน</button>
-                            </div>
-                            <input type="file" id="pos-proof-input" accept="image/*" multiple class="sr-only">
-                            <div class="flex flex-wrap gap-2" id="pos-proof-previews">
-                                <button type="button" id="pos-proof-add-btn" aria-label="เพิ่มรูปหลักฐาน"
-                                    class="elev-chip w-16 h-16 rounded-lg bg-surface-tile-2 text-body-muted hover:text-ink flex items-center justify-center cursor-pointer transition-all">
-                                    <i class="fa-solid fa-plus text-lg"></i>
-                                </button>
-                            </div>
-                            <p id="pos-proof-error" class="hidden text-red-500 text-xs flex items-center gap-1.5">
-                                <i class="fa-solid fa-circle-exclamation"></i> กรุณาเลือกประเภทหลักฐาน (เงินสด / เงินโอน / เงินสด+เงินโอน) และแนบรูปอย่างน้อย 1 รูป
-                            </p>
                         </div>
 
                         <!-- Action Buttons -->
@@ -5829,7 +5820,7 @@
     <!-- defer: ปล่อยให้ parse HTML จบก่อนค่อย execute
          ปลอดภัยเพราะทั้งไฟล์ห่ออยู่ใน DOMContentLoaded listener อยู่แล้ว
          และสคริปต์ defer จะ execute ก่อน event DOMContentLoaded ยิงเสมอ -->
-    <script defer src="script.js?v=apple_active_v330"></script>
+    <script defer src="script.js?v=apple_active_v355"></script>
     <script>
         // ลงทะเบียน Service Worker เพื่อแคช asset คงที่ (css/js/font/icon/รูป) ไว้ฝั่งเครื่อง
         // เข้าเว็บครั้งถัดไปเร็วขึ้นมาก โดยเฉพาะตอนเน็ตช้าหรือหลุดชั่วคราว — ดูรายละเอียดที่ sw.js

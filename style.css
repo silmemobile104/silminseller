@@ -174,17 +174,15 @@
 
 /* 2. สีพื้นหลัง, สีข้อความ และปรับรูปภาพให้เข้มขึ้นเมื่อ Active */
 .nav-menu-item.active {
-    background-color: var(--color-primary) !important;
-    /* พื้นหลังสีเหลือง */
-    color: var(--color-on-primary) !important;
-    /* ข้อความสีเทาเข้ม */
+    /* สไตล์ iOS: เมนูที่เลือกเป็นพื้นเหลืองอ่อนโปร่ง + ตัวอักษร/ไอคอนสีเหลือง (ไม่ใช้เหลืองทึบแล้ว) */
+    background-color: color-mix(in srgb, var(--color-primary) 16%, transparent) !important;
+    color: var(--color-accent-ink) !important;
     border-color: transparent !important;
-    /* ซ่อนกรอบ */
 }
 
 .nav-menu-item.active .sidebar-text {
-    color: var(--color-on-primary) !important;
-    /* บังคับสีข้อความด้านใน */
+    color: var(--color-accent-ink) !important;
+    font-weight: 600;
 }
 
 /* 3. ปรับฟิลเตอร์รูปภาพให้เป็นสีเข้มขึ้นเมื่อ Active */
@@ -219,7 +217,98 @@
 
 /* ปรับสีไอคอน Bootstrap Icons เป็น #4D4D4D เมื่อ Active */
 .nav-menu-item.active i {
-    color: var(--color-on-primary) !important;
+    color: var(--color-accent-ink) !important;
+}
+
+/* ==========================================
+   SIDEBAR สไตล์ iOS (iPadOS sidebar): แผงลอยมุมมน · หัวข้อกลุ่มเล็กสีเทา · ปุ่มออกจากระบบเป็นแถวมน
+   ========================================== */
+@media (min-width: 768px) {
+    #sidebar {
+        margin: 12px 0 12px 12px;
+        height: calc(100% - 24px);
+        border-radius: 24px;
+        background-color: var(--color-canvas-elevated);
+    }
+}
+
+/* ==========================================
+   NAVBAR สไตล์ iOS: แถบกระจกโปร่งลอยมุมมน (ให้เข้าชุดกับแผง sidebar) · ข้อมูลระบบเป็นแคปซูล · ปุ่มกลม
+   ========================================== */
+@media (min-width: 768px) {
+    #app-navbar {
+        margin: 12px 12px 0 12px;
+        height: 64px;
+        border-radius: 24px;
+        background-color: color-mix(in srgb, var(--color-canvas-elevated) 72%, transparent);
+        box-shadow: inset 0 0 0 1px var(--color-divider-soft);
+    }
+}
+
+/* ตัวคั่น "|" ไม่ต้องใช้แล้ว แต่ละรายการเป็นแคปซูลของตัวเอง (ไม่แตะ display ของรายการ — บางตัวซ่อนบนจอเล็กด้วย hidden lg:flex) */
+#navbar-global-info > [aria-hidden="true"] {
+    display: none !important;
+}
+
+#navbar-global-info > span:not([aria-hidden]) {
+    background-color: var(--color-divider-soft);
+    border-radius: 9999px;
+    padding: 6px 12px;
+}
+
+#app-navbar #toggle-sidebar,
+#app-navbar #btn-theme-toggle {
+    width: 40px;
+    height: 40px;
+    border-radius: 9999px;
+    background-color: var(--color-divider-soft);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.15s ease, transform 0.1s ease, color 0.15s ease;
+}
+
+#app-navbar #toggle-sidebar:active,
+#app-navbar #btn-theme-toggle:active {
+    transform: scale(0.92);
+}
+
+#app-navbar #topbar-user-name {
+    font-size: 16px;
+    font-weight: 600;
+}
+
+#sidebar .nav-section-header {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: none;
+    letter-spacing: 0.02em;
+    color: var(--color-body-muted);
+    padding-left: 12px;
+}
+
+#sidebar .nav-menu-item {
+    border-radius: 12px;
+}
+
+#sidebar .nav-menu-item .sidebar-text {
+    font-size: 15px;
+}
+
+#sidebar #logout-btn {
+    background-color: var(--color-divider-soft);
+    border-radius: 12px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+#sidebar #logout-btn:hover {
+    background-color: color-mix(in srgb, var(--color-divider-soft) 160%, transparent);
+}
+
+#sidebar #logout-btn:active {
+    transform: scale(0.98);
 }
 
 /* ==========================================
@@ -243,6 +332,13 @@
 
 ::-webkit-scrollbar-thumb:hover {
     background: var(--color-line-strong);
+}
+
+/* พื้นหลังสุดของหน้า = สี canvas ของธีม (ดำสนิทในโหมดมืด)
+   ไม่ตั้งไว้ Chrome จะใช้สีพื้นเริ่มต้นของโหมดมืด (#121212) ซึ่งโผล่ตรงช่องรอบแผง sidebar ที่ลอยอยู่ */
+html,
+body {
+    background-color: var(--color-canvas);
 }
 
 /* สำหรับ Firefox */
@@ -355,4 +451,379 @@ html {
 .is-drag-scrolling * {
     cursor: grabbing !important;
     user-select: none;
+}
+
+/* ==========================================================================
+   หน้าต่างชำระเงิน (#confirm-price-modal) สไตล์ iOS
+   - แผ่น sheet มุมโค้งใหญ่ · กลุ่มข้อมูลแบบ inset grouped (พื้นเทาเข้ม มุมโค้ง ไม่มีเส้นขอบ)
+   - ช่องกรอกเป็นพื้นเข้มกว่ากลุ่ม · วิธีชำระเงินเป็น segmented control
+   - ฝั่งขวา: ฟอร์มเลื่อนได้ + แถบสรุปยอด/ปุ่มชำระเงินติดล่างตลอด
+   ใช้ id นำหน้าเพื่อชนะคลาส Tailwind (bg-*, rounded-*) และ elev-* โดยไม่ต้องใช้ !important
+   ========================================================================== */
+#confirm-price-modal {
+    --ip-sheet: var(--color-canvas-elevated);
+    --ip-group: #2c2c2e;
+    --ip-field: #1c1c1e;
+    --ip-sep: rgba(255, 255, 255, 0.08);
+    --ip-green: #30d158;
+    --ip-on-green: #04260d;
+    background-color: rgba(0, 0, 0, 0.45);
+    -webkit-backdrop-filter: blur(18px) saturate(1.6);
+    backdrop-filter: blur(18px) saturate(1.6);
+}
+
+:root[data-theme="light"] #confirm-price-modal {
+    --ip-sheet: #f2f2f7;
+    --ip-group: #ffffff;
+    --ip-field: #f2f2f7;
+    --ip-sep: rgba(0, 0, 0, 0.08);
+    --ip-green: #34c759;
+    --ip-on-green: #ffffff;
+    background-color: rgba(0, 0, 0, 0.25);
+}
+
+@media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) #confirm-price-modal {
+        --ip-sheet: #f2f2f7;
+        --ip-group: #ffffff;
+        --ip-field: #f2f2f7;
+        --ip-sep: rgba(0, 0, 0, 0.08);
+        --ip-green: #34c759;
+        --ip-on-green: #ffffff;
+        background-color: rgba(0, 0, 0, 0.25);
+    }
+}
+
+/* แผ่น sheet */
+#confirm-price-modal .modal-content {
+    background-color: var(--ip-sheet);
+    border-radius: 28px;
+    border: 0;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55), inset 0 0 0 1px var(--ip-sep);
+    overflow: hidden;
+}
+
+/* หัวข้อ + ปุ่มปิดเป็นวงกลมเทา (iOS ไม่ใช้ปุ่มปิดสีแดง) */
+#confirm-price-modal .modal-content > div:first-child {
+    padding: 20px 24px 12px;
+}
+
+#confirm-price-modal .modal-content h3 {
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+
+#confirm-price-modal #close-price-modal-btn {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 9999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--ip-group);
+    color: var(--color-body-muted);
+    transition: transform 0.1s ease, background-color 0.15s ease;
+}
+
+#confirm-price-modal #close-price-modal-btn:hover {
+    color: var(--color-ink);
+}
+
+#confirm-price-modal #close-price-modal-btn:active {
+    transform: scale(0.92);
+}
+
+#confirm-price-modal #close-price-modal-btn i {
+    font-size: 15px;
+}
+
+/* ลบกรอบ/เงา elev-* ทั้งหมดในหน้าต่างนี้ แล้วใช้พื้นต่างระดับแทนเส้นขอบ */
+#confirm-price-modal .elev-chip,
+#confirm-price-modal .elev-card,
+#confirm-price-modal .elev-field {
+    box-shadow: none;
+    border-color: transparent;
+}
+
+/* ฝั่งซ้าย: ไม่มีกล่องเทาครอบ รายการสินค้าเป็นการ์ดลอยบนพื้น sheet */
+#confirm-price-modal .modal-content > div:nth-child(2) > .elev-chip {
+    background-color: transparent;
+    padding: 0;
+    border-radius: 0;
+}
+
+#confirm-price-list > .elev-card {
+    background-color: var(--ip-group);
+    border-radius: 20px;
+    padding: 16px;
+}
+
+#confirm-price-list .elev-chip {
+    background-color: var(--ip-field);
+    border-radius: 9999px;
+}
+
+#confirm-price-list .modal-warranty-select {
+    background-color: var(--ip-field);
+    border-radius: 12px;
+    padding: 10px 14px;
+}
+
+#confirm-price-list .modal-item-price-input {
+    font-size: 26px;
+    letter-spacing: -0.01em;
+}
+
+/* ฝั่งขวา: ส่วนฟอร์มที่เลื่อนได้ (ซ่อนแถบเลื่อนให้เหมือน iOS) */
+#confirm-price-modal .ios-pay-scroll {
+    scrollbar-width: none;
+}
+
+#confirm-price-modal .ios-pay-scroll::-webkit-scrollbar {
+    display: none;
+}
+
+/* กลุ่มข้อมูล (inset grouped) */
+#confirm-price-modal .ios-pay-scroll > .elev-chip,
+#confirm-price-modal .ios-pay-scroll > #pos-deposit-section {
+    background-color: var(--ip-group);
+    border-radius: 20px;
+    padding: 16px;
+}
+
+/* ช่องกรอก/ช่องเลือก = พื้นเข้มกว่ากลุ่ม มุมโค้งเต็ม ไม่มีเส้นขอบ */
+#confirm-price-modal .ios-pay-scroll input:not([type="checkbox"]):not([type="file"]),
+#confirm-price-modal .ios-pay-scroll select:not(.sr-only),
+#confirm-price-modal #pos-member-search {
+    background-color: var(--ip-field);
+    border-radius: 12px;
+    border-color: transparent;
+}
+
+#confirm-price-modal .ios-pay-scroll input:not([type="checkbox"]):not([type="file"]) {
+    min-height: 44px;
+}
+
+/* แผงย่อยในกลุ่ม (เช่น ยอดดาวน์ไฟแนนซ์) */
+#confirm-price-modal .ios-pay-scroll .elev-chip .elev-chip {
+    background-color: var(--ip-field);
+    border-radius: 14px;
+}
+
+#confirm-price-modal .ios-pay-scroll .elev-chip .elev-chip input:not([type="checkbox"]) {
+    background-color: var(--ip-group);
+}
+
+/* ปุ่ม "เพิ่มสมาชิกใหม่" เป็นแคปซูล */
+#confirm-price-modal #btn-pos-add-member {
+    background-color: var(--ip-field);
+    border-radius: 9999px;
+    padding: 7px 14px;
+    font-weight: 600;
+}
+
+/* วิธีชำระเงิน = segmented control (ไม่ผูกกับคลาสสีที่ JS เขียนทับ ใช้ aria-pressed แทน) */
+#confirm-price-modal #pos-payment-method-group,
+#confirm-price-modal #pos-proof-kind-group {
+    gap: 2px;
+    padding: 3px;
+    border-radius: 12px;
+    background-color: var(--ip-field);
+}
+
+#confirm-price-modal .pos-payment-toggle-btn,
+#confirm-price-modal .pos-proof-kind-btn {
+    background-color: transparent;
+    color: var(--color-body-muted);
+    border-radius: 9px;
+    box-shadow: none;
+    font-weight: 600;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+#confirm-price-modal .pos-payment-toggle-btn:hover,
+#confirm-price-modal .pos-proof-kind-btn:hover {
+    color: var(--color-ink);
+    box-shadow: none;
+}
+
+#confirm-price-modal .pos-payment-toggle-btn[aria-pressed="true"],
+#confirm-price-modal .pos-proof-kind-btn[aria-pressed="true"] {
+    background-color: var(--color-primary);
+    color: var(--color-on-primary);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+/* ปุ่ม + แนบรูปหลักฐาน */
+#confirm-price-modal #pos-proof-add-btn {
+    background-color: var(--ip-field);
+    border-radius: 14px;
+}
+
+/* แถบล่างติดตลอด: สรุปยอด + ปุ่มชำระเงิน */
+#confirm-price-modal .ios-pay-footer {
+    flex-shrink: 0;
+    background-color: var(--ip-group);
+    border-radius: 20px;
+    padding: 14px 16px 16px;
+}
+
+#confirm-price-modal .ios-pay-footer > .elev-chip {
+    background-color: transparent;
+    padding: 0;
+    margin-bottom: 12px;
+    border-radius: 0;
+}
+
+#confirm-price-modal .ios-pay-footer .border-line {
+    border-color: var(--ip-sep);
+}
+
+#confirm-price-modal #modal-total-display {
+    font-size: 28px;
+    letter-spacing: -0.02em;
+}
+
+#confirm-price-modal #payment-status-badge {
+    border-radius: 9999px;
+    padding: 4px 12px;
+    font-weight: 600;
+    text-transform: none;
+    letter-spacing: 0;
+    border: 0;
+    box-shadow: none;
+    --tw-ring-shadow: 0 0 #0000;
+}
+
+/* ปุ่มชำระเงิน: เขียว iOS มุมโค้ง กดแล้วยุบเล็กน้อย */
+#confirm-price-modal #confirm-price-checkout-btn {
+    background-color: var(--ip-green);
+    color: var(--ip-on-green);
+    border-radius: 16px;
+    padding: 15px 0;
+    font-size: 17px;
+    font-weight: 700;
+    transition: transform 0.1s ease, filter 0.15s ease, opacity 0.15s ease;
+}
+
+#confirm-price-modal #confirm-price-checkout-btn:hover {
+    filter: brightness(1.06);
+}
+
+#confirm-price-modal #confirm-price-checkout-btn:active {
+    transform: scale(0.98);
+}
+
+#confirm-price-modal #confirm-price-checkout-btn:disabled {
+    opacity: 0.4;
+}
+
+/* ==========================================================================
+   หน้าต่างชำระเงิน: ปรับเป็น 1 คอลัมน์ (สินค้า -> ลูกค้า -> ส่วนลด/วิธีชำระ -> หลักฐาน)
+   เลื่อนทั้งหน้าต่างพร้อมกัน แถบสรุปยอด + ปุ่มชำระเงินลอยติดล่างตลอด
+   (ต้องใช้ !important เพราะความกว้าง/ทิศทางถูกกำหนดด้วย inline style และคลาส lg:flex-row)
+   ========================================================================== */
+#confirm-price-modal .modal-content {
+    width: 560px !important;
+    max-width: 100%;
+    height: 90vh;
+}
+
+#confirm-price-modal .modal-content > div:nth-child(2) {
+    flex-direction: column !important;
+    overflow-y: auto !important;
+    gap: 16px;
+    padding: 4px 24px 24px;
+    scrollbar-width: none;
+}
+
+#confirm-price-modal .modal-content > div:nth-child(2)::-webkit-scrollbar {
+    display: none;
+}
+
+#confirm-price-modal .modal-content > div:nth-child(2) > .elev-chip {
+    flex: none;
+    overflow: visible;
+}
+
+#confirm-price-modal .modal-content > div:nth-child(2) > .elev-chip > div {
+    overflow: visible;
+}
+
+#confirm-price-modal .ios-pay-right {
+    width: 100% !important;
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    overflow: visible;
+}
+
+#confirm-price-modal .ios-pay-scroll {
+    overflow: visible;
+    flex: none;
+    padding-bottom: 0;
+}
+
+#confirm-price-modal .ios-pay-footer {
+    position: sticky;
+    bottom: -24px;
+    z-index: 5;
+    margin: 0 -8px -8px;
+    padding: 16px 20px 20px;
+    border-radius: 24px;
+    box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.35), inset 0 0 0 1px var(--ip-sep);
+}
+
+/* แก้: ปุ่ม active ใน segmented ถูกกฎ ".elev-chip .elev-chip" (พื้นช่องกรอก) ทับจนไม่เป็นสีเหลือง
+   เพิ่มความจำเพาะให้ชนะ + แถบสรุปยอดไม่ล็อกติดล่างอีกแล้ว ให้เลื่อนไปพร้อมเนื้อหา */
+#confirm-price-modal .ios-pay-scroll .pos-payment-toggle-btn.elev-chip,
+#confirm-price-modal .ios-pay-scroll .pos-proof-kind-btn.elev-chip {
+    background-color: transparent;
+    color: var(--color-body-muted);
+    border-radius: 9px;
+}
+
+#confirm-price-modal .ios-pay-scroll .pos-payment-toggle-btn.elev-chip[aria-pressed="true"],
+#confirm-price-modal .ios-pay-scroll .pos-proof-kind-btn.elev-chip[aria-pressed="true"] {
+    background-color: var(--color-primary);
+    color: var(--color-on-primary);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+#confirm-price-modal .ios-pay-footer {
+    position: static;
+    margin: 0;
+    box-shadow: none;
+}
+
+/* เลขขั้นตอน (1-4) หน้าหัวข้อในหน้าต่างชำระเงิน — วงกลมเหลือง เหมือนหน้าจ่ายออกสินค้า */
+#confirm-price-modal .ios-step {
+    width: 24px;
+    height: 24px;
+    border-radius: 9999px;
+    background-color: var(--color-primary);
+    color: var(--color-on-primary);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+/* การ์ดสินค้าในหน้าต่างชำระเงิน: แนวนอนแบบเดียวกับการ์ดหน้าขาย (บล็อกสีซ้าย + ข้อมูลขวา) */
+#confirm-price-list > .ios-item-card {
+    padding: 10px;
+    border-radius: 24px;
+    gap: 16px;
+}
+
+#confirm-price-list .ios-item-swatch {
+    width: 132px;
+    min-height: 150px;
+    align-self: stretch;
 }
