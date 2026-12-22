@@ -111,10 +111,36 @@
            </p>`
         : '';
 
+    // ผลค้นหาล่าสุด — ไว้ให้ปุ่มส่งออก
+    let mvLastData = null;
+
+    // ส่งออกประวัติการเคลื่อนไหวของสินค้าที่ค้นอยู่เป็น Excel / PDF
+    if (window.bindExportMenu) window.bindExportMenu('movement-export-wrap', (format) => {
+        const d = mvLastData;
+        const list = (d && d.movements) || [];
+        const p = (d && d.product) || {};
+        const label = [p.name, p.capacity, p.color].filter(Boolean).join(' ');
+        window.exportTableData(format, {
+            title: `ประวัติการเคลื่อนไหวสินค้า${label ? ' ' + label : ''}${d && d.is_imei_search ? ' IMEI ' + d.searched_query : ''}`,
+            fileName: `ประวัติการเคลื่อนไหวสินค้า_${p.product_code || ''}`,
+            sheetName: 'การเคลื่อนไหว',
+            header: ['วันที่-เวลา', 'รายการ', 'จากสาขา', 'ไปยังสาขา', 'เลขที่เอกสาร', 'IMEI', 'จำนวน', 'ใช้เวลาขนส่ง (ชม.)', 'ผู้ทำรายการ'],
+            numCols: [6, 7],
+            rows: list.map(m => {
+                const dt = new Date(m.created_at);
+                return [isNaN(dt) ? '' : dt.toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' }), m.action || '',
+                    (m.from_branch && m.from_branch.name) || '', (m.to_branch && m.to_branch.name) || '', m.reference_no || '',
+                    m.imei || (d.is_imei_search ? d.searched_query : '') || '', Number(m.quantity) || '',
+                    m.transit_hours ? Number(Number(m.transit_hours).toFixed(1)) : '', (m.created_by && m.created_by.name) || ''];
+            })
+        });
+    });
+
     function renderMovementResult(data) {
         if (movementEmptyState) movementEmptyState.classList.add('hidden');
         if (movementResultArea) movementResultArea.classList.remove('hidden');
 
+        mvLastData = data;
         const p = data.product || {};
         document.getElementById('mov-product-name').textContent = p.name || '-';
         document.getElementById('mov-product-code').textContent = p.product_code || '-';

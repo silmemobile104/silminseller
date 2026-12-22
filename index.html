@@ -52,7 +52,7 @@
          ที่เหลือปล่อยให้โหลดตามที่ CSS สั่ง เพื่อไม่ให้แย่ง bandwidth ตอนเปิดหน้าแรก -->
     <link rel="preload" as="font" type="font/woff2" crossorigin href="vendor/fonts/sarabun-thai-400.woff2">
     <link rel="preload" as="font" type="font/woff2" crossorigin href="vendor/fonts/sarabun-thai-700.woff2">
-    <link rel="stylesheet" href="style.css?v=27">
+    <link rel="stylesheet" href="style.css?v=28">
 
 </head>
 
@@ -467,6 +467,11 @@
                         <i class="fa-solid fa-hand-holding-dollar text-body-muted w-5 text-center text-xl"></i>
                         <span class="sidebar-text ml-3 font-medium">บริษัทจัดไฟแนนซ์</span>
                         <span class="settings-nav-count sidebar-text ml-auto text-[10px] font-bold opacity-70"></span>
+                    </a>
+                    <a href="#" id="nav-partners" data-tooltip="คู่ค้า"
+                        class="flex items-center px-3 py-3 rounded-xl text-body-muted hover:bg-field/50 hover:text-ink transition-all group nav-menu-item">
+                        <i class="bi bi-people text-body-muted w-5 text-center text-xl"></i>
+                        <span class="sidebar-text ml-3 font-medium">คู่ค้า</span>
                     </a>
                 </div>
 
@@ -1103,6 +1108,10 @@
                 <!-- VIEW: ตรวจสอบออเดอร์ (Order Verification — ฝ่ายบัญชี) -->
                 <!-- เนื้อหาอยู่ที่ views/order-verification.html โหลดแบบ dynamic ผ่าน loadPageView('order-verification') (ดู switchView case 'order-verification') -->
                 <div id="view-order-verification" class="hidden space-y-8 animate-fade-in">
+                </div>
+
+                <!-- VIEW: คู่ค้า (Partners) — เนื้อหาอยู่ที่ views/partners.html โหลดแบบ dynamic ผ่าน loadPageView('partners') -->
+                <div id="view-partners" class="hidden space-y-8 animate-fade-in">
                 </div>
 
                 <!-- VIEW: จัดการไฟแนนซ์ (Finance Companies) -->
@@ -3965,6 +3974,28 @@
                             </div>
                         </div>
 
+                        <!-- VAT Field: ราคาในบิลรวม VAT อยู่แล้ว ตัวเลือกนี้แค่แยกยอดภาษีออกมา ไม่เปลี่ยนยอดที่ลูกค้าจ่าย -->
+                        <div>
+                            <label class="text-sm font-bold text-ink mb-2 flex items-center gap-2" id="pos-vat-label">
+                                ภาษีมูลค่าเพิ่ม (VAT)
+                            </label>
+                            <input type="hidden" id="modal-pos-vat-type" value="NO_VAT">
+                            <div id="pos-vat-group" class="flex gap-2 rounded-lg" role="group" aria-labelledby="pos-vat-label">
+                                <button type="button" data-value="NO_VAT" aria-pressed="true"
+                                    class="elev-chip pos-vat-toggle-btn flex-1 py-2.5 rounded-sm text-sm font-bold transition-all flex items-center justify-center gap-2 cursor-pointer bg-primary text-on-primary ring-1 ring-accent-ink">
+                                    ไม่มี VAT
+                                </button>
+                                <button type="button" data-value="VAT_0" aria-pressed="false"
+                                    class="elev-chip pos-vat-toggle-btn flex-1 py-2.5 rounded-sm text-sm font-bold transition-all flex items-center justify-center gap-2 cursor-pointer bg-surface-tile-2 text-body-muted hover:text-ink hover:ring-1 hover:ring-hairline">
+                                    VAT 0%
+                                </button>
+                                <button type="button" data-value="VAT_7" aria-pressed="false"
+                                    class="elev-chip pos-vat-toggle-btn flex-1 py-2.5 rounded-sm text-sm font-bold transition-all flex items-center justify-center gap-2 cursor-pointer bg-surface-tile-2 text-body-muted hover:text-ink hover:ring-1 hover:ring-hairline">
+                                    VAT 7%
+                                </button>
+                            </div>
+                        </div>
+
                         <!-- Payment Type Field -->
                         <div>
                             <label class="text-sm font-bold text-ink mb-2 flex items-center gap-2">
@@ -4192,6 +4223,10 @@
                             <div class="flex justify-between text-sm text-body-muted">
                                 <span>ส่วนลดท้ายบิล</span>
                                 <span id="modal-discount-display" class="text-ink font-mono font-medium">฿0.00</span>
+                            </div>
+                            <div id="modal-vat-row" class="hidden justify-between text-sm text-body-muted">
+                                <span id="modal-vat-label">VAT 7% (รวมในราคาแล้ว)</span>
+                                <span id="modal-vat-display" class="text-ink font-mono font-medium">฿0.00</span>
                             </div>
                             <div id="modal-applied-deposit-row"
                                 class="hidden justify-between text-sm text-body-muted animate-fade-in">
@@ -5062,7 +5097,7 @@
             class="elev-modal modal-content relative w-[95%] md:w-[720px] max-h-[90vh] overflow-y-auto flex flex-col p-8 bg-elevated rounded-2xl transform scale-95 transition-transform duration-300">
             <!-- Header -->
             <div class="flex items-center justify-between mb-6 pb-2 border-b border-hairline">
-                <h4 class="text-lg font-medium text-ink flex items-center gap-2">
+                <h4 id="deposit-details-title" class="text-lg font-medium text-ink flex items-center gap-2">
                     <i class="fa-solid fa-circle-info text-accent-ink"></i> รายละเอียดใบมัดจำสินค้า
                 </h4>
                 <button aria-label="ปิด" id="btn-close-deposit-details" type="button"
@@ -5121,6 +5156,20 @@
                         <span class="text-ink text-xs font-medium block mb-1">ผู้ทำรายการ / สาขา</span>
                         <span id="detail-deposit-sender" class="text-xs text-ink/70">-</span>
                     </div>
+                </div>
+
+                <!-- แก้ไขข้อมูลใบมัดจำ — แสดงเฉพาะโหมดจัดการ (ปุ่มดินสอ) ของใบที่ยัง "รอดำเนินการ" -->
+                <div id="detail-action-edit-section" class="elev-field bg-field rounded-xl p-5 flex flex-wrap items-center justify-between gap-3 hidden">
+                    <div class="min-w-0">
+                        <h5 class="text-sm font-medium text-ink flex items-center gap-2">
+                            <i class="fa-solid fa-pen text-accent-ink"></i> แก้ไขข้อมูลใบมัดจำ
+                        </h5>
+                        <p class="text-xs text-ink/70 mt-1">แก้ลูกค้า สินค้า IMEI ราคา ยอดมัดจำ วิธีชำระ วันนัดรับ และหมายเหตุ</p>
+                    </div>
+                    <button type="button" id="btn-detail-edit-deposit"
+                        class="px-5 py-2.5 rounded-xl bg-primary text-on-primary text-sm font-bold hover:bg-primary-pressed transition-colors flex items-center gap-2 shrink-0">
+                        <i class="fa-solid fa-pen"></i> แก้ไขข้อมูล
+                    </button>
                 </div>
 
                 <!-- ส่งมอบเครื่อง — แสดงเฉพาะรายการที่ยัง "รอดำเนินการ" -->
@@ -5411,6 +5460,10 @@
                         <span class="text-body-muted">ส่วนลด</span>
                         <span id="transaction-detail-discount" class="font-mono font-semibold text-amber-400">฿0.00</span>
                     </div>
+                    <div id="detail-vat-row" class="flex items-center justify-between gap-3">
+                        <span class="text-body-muted">VAT</span>
+                        <span id="transaction-detail-vat" class="font-mono text-ink">ไม่มี VAT</span>
+                    </div>
                     <div id="detail-deposit-row" class="hidden items-center justify-between gap-3">
                         <span class="text-body-muted">หักเงินมัดจำ</span>
                         <span id="transaction-detail-deposit" class="font-mono font-semibold text-amber-400">฿0.00</span>
@@ -5484,16 +5537,154 @@
                 </div>
             </div>
             <!-- Footer -->
+            <!-- Footer: หน้าต่างนี้เป็น "ดูอย่างเดียว" — ยกเลิก/พิมพ์ซ้ำ/แก้ไขอยู่ในหน้าต่างจัดการบิล (ไอคอนดินสอ) -->
             <div class="p-6 pt-4 flex flex-col sm:flex-row gap-3 border-t border-hairline">
-                <button id="btn-cancel-transaction"
+                <button id="btn-view-receipt-rc" type="button"
+                    class="elev-chip flex-1 py-3.5 px-6 whitespace-nowrap bg-primary hover:bg-primary-pressed text-on-primary font-bold rounded-pill flex items-center justify-center gap-2 transition-all active:scale-95">
+                    <i class="fa-solid fa-file-invoice"></i> ดูใบเสร็จรับเงิน </button>
+            </div>
+        </div>
+    </div>
+    <!-- TRANSACTION MANAGE/EDIT MODAL (ไอคอนดินสอในประวัติการขาย) -->
+    <div id="modal-transaction-edit" style="z-index:90;"
+        class="fixed inset-0 flex items-center justify-center backdrop-blur-[20px] backdrop-saturate-[1.8] opacity-0 pointer-events-none transition-all duration-300 p-4">
+        <div
+            class="modal-content relative w-full max-w-2xl max-h-[90vh] bg-canvas-elevated rounded-lg flex flex-col transform scale-95 transition-transform duration-300">
+            <button aria-label="ปิด" id="close-transaction-edit-btn" type="button"
+                class="absolute top-4 right-4 z-10 text-red-500 hover:text-red-400 transition-colors">
+                <i class="fa-solid fa-xmark text-xl"></i>
+            </button>
+            <div tabindex="0" class="flex-1 overflow-y-auto p-6 space-y-5">
+                <h3 class="text-xl font-bold text-ink pr-8">
+                    <span class="text-sm font-medium text-body-muted">จัดการบิลเลขที่</span>
+                    <span id="tx-edit-receipt" class="font-mono"></span>
+                </h3>
+
+                <!-- รายการสินค้า (ดูอย่างเดียว) -->
+                <div class="bg-surface-chip rounded-md p-4 text-sm">
+                    <p class="text-xs font-semibold text-body-muted mb-2">รายการสินค้า (แก้ไม่ได้ เพราะกระทบสต็อก)</p>
+                    <div id="tx-edit-items" class="space-y-1 text-ink"></div>
+                    <p class="text-xs text-body-muted mt-2">ถ้าขายผิดเครื่อง ให้ยกเลิกบิลแล้วขายใหม่ สต็อกจะถูกคืนให้อัตโนมัติ</p>
+                </div>
+
+                <!-- สมาชิก -->
+                <div class="space-y-2">
+                    <label for="tx-edit-member-search" class="text-sm font-bold text-ink">สมาชิก / ลูกค้า</label>
+                    <div id="tx-edit-member-current" class="flex items-center justify-between gap-3 bg-surface-chip rounded-sm px-4 py-3 text-sm text-ink">
+                        <span id="tx-edit-member-name" class="truncate">ไม่ระบุสมาชิก</span>
+                        <button type="button" id="tx-edit-member-clear" class="text-xs text-body-muted hover:text-red-400 shrink-0">ลบสมาชิกออกจากบิล</button>
+                    </div>
+                    <div class="relative">
+                        <input type="text" id="tx-edit-member-search" autocomplete="off"
+                            placeholder="ค้นหาสมาชิกใหม่ (ชื่อ, เบอร์โทร, เลขบัตรประชาชน)"
+                            class="elev-chip w-full bg-surface-tile-2 rounded-sm px-4 py-3 text-ink text-sm focus:outline-none focus:ring-2 focus:ring-accent-ink transition-all placeholder-ink-muted-48">
+                        <div id="tx-edit-member-results" tabindex="0"
+                            class="elev-chip absolute left-0 right-0 top-full mt-2 bg-field rounded-lg z-[100] hidden max-h-60 overflow-y-auto divide-y divide-line"></div>
+                    </div>
+                </div>
+
+                <!-- VAT / ส่วนลด / ค่าธรรมเนียม -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div class="space-y-2">
+                        <label for="tx-edit-vat" class="text-sm font-bold text-ink">ภาษีมูลค่าเพิ่ม (VAT)</label>
+                        <select id="tx-edit-vat" class="elev-chip w-full bg-surface-tile-2 rounded-sm px-4 py-3 text-ink text-sm focus:outline-none focus:ring-2 focus:ring-accent-ink">
+                            <option value="NO_VAT">ไม่มี VAT</option>
+                            <option value="VAT_0">VAT 0%</option>
+                            <option value="VAT_7">VAT 7% (รวมในราคาแล้ว)</option>
+                        </select>
+                    </div>
+                    <div class="space-y-2">
+                        <label for="tx-edit-discount" class="text-sm font-bold text-ink">ส่วนลด (บาท)</label>
+                        <input type="number" id="tx-edit-discount" min="0" step="1" value="0"
+                            class="elev-chip w-full bg-surface-tile-2 rounded-sm px-4 py-3 text-ink text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent-ink">
+                    </div>
+                    <div class="space-y-2">
+                        <label for="tx-edit-contract-fee" class="text-sm font-bold text-ink">ค่าใบสัญญา (บาท)</label>
+                        <input type="number" id="tx-edit-contract-fee" min="0" step="1" value="0"
+                            class="elev-chip w-full bg-surface-tile-2 rounded-sm px-4 py-3 text-ink text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent-ink">
+                    </div>
+                    <div class="space-y-2">
+                        <label for="tx-edit-icloud-fee" class="text-sm font-bold text-ink">ค่าบริการ iCloud (บาท)</label>
+                        <input type="number" id="tx-edit-icloud-fee" min="0" step="1" value="0"
+                            class="elev-chip w-full bg-surface-tile-2 rounded-sm px-4 py-3 text-ink text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent-ink">
+                    </div>
+                </div>
+
+                <!-- วิธีชำระเงิน -->
+                <div class="space-y-3">
+                    <label for="tx-edit-payment-type" class="text-sm font-bold text-ink">วิธีชำระเงิน</label>
+                    <select id="tx-edit-payment-type" class="elev-chip w-full bg-surface-tile-2 rounded-sm px-4 py-3 text-ink text-sm focus:outline-none focus:ring-2 focus:ring-accent-ink">
+                        <option value="ซื้อสด">ซื้อสด</option>
+                        <option value="จัดไฟแนนซ์">จัดไฟแนนซ์</option>
+                    </select>
+
+                    <div id="tx-edit-cash-block" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div class="space-y-2">
+                            <label for="tx-edit-cash" class="text-xs font-medium text-body-muted">รับเงินสด (บาท)</label>
+                            <input type="number" id="tx-edit-cash" min="0" step="1" value="0"
+                                class="elev-chip w-full bg-surface-tile-2 rounded-sm px-4 py-3 text-ink text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent-ink">
+                        </div>
+                        <div class="space-y-2">
+                            <label for="tx-edit-transfer" class="text-xs font-medium text-body-muted">รับเงินโอน (บาท)</label>
+                            <input type="number" id="tx-edit-transfer" min="0" step="1" value="0"
+                                class="elev-chip w-full bg-surface-tile-2 rounded-sm px-4 py-3 text-ink text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent-ink">
+                        </div>
+                    </div>
+
+                    <div id="tx-edit-finance-block" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div class="space-y-2 sm:col-span-2">
+                            <label for="tx-edit-finance-company" class="text-xs font-medium text-body-muted">บริษัทไฟแนนซ์</label>
+                            <select id="tx-edit-finance-company" class="elev-chip w-full bg-surface-tile-2 rounded-sm px-4 py-3 text-ink text-sm focus:outline-none focus:ring-2 focus:ring-accent-ink"></select>
+                        </div>
+                        <div class="space-y-2">
+                            <label for="tx-edit-down-cash" class="text-xs font-medium text-body-muted">เงินดาวน์ — สด (บาท)</label>
+                            <input type="number" id="tx-edit-down-cash" min="0" step="1" value="0"
+                                class="elev-chip w-full bg-surface-tile-2 rounded-sm px-4 py-3 text-ink text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent-ink">
+                        </div>
+                        <div class="space-y-2">
+                            <label for="tx-edit-down-transfer" class="text-xs font-medium text-body-muted">เงินดาวน์ — โอน (บาท)</label>
+                            <input type="number" id="tx-edit-down-transfer" min="0" step="1" value="0"
+                                class="elev-chip w-full bg-surface-tile-2 rounded-sm px-4 py-3 text-ink text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent-ink">
+                        </div>
+                        <div class="space-y-2">
+                            <label for="tx-edit-fee-cash" class="text-xs font-medium text-body-muted">ค่าธรรมเนียม — สด (บาท)</label>
+                            <input type="number" id="tx-edit-fee-cash" min="0" step="1" value="0"
+                                class="elev-chip w-full bg-surface-tile-2 rounded-sm px-4 py-3 text-ink text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent-ink">
+                        </div>
+                        <div class="space-y-2">
+                            <label for="tx-edit-fee-transfer" class="text-xs font-medium text-body-muted">ค่าธรรมเนียม — โอน (บาท)</label>
+                            <input type="number" id="tx-edit-fee-transfer" min="0" step="1" value="0"
+                                class="elev-chip w-full bg-surface-tile-2 rounded-sm px-4 py-3 text-ink text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent-ink">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- สรุปยอดใหม่ -->
+                <div class="flex items-center justify-between gap-4 bg-surface-chip rounded-md p-4 ring-1 ring-primary">
+                    <div>
+                        <p class="font-semibold text-ink leading-snug">ยอดสุทธิหลังแก้ไข</p>
+                        <p id="tx-edit-vat-summary" class="text-xs text-body-muted mt-0.5">ไม่มี VAT</p>
+                    </div>
+                    <span id="tx-edit-total" class="shrink-0 text-2xl font-bold text-primary font-mono">฿0.00</span>
+                </div>
+
+                <div class="space-y-2">
+                    <label for="tx-edit-reason" class="text-sm font-bold text-ink">เหตุผลที่แก้ไข <span class="text-red-400">*</span></label>
+                    <input type="text" id="tx-edit-reason" maxlength="200" autocomplete="off" placeholder="เช่น ลูกค้าขอเปลี่ยนเป็นออกบิลมี VAT"
+                        class="elev-chip w-full bg-surface-tile-2 rounded-sm px-4 py-3 text-ink text-sm focus:outline-none focus:ring-2 focus:ring-accent-ink placeholder-ink-muted-48">
+                </div>
+                <p id="tx-edit-error" class="hidden text-red-500 text-sm flex items-center gap-1.5"></p>
+            </div>
+            <div class="p-6 pt-4 flex flex-col sm:flex-row gap-3 border-t border-hairline">
+                <button id="btn-cancel-transaction" type="button"
                     class="elev-chip hidden py-3.5 px-5 whitespace-nowrap bg-red-500/10 hover:bg-red-500/20 text-red-400 ring-1 ring-red-500/30 font-semibold rounded-pill flex items-center justify-center gap-2 transition-all active:scale-95" style="flex:0 0 auto;">
                     <i class="fa-solid fa-ban"></i> ยกเลิกบิลขาย </button>
-                <button id="btn-view-receipt-rc" type="button"
-                    class="elev-chip flex-1 py-3.5 px-6 whitespace-nowrap bg-surface-chip hover:bg-field text-ink ring-1 ring-accent-ink/40 font-bold rounded-pill flex items-center justify-center gap-2 transition-all active:scale-95">
-                    <i class="fa-solid fa-file-invoice"></i> ดูใบเสร็จรับเงิน </button>
-                <button id="btn-reprint-receipt"
+                <button id="btn-reprint-receipt" type="button"
+                    class="elev-chip py-3.5 px-5 whitespace-nowrap bg-surface-chip hover:bg-field text-ink ring-1 ring-accent-ink/40 font-semibold rounded-pill flex items-center justify-center gap-2 transition-all active:scale-95" style="flex:0 0 auto;">
+                    <i class="fa-solid fa-print"></i> พิมพ์ซ้ำ </button>
+                <button id="btn-save-transaction-edit" type="button"
                     class="flex-1 py-3.5 px-6 whitespace-nowrap bg-primary hover:bg-primary-pressed text-on-primary font-bold rounded-pill flex items-center justify-center gap-2 transition-all active:scale-95">
-                    <i class="fa-solid fa-print"></i> พิมพ์ใบเสร็จซ้ำ (Reprint) </button>
+                    <i class="fa-solid fa-floppy-disk"></i> บันทึกการแก้ไข </button>
             </div>
         </div>
     </div>
@@ -5820,7 +6011,7 @@
     <!-- defer: ปล่อยให้ parse HTML จบก่อนค่อย execute
          ปลอดภัยเพราะทั้งไฟล์ห่ออยู่ใน DOMContentLoaded listener อยู่แล้ว
          และสคริปต์ defer จะ execute ก่อน event DOMContentLoaded ยิงเสมอ -->
-    <script defer src="script.js?v=apple_active_v355"></script>
+    <script defer src="script.js?v=apple_active_v376"></script>
     <script>
         // ลงทะเบียน Service Worker เพื่อแคช asset คงที่ (css/js/font/icon/รูป) ไว้ฝั่งเครื่อง
         // เข้าเว็บครั้งถัดไปเร็วขึ้นมาก โดยเฉพาะตอนเน็ตช้าหรือหลุดชั่วคราว — ดูรายละเอียดที่ sw.js

@@ -6747,21 +6747,13 @@
         </div>`;
     };
 
-    const renderArrivalTable = () => {
-        const tbody = document.getElementById('table-body-arrival-po');
-        const cardsWrap = document.getElementById('arrival-view-cards');
-        if (!tbody) return;
-
-        const listWrap = document.getElementById('arrival-view-list-wrap');
-        if (listWrap) listWrap.classList.toggle('hidden', arrivalViewMode !== 'list');
-        if (cardsWrap) cardsWrap.classList.toggle('hidden', arrivalViewMode !== 'card');
-
-        arRenderChips();
+    // ใบสั่งซื้อที่ผ่านตัวกรองปัจจุบัน — ใช้ทั้งวาดตารางและส่งออก
+    const arFilteredRows = () => {
         const f = arFilters();
         const startTs = f.start ? new Date(`${f.start}T00:00:00`).getTime() : null;
         const endTs = f.end ? new Date(`${f.end}T23:59:59`).getTime() : null;
 
-        const rows = _arrivalCache.filter(po => {
+        return _arrivalCache.filter(po => {
             if (f.status && po.status !== f.status) return false;
             if (f.branch && arBranchId(po) !== f.branch) return false;
             if (startTs || endTs) {
@@ -6774,6 +6766,19 @@
             return [po.po_number, po.supplier_name, arBranchOf(po), arItemsDesc(po)]
                 .filter(Boolean).join(' ').toLowerCase().includes(f.q);
         });
+    };
+
+    const renderArrivalTable = () => {
+        const tbody = document.getElementById('table-body-arrival-po');
+        const cardsWrap = document.getElementById('arrival-view-cards');
+        if (!tbody) return;
+
+        const listWrap = document.getElementById('arrival-view-list-wrap');
+        if (listWrap) listWrap.classList.toggle('hidden', arrivalViewMode !== 'list');
+        if (cardsWrap) cardsWrap.classList.toggle('hidden', arrivalViewMode !== 'card');
+
+        arRenderChips();
+        const rows = arFilteredRows();
 
         arSetText('arrival-result-count',
             _arrivalCache.length ? `แสดง ${rows.length} จาก ${_arrivalCache.length} รายการ` : '');
@@ -6823,6 +6828,22 @@
                     t = setTimeout(() => { _arrivalPage = 1; renderArrivalTable(); }, 200);
                 });
             }
+            // ส่งออกใบสั่งซื้อที่แสดงอยู่ (หลังกรอง ทุกหน้า) — 1 แถวต่อ 1 รายการสินค้า
+            window.bindExportMenu('arrival-export-wrap', (format) => {
+                const rows = [];
+                arFilteredRows().forEach(po => {
+                    const base = [po.po_number || '', po.supplier_name || '', arBranchOf(po), arDate(po.createdAt), arStatusConf(po.status).label];
+                    const items = po.items && po.items.length ? po.items : [null];
+                    items.forEach(i => rows.push([...base, i ? (i.product_name || '') : '', i ? Number(i.ordered_qty) || 0 : '']));
+                });
+                window.exportTableData(format, {
+                    title: 'แจ้งของถึงสาขา',
+                    sheetName: 'แจ้งของถึงสาขา',
+                    header: ['เลขที่ PO', 'Supplier', 'สาขา', 'วันที่สร้าง', 'สถานะ', 'สินค้า', 'จำนวนที่สั่ง'],
+                    numCols: [6],
+                    rows
+                });
+            });
             ['arrival-filter-status', 'arrival-filter-branch', 'arrival-filter-start', 'arrival-filter-end']
                 .forEach(id => {
                     const el = document.getElementById(id);

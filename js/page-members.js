@@ -160,6 +160,17 @@
     };
     window.loadMembers = loadMembers;
 
+    // ส่งออกรายชื่อสมาชิกที่แสดงอยู่ (หลังค้นหา) เป็น Excel / PDF — ไม่รวมรูปถ่าย
+    window.bindExportMenu('member-export-wrap', (format) => window.exportTableData(format, {
+        title: 'รายชื่อสมาชิก',
+        sheetName: 'สมาชิก',
+        header: ['เลขสมาชิก', 'ชื่อ-นามสกุล', 'เลขบัตรประชาชน', 'เบอร์โทร', 'ที่อยู่', 'รหัสไปรษณีย์', 'Facebook', 'LINE ID', 'แหล่งที่มา'],
+        rows: memberLastRendered.map(m => [
+            m.member_number || '', `${m.prefix || ''}${m.first_name || ''} ${m.last_name || ''}`.trim(), m.citizen_id || '',
+            m.phone || '', m.address || '', m.zipcode || '', m.facebook_name || '', m.line_id || '', m.referral_source || ''
+        ])
+    }));
+
     // ข้อมูลที่คำนวณร่วมกันระหว่างแถวตารางกับการ์ด — แยกออกมาครั้งเดียวเพื่อไม่ให้สองมุมมองเพี้ยนจากกัน
     const buildMemberCardData = (m) => {
         const fullName = `${m.prefix || ''} ${m.first_name || ''} ${m.last_name || ''}`.trim();

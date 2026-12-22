@@ -412,6 +412,23 @@
     if (viewCardBtn) viewCardBtn.addEventListener('click', () => applyViewMode('card'));
     syncViewButtons(_viewMode);
 
+    // ส่งออกผลค้นหาประกันที่แสดงอยู่ (หลังกรองสถานะ) เป็น Excel / PDF
+    window.bindExportMenu('warranty-export-wrap', (format) => {
+        const want = statusFilter ? statusFilter.value : '';
+        const rows = want ? _all.filter(i => statusOf(i).key === want) : _all;
+        window.exportTableData(format, {
+            title: 'เช็คประกันสินค้า',
+            sheetName: 'ประกันสินค้า',
+            header: ['สินค้า', 'IMEI', 'ลูกค้า', 'เบอร์โทร', 'สาขาที่ซื้อ', 'เลขที่ใบเสร็จ', 'วันที่ซื้อ', 'ระยะประกัน', 'วันหมดอายุ', 'วันคงเหลือ', 'สถานะ'],
+            numCols: [9],
+            rows: rows.map(i => {
+                const d = buildWarrantyRowData(i);
+                return [i.product_name || '', i.imei_sold || '', d.memberName, d.phone, d.branchName === '-' ? '' : d.branchName,
+                    i.receipt_number || '', dateTH(i.created_at), i.warranty_period || '', dateTH(i.warranty_expiry), d.st.days, d.st.label];
+            })
+        });
+    });
+
     // สถานะเริ่มต้นก่อนค้นหาครั้งแรก
     render();
 })();

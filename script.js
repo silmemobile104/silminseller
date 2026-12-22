@@ -173,7 +173,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // โหลดสคริปต์เฉพาะหน้า (js/page-<name>.js) แบบ dynamic ครั้งเดียว แล้ว cache ไว้
     // PAGE_SCRIPT_VERSION: บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน js/ เพื่อไม่ให้เบราว์เซอร์ใช้ของเก่าที่ cache ไว้
-    const PAGE_SCRIPT_VERSION = 'apple_active_v373';
+    const PAGE_SCRIPT_VERSION = 'apple_active_v401';
     const __loadedPageScripts = {};
     function loadPageScript(name) {
         if (__loadedPageScripts[name]) return __loadedPageScripts[name];
@@ -220,13 +220,66 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     window.ensureXlsxLoaded = ensureXlsxLoaded;
 
+    // ส่งออกตารางเป็น Excel / PDF — ใช้ร่วมทุกหน้า
+    // opts = { title, fileName (ไม่ต้องมีนามสกุล), sheetName, header: [..], rows: [[..]], numCols: [index คอลัมน์ตัวเลข] }
+    window.exportTableData = async function (format, opts) {
+        const { title, header, rows } = opts;
+        const toast = (m, t) => { if (typeof showToast === 'function') showToast(m, t); };
+        if (!rows || !rows.length) { toast('ไม่มีข้อมูลให้ส่งออก', 'error'); return; }
+        const stamp = new Date().toISOString().slice(0, 10);
+        const fileName = `${opts.fileName || title}_${stamp}`;
+        const numCols = new Set(opts.numCols || []);
+        if (format === 'pdf') {
+            const w = window.open('', '_blank');
+            if (!w) { toast('เบราว์เซอร์บล็อกหน้าต่างพิมพ์ กรุณาอนุญาตป๊อปอัป', 'error'); return; }
+            const th = header.map((h, i) => `<th class="${numCols.has(i) ? 'r' : ''}">${escHtml(h)}</th>`).join('');
+            const tr = rows.map(r => `<tr>${r.map((v, i) => `<td class="${numCols.has(i) ? 'r' : ''}">${escHtml(numCols.has(i) && typeof v === 'number' ? v.toLocaleString('th-TH') : v)}</td>`).join('')}</tr>`).join('');
+            w.document.write(`<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>${escHtml(fileName)}</title>
+<link rel="stylesheet" href="${location.origin}/vendor/fonts/fonts.css?v=2">
+<style>@page{size:A4 landscape;margin:10mm}body{font-family:'Sarabun','Prompt',sans-serif;color:#111;font-size:11px}
+h1{font-size:16px;margin:0 0 4px}p{margin:0 0 10px;color:#555}table{width:100%;border-collapse:collapse}
+th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}thead{display:table-header-group}tr{page-break-inside:avoid}.r{text-align:right}</style></head>
+<body><h1>${escHtml(title)}</h1><p>วันที่ ${escHtml(new Date().toLocaleDateString('th-TH'))} · ${rows.length} รายการ</p>
+<table><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table></body></html>`);
+            w.document.close();
+            const go = () => { w.focus(); w.print(); };
+            (w.document.fonts && w.document.fonts.ready ? w.document.fonts.ready : Promise.resolve()).then(() => setTimeout(go, 300));
+            return;
+        }
+        try {
+            await ensureXlsxLoaded();
+            const ws = XLSX.utils.aoa_to_sheet([header, ...rows]);
+            ws['!cols'] = header.map((h, i) => ({ wch: Math.min(40, Math.max(String(h).length + 2, ...rows.map(r => String(r[i] ?? '').length + 2))) }));
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, (opts.sheetName || 'ข้อมูล').slice(0, 31));
+            XLSX.writeFile(wb, `${fileName}.xlsx`);
+            toast(`ส่งออก ${rows.length} รายการเรียบร้อย`, 'success');
+        } catch (err) {
+            console.error(err);
+            toast('ส่งออกไม่สำเร็จ กรุณาลองใหม่', 'error');
+        }
+    };
+
+    // ผูกปุ่ม "ส่งออก" + เมนู (Excel / PDF) — wrap = element ที่ครอบปุ่มกับเมนู มี [data-export-btn] และ [data-export="xlsx|pdf"]
+    window.bindExportMenu = function (wrapId, handler) {
+        const wrap = document.getElementById(wrapId);
+        if (!wrap || wrap.dataset.bound) return;
+        wrap.dataset.bound = '1';
+        const btn = wrap.querySelector('[data-export-btn]');
+        const menu = wrap.querySelector('[data-export-menu]');
+        const setMenu = (open) => { menu.classList.toggle('hidden', !open); btn.setAttribute('aria-expanded', open); };
+        btn.addEventListener('click', (e) => { e.stopPropagation(); setMenu(menu.classList.contains('hidden')); });
+        menu.querySelectorAll('[data-export]').forEach(i => i.addEventListener('click', () => { setMenu(false); handler(i.dataset.export); }));
+        document.addEventListener('click', () => setMenu(false));
+    };
+
     // โหลด HTML เฉพาะหน้า (views/<name>.html) แบบ dynamic ครั้งเดียว แล้ว cache ไว้ — คู่กับ loadPageScript
     // ต้องเรียก loadPageView(name) ให้เสร็จก่อน loadPageScript(name) เสมอ เพราะสคริปต์หน้าบางไฟล์
     // (เช่น js/page-deposits.js, js/page-po-accounting.js) query DOM element ของ view นั้นทันทีตอนโหลด
     // ไม่ได้รอ init function ถ้า HTML ยังไม่ถูกแทรกเข้า DOM ก่อน ตัวแปรที่ query ไว้จะเป็น null ถาวร
     // ชื่อ name ต้องตรงกับชื่อที่ใช้ใน loadPageScript — ไฟล์เดียวอาจมีหลาย <div id="view-XXX"> รวมกัน
     // ถ้าหน้านั้นถูก share โดยสคริปต์เดียวกันหลาย view (ดูตาราง mapping ในแผน)
-    const VIEW_FRAGMENT_VERSION = 'v277'; // บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน views/
+    const VIEW_FRAGMENT_VERSION = 'v294'; // บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน views/
     const __loadedPageViews = {};
     function loadPageView(name) {
         if (__loadedPageViews[name]) return __loadedPageViews[name];
@@ -461,6 +514,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const navAccountTree = document.getElementById('nav-account-tree');
     const navOrderVerification = document.getElementById('nav-order-verification');
     const navFinanceCompanies = document.getElementById('nav-finance-companies');
+    const navPartners = document.getElementById('nav-partners');
     const navOtherEntries = document.getElementById('nav-other-entries');
     const navAccountBooks = document.getElementById('nav-account-books');
     const navAccountSummary = document.getElementById('nav-account-summary');
@@ -505,6 +559,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const viewAccountTree = document.getElementById('view-account-tree');
     const viewOrderVerification = document.getElementById('view-order-verification');
     const viewFinanceCompanies = document.getElementById('view-finance-companies');
+    const viewPartners = document.getElementById('view-partners');
     const viewOtherEntries = document.getElementById('view-other-entries');
     const viewAccountBooks = document.getElementById('view-account-books');
     const viewAccountSummary = document.getElementById('view-account-summary');
@@ -2420,6 +2475,7 @@ document.addEventListener('DOMContentLoaded', () => {
         setVisible(navAccountTree, permissions.manage_finance);
         setVisible(navOrderVerification, permissions.verify_orders);
         setVisible(navFinanceCompanies, permissions.verify_orders);
+        setVisible(navPartners, permissions.manage_settings);
         setVisible(navBranchInventory, permissions.view_branch_inventory);
         setVisible(navStockIssue, permissions.manage_stock);
         // ระบบเบิกสินค้าแยกสิทธิ์เป็น 3 ข้อ: แจ้งเบิก = request_stock · จัดการคำขอ = manage_stock_requests · รายการเตรียมส่ง = prepare_stock_requests
@@ -3534,7 +3590,7 @@ document.addEventListener('DOMContentLoaded', () => {
         'stock-request', 'stock-request-manage', 'stock-request-tech',
         'accessory-count', 'accessory-count-review',
         'accounting-settings', 'disbursement', 'pnl-config', 'balance-sheet-config', 'account-doc-links', 'account-tree', 'database',
-        'order-verification', 'finance-companies', 'other-entries', 'account-books', 'account-summary', 'pnl-report'
+        'order-verification', 'finance-companies', 'partners', 'other-entries', 'account-books', 'account-summary', 'pnl-report'
     ]);
     // อ่านชื่อ view จาก URL hash (เช่น #deposits) — คืนค่า null ถ้าไม่มีหรือไม่ใช่ view ที่รู้จัก
     const getViewFromHash = () => {
@@ -3591,6 +3647,7 @@ document.addEventListener('DOMContentLoaded', () => {
             'account-tree': 'manage_finance',
             'order-verification': 'verify_orders',
             'finance-companies': 'verify_orders',
+            'partners': 'manage_settings',
             'database': 'manage_database'
         };
 
@@ -3654,6 +3711,7 @@ document.addEventListener('DOMContentLoaded', () => {
             'account-tree': 'manage_finance',
             'order-verification': 'verify_orders',
             'finance-companies': 'verify_orders',
+            'partners': 'manage_settings',
             'database': 'manage_database'
         };
 
@@ -3732,7 +3790,7 @@ document.addEventListener('DOMContentLoaded', () => {
             viewAuditLogs, viewAccounting, viewDailySummary,
             viewStockAudit, viewStockAuditReview, viewDeposits, viewDepositHistory,
             viewAccountingSettings, viewDisbursement, viewPnlConfig, viewBalanceSheetConfig, viewAccountDocLinks, viewAccountTree, viewDatabase,
-            viewOrderVerification, viewFinanceCompanies, viewOtherEntries, viewAccountBooks, viewAccountSummary, viewPnlReport
+            viewOrderVerification, viewFinanceCompanies, viewPartners, viewOtherEntries, viewAccountBooks, viewAccountSummary, viewPnlReport
         ];
         views.forEach(view => {
             if (view) {
@@ -4044,6 +4102,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 await loadPageScript('finance-companies');
                 if (typeof loadFinanceCompanies === 'function') loadFinanceCompanies();
             }
+            else if (viewName === 'partners') {
+                activateView(viewPartners, navPartners);
+                await loadPageView('partners');
+                await loadPageScript('partners');
+                if (typeof initPartners === 'function') initPartners();
+            }
         } catch (err) {
             console.error(`switchView('${viewName}') failed:`, err);
             if (typeof showToast === 'function') {
@@ -4113,6 +4177,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (navOrderVerification) navOrderVerification.addEventListener('click', (e) => { e.preventDefault(); switchView('order-verification'); });
     if (navFinanceCompanies) navFinanceCompanies.style.display = 'none'; // Will be managed by applyPermissions
     if (navFinanceCompanies) navFinanceCompanies.addEventListener('click', (e) => { e.preventDefault(); switchView('finance-companies'); });
+    if (navPartners) navPartners.style.display = 'none'; // Will be managed by applyPermissions
+    if (navPartners) navPartners.addEventListener('click', (e) => { e.preventDefault(); switchView('partners'); });
 
     if (navDailySummary) navDailySummary.addEventListener('click', (e) => { e.preventDefault(); switchView('daily-summary'); });
     if (navStockAudit) navStockAudit.addEventListener('click', (e) => { e.preventDefault(); switchView('stock-audit'); });
@@ -6375,6 +6441,19 @@ document.addEventListener('DOMContentLoaded', () => {
         if (modalSubtotalDisplay) modalSubtotalDisplay.textContent = `฿${subtotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}`;
         if (modalDiscountDisplay) modalDiscountDisplay.textContent = `-฿${discount.toLocaleString(undefined, { minimumFractionDigits: 2 })}`;
 
+        // VAT: แสดงแถวสรุปเฉพาะเมื่อเลือก VAT 0% / 7% (ไม่มี VAT = ซ่อน)
+        const vatRow = document.getElementById('modal-vat-row');
+        if (vatRow) {
+            const vatType = getPosVatType();
+            const show = vatType !== 'NO_VAT';
+            vatRow.classList.toggle('hidden', !show);
+            vatRow.classList.toggle('flex', show);
+            const vatLabelEl = document.getElementById('modal-vat-label');
+            const vatDisplayEl = document.getElementById('modal-vat-display');
+            if (vatLabelEl) vatLabelEl.textContent = `${POS_VAT_LABELS[vatType]} (รวมในราคาแล้ว)`;
+            if (vatDisplayEl) vatDisplayEl.textContent = `฿${calcPosVatAmount(vatType, grandTotal).toLocaleString(undefined, { minimumFractionDigits: 2 })}`;
+        }
+
         // Applied Deposit Display Sync
         if (modalAppliedDepositRow) {
             if (depositVal > 0) {
@@ -6512,6 +6591,44 @@ document.addEventListener('DOMContentLoaded', () => {
         const cap = cart.reduce((sum, item) => sum + item.subtotal, 0) + contractFee + icloudFee;
         return Math.min(Math.max(0, raw), cap);
     };
+
+    // ===== VAT ในหน้าชำระเงิน =====
+    // ราคาในบิลรวม VAT อยู่แล้ว: เลือก VAT 7% = แยกยอดภาษีออกจากยอดสุทธิ (ยอด × 7/107) ไม่บวกเพิ่ม ยอดที่ลูกค้าจ่ายจึงไม่เปลี่ยน
+    const posVatInput = document.getElementById('modal-pos-vat-type');
+    const posVatButtons = Array.from(document.querySelectorAll('.pos-vat-toggle-btn'));
+    const POS_VAT_BASE = 'elev-chip pos-vat-toggle-btn flex-1 py-2.5 rounded-sm text-sm font-bold transition-all flex items-center justify-center gap-2 cursor-pointer';
+    const POS_VAT_LABELS = { NO_VAT: 'ไม่มี VAT', VAT_0: 'VAT 0%', VAT_7: 'VAT 7%' };
+
+    const getPosVatType = () => {
+        const v = posVatInput ? posVatInput.value : 'NO_VAT';
+        return POS_VAT_LABELS[v] ? v : 'NO_VAT';
+    };
+    const calcPosVatAmount = (vatType, total) =>
+        vatType === 'VAT_7' ? Math.round((Number(total) || 0) * 7 / 107 * 100) / 100 : 0;
+
+    const syncPosVatUI = () => {
+        const cur = getPosVatType();
+        posVatButtons.forEach(btn => {
+            const on = btn.dataset.value === cur;
+            // ตั้งคลาสทั้งชุดใหม่ ห้ามเติม/ถอดทีละตัว: bg-surface-tile-2 ประกาศหลัง bg-primary ใน tailwind.css ถ้าค้างอยู่ปุ่มที่เลือกจะไม่เป็นสีเหลือง
+            btn.className = `${POS_VAT_BASE} ${on
+                ? 'bg-primary text-on-primary ring-1 ring-accent-ink'
+                : 'bg-surface-tile-2 text-body-muted hover:text-ink hover:ring-1 hover:ring-hairline'}`;
+            btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+    };
+    syncPosVatUI(); // วาดสถานะเริ่มต้นตอนโหลด ไม่ต้องรอผู้ใช้กดก่อน
+    const resetPosVat = () => {
+        if (posVatInput) posVatInput.value = 'NO_VAT';
+        syncPosVatUI();
+    };
+    posVatButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+            if (posVatInput) posVatInput.value = btn.dataset.value;
+            syncPosVatUI();
+            updateModalTotals();
+        });
+    });
 
     if (posDiscount) {
         posDiscount.addEventListener('input', () => {
@@ -7079,6 +7196,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Reset ALL inputs in modal
         clearPosInlineErrors();
         if (posDiscount) posDiscount.value = '0';
+        resetPosVat();
 
         // Buy Cash detail resets
         if (modalCashAmount) modalCashAmount.value = '0';
@@ -7519,6 +7637,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 applied_deposit_id: appliedDepositId ? (appliedDepositId.value || null) : null,
                 applied_deposit_amount: depositVal,
                 discount_amount: discount,
+                vat_type: getPosVatType(),
+                vat_amount: calcPosVatAmount(getPosVatType(), total),
                 items: cart.map(item => ({
                     product_id: item.product_id,
                     product_name: item.product_name,
@@ -7571,6 +7691,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (paymentMethod) paymentMethod.value = 'ซื้อสด';
                 if (typeof syncPaymentToggleUI === 'function') syncPaymentToggleUI();
                 if (posDiscount) posDiscount.value = '0';
+                resetPosVat();
                 if (modalCashAmount) modalCashAmount.value = '0';
                 if (modalTransferAmount) modalTransferAmount.value = '0';
                 if (modalFinanceCompany) modalFinanceCompany.value = '';
@@ -8041,7 +8162,7 @@ document.addEventListener('DOMContentLoaded', () => {
     //    บัมพ์เลขนี้ทุกครั้งที่แก้ receipt-rc.html ไม่งั้นผู้ใช้จะยังเห็นใบเสร็จแบบเดิม
     const RECEIPT_RC_VERSION = 'v7';
     // เหตุผลเดียวกัน สำหรับใบเสร็จไฟล์แยก (receipt-template.html)
-    const RECEIPT_TEMPLATE_VERSION = 'v5';
+    const RECEIPT_TEMPLATE_VERSION = 'v6';
 
     // opts.autoPrint === false: เปิดดูอย่างเดียว ไม่เด้ง print dialog (หน้าใบเสร็จมีปุ่มพิมพ์ของตัวเอง)
     const openReceiptRcWindow = (txnData, opts = {}) => {

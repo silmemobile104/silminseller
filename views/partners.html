@@ -1,0 +1,241 @@
+<div id="view-partners">
+    <!-- [1] หัวหน้า — DESIGN.md ข้อ 11.2 -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div class="flex items-center gap-4">
+            <i class="hidden md:block bi bi-people text-ink w-5 text-2xl text-center"></i>
+            <h3 class="hidden md:block text-2xl text-ink">คู่ค้า</h3>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+            <button id="btn-pt-import" type="button"
+                class="px-4 py-2 bg-field hover:bg-skeleton text-ink font-medium rounded-xl transition-all flex items-center gap-2 w-fit cursor-pointer">
+                <i class="fa-solid fa-cloud-arrow-up"></i>
+                <p>นำเข้า Excel</p>
+            </button>
+            <button id="btn-pt-add" type="button"
+                class="px-4 py-2 bg-primary hover:bg-primary-pressed text-on-primary font-medium rounded-xl transition-all flex items-center gap-2 w-fit cursor-pointer">
+                <i class="fa-solid fa-plus"></i>
+                <p>เพิ่มคู่ค้า</p>
+            </button>
+        </div>
+    </div>
+
+    <!-- [2] การ์ดพาเนล — แถบควบคุม + ตัวนับ + ตาราง อยู่ในใบเดียว (ข้อ 11.1) -->
+    <div class="bg-panel/40 rounded-2xl shadow-lg overflow-hidden backdrop-blur-sm">
+        <!-- 2a แถบควบคุม (ข้อ 11.4) -->
+        <div class="p-6 pb-0 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <h3 class="text-lg text-ink flex items-center gap-2">
+                <i class="bi bi-people text-accent-ink"></i> รายชื่อคู่ค้า
+            </h3>
+            <div class="flex flex-wrap items-center gap-2.5 relative w-full lg:w-auto">
+                <div class="relative group w-full sm:w-64 rounded-[0.5rem]">
+                    <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                        <i class="fa-solid fa-search text-ink group-focus-within:text-accent-ink transition-colors"></i>
+                    </div>
+                    <input type="text" id="pt-search" placeholder="ค้นหาชื่อ เลขภาษี เบอร์โทร..."
+                        aria-label="ค้นหาคู่ค้าด้วยชื่อ เลขผู้เสียภาษี หรือเบอร์โทร"
+                        class="page-filter-control elev-chip bg-transparent rounded-[10px] text-sm pl-10 pr-4 py-2 w-full text-ink focus:outline-none focus:ring-1 focus:ring-accent-ink transition-all placeholder-body-muted">
+                </div>
+                <select id="pt-filter-type" aria-label="กรองตามประเภทคู่ค้า"
+                    class="page-filter-control elev-chip bg-transparent rounded-[10px] text-sm px-3 py-2 text-ink focus:outline-none focus:ring-1 focus:ring-accent-ink cursor-pointer">
+                    <option value="">ทุกประเภท</option>
+                    <option value="supplier">ผู้จัดจำหน่าย</option>
+                    <option value="customer">ลูกค้าองค์กร</option>
+                    <option value="both">ทั้งสองอย่าง</option>
+                </select>
+                <select id="pt-filter-status" aria-label="กรองตามสถานะ"
+                    class="page-filter-control elev-chip bg-transparent rounded-[10px] text-sm px-3 py-2 text-ink focus:outline-none focus:ring-1 focus:ring-accent-ink cursor-pointer">
+                    <option value="">ทุกสถานะ</option>
+                    <option value="active">ใช้งานอยู่</option>
+                    <option value="inactive">ปิดใช้งาน</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- 2b ตัวนับผลลัพธ์ (ข้อ 11.5) -->
+        <div class="px-6 py-4">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <p class="text-xs text-body-muted">
+                    ทะเบียนคู่ค้าแยกจากผู้จัดจำหน่ายที่ใช้ซื้อสินค้า — แก้หรือลบที่นี่ไม่กระทบใบสั่งซื้อ สต็อก หรือเคลม
+                </p>
+                <div id="pt-result-count" class="text-xs text-ink font-medium shrink-0"></div>
+            </div>
+        </div>
+
+        <!-- 2c ตาราง (ข้อ 11.6) -->
+        <div class="overflow-x-auto" tabindex="0">
+            <table class="w-full text-left text-sm whitespace-nowrap border-collapse">
+                <thead class="bg-panel/40 text-ink">
+                    <tr>
+                        <th class="px-6 py-4 font-semibold text-[15px]">ชื่อคู่ค้า</th>
+                        <th class="px-6 py-4 font-semibold text-[15px]">ประเภท</th>
+                        <th class="px-6 py-4 font-semibold text-[15px]">ผู้ติดต่อ</th>
+                        <th class="px-6 py-4 font-semibold text-[15px] w-full">ที่อยู่</th>
+                        <th class="px-6 py-4 font-semibold text-[15px]">สถานะ</th>
+                        <th class="px-6 py-4 font-semibold text-[15px] text-right">จัดการ</th>
+                    </tr>
+                </thead>
+                <tbody id="pt-table-body" class="divide-y divide-divider">
+                    <!-- แถวถูกสร้างจาก js/page-partners.js -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ============================================================ -->
+    <!-- โมดัลเพิ่ม/แก้ไขคู่ค้า (ข้อ 11.10)                            -->
+    <!-- ============================================================ -->
+    <div id="modal-partner"
+        class="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-[20px] backdrop-saturate-[1.8] opacity-0 pointer-events-none transition-all duration-300 p-4">
+        <div tabindex="0"
+            class="modal-content relative w-full max-w-lg max-h-[90vh] overflow-y-auto bg-canvas-elevated rounded-lg p-8 transform scale-95 transition-transform duration-300">
+            <div class="flex items-center justify-between mb-6 pb-2 border-b border-hairline">
+                <h3 id="pt-modal-title" class="text-lg font-medium text-ink flex items-center gap-2">
+                    <i class="bi bi-people text-accent-ink"></i> เพิ่มคู่ค้า
+                </h3>
+                <button aria-label="ปิด" id="btn-pt-close" type="button" class="text-red-500 hover:text-red-400 transition-colors">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+
+            <form id="form-partner" class="space-y-5 text-sm">
+                <div class="space-y-2">
+                    <label for="pt-name" class="text-ink font-medium text-xs">ชื่อคู่ค้า <span class="text-red-500">*</span></label>
+                    <input type="text" id="pt-name" required maxlength="120" autocomplete="off" placeholder="เช่น บริษัท ตัวอย่าง จำกัด"
+                        class="w-full px-4 py-2.5 rounded-xl bg-field border border-line-strong text-ink focus:border-accent-ink focus:outline-none transition-all placeholder-body-muted text-sm">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div class="space-y-2">
+                        <label for="pt-type" class="text-ink font-medium text-xs">ประเภท <span class="text-red-500">*</span></label>
+                        <select id="pt-type"
+                            class="w-full px-4 py-2.5 rounded-xl bg-field border border-line-strong text-ink focus:border-accent-ink focus:outline-none transition-all text-sm cursor-pointer">
+                            <option value="supplier">ผู้จัดจำหน่าย</option>
+                            <option value="customer">ลูกค้าองค์กร</option>
+                            <option value="both">ทั้งสองอย่าง</option>
+                        </select>
+                    </div>
+                    <div class="space-y-2">
+                        <label for="pt-tax" class="text-ink font-medium text-xs">เลขผู้เสียภาษี</label>
+                        <input type="text" id="pt-tax" inputmode="numeric" maxlength="20" autocomplete="off" placeholder="10-13 หลัก"
+                            class="w-full px-4 py-2.5 rounded-xl bg-field border border-line-strong text-ink font-mono focus:border-accent-ink focus:outline-none transition-all placeholder-body-muted text-sm">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div class="space-y-2">
+                        <label for="pt-contact" class="text-ink font-medium text-xs">ผู้ติดต่อ</label>
+                        <input type="text" id="pt-contact" maxlength="120" autocomplete="off"
+                            class="w-full px-4 py-2.5 rounded-xl bg-field border border-line-strong text-ink focus:border-accent-ink focus:outline-none transition-all placeholder-body-muted text-sm">
+                    </div>
+                    <div class="space-y-2">
+                        <label for="pt-phone" class="text-ink font-medium text-xs">เบอร์โทร</label>
+                        <input type="text" id="pt-phone" inputmode="tel" maxlength="40" autocomplete="off"
+                            class="w-full px-4 py-2.5 rounded-xl bg-field border border-line-strong text-ink focus:border-accent-ink focus:outline-none transition-all placeholder-body-muted text-sm">
+                    </div>
+                </div>
+
+                <div class="space-y-2">
+                    <label for="pt-email" class="text-ink font-medium text-xs">อีเมล</label>
+                    <input type="email" id="pt-email" maxlength="120" autocomplete="off"
+                        class="w-full px-4 py-2.5 rounded-xl bg-field border border-line-strong text-ink focus:border-accent-ink focus:outline-none transition-all placeholder-body-muted text-sm">
+                </div>
+
+                <div class="space-y-2">
+                    <label for="pt-address" class="text-ink font-medium text-xs">ที่อยู่</label>
+                    <textarea id="pt-address" rows="2" maxlength="500"
+                        class="w-full px-4 py-2.5 rounded-xl bg-field border border-line-strong text-ink focus:border-accent-ink focus:outline-none transition-all placeholder-body-muted text-sm resize-none"></textarea>
+                </div>
+
+                <div class="space-y-2">
+                    <label for="pt-note" class="text-ink font-medium text-xs">หมายเหตุ</label>
+                    <textarea id="pt-note" rows="2" maxlength="500"
+                        class="w-full px-4 py-2.5 rounded-xl bg-field border border-line-strong text-ink focus:border-accent-ink focus:outline-none transition-all placeholder-body-muted text-sm resize-none"></textarea>
+                </div>
+
+                <label class="flex items-center gap-3 cursor-pointer select-none">
+                    <input type="checkbox" id="pt-active" checked aria-label="ใช้งานอยู่" class="w-4 h-4 accent-[#FFE169]">
+                    <span class="text-ink text-sm">ใช้งานอยู่</span>
+                </label>
+
+                <div class="flex items-center justify-center gap-4 pt-4 border-t border-hairline">
+                    <button type="button" id="btn-pt-cancel"
+                        class="px-10 py-2.5 rounded-xl bg-[#E4E4E7] text-[#18181B] text-[15px] font-bold hover:bg-white transition-colors w-1/2">ยกเลิก</button>
+                    <button type="submit"
+                        class="px-12 py-2.5 rounded-xl bg-primary text-on-primary text-[15px] font-bold hover:bg-primary-pressed transition-colors flex items-center justify-center gap-2 w-1/2">บันทึก</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ============================================================ -->
+    <!-- โมดัลนำเข้าคู่ค้าจาก Excel                                    -->
+    <!-- ============================================================ -->
+    <div id="modal-partner-import"
+        class="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-[20px] backdrop-saturate-[1.8] opacity-0 pointer-events-none transition-all duration-300 p-4">
+        <div tabindex="0"
+            class="modal-content relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-canvas-elevated rounded-lg p-8 transform scale-95 transition-transform duration-300">
+            <div class="flex items-center justify-between mb-6 pb-2 border-b border-hairline">
+                <h3 class="text-lg font-medium text-ink flex items-center gap-2">
+                    <i class="fa-solid fa-cloud-arrow-up text-accent-ink"></i> นำเข้าคู่ค้าจาก Excel
+                </h3>
+                <button aria-label="ปิด" id="btn-pt-import-close" type="button" class="text-red-500 hover:text-red-400 transition-colors">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+
+            <div class="space-y-5 text-sm">
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between gap-3">
+                        <label for="pt-import-file" class="text-ink font-medium text-xs">เลือกไฟล์ (.xlsx, .xls, .csv)</label>
+                        <button type="button" id="btn-pt-template"
+                            class="px-3 py-1.5 rounded-[0.5rem] bg-field hover:bg-skeleton text-xs text-ink transition-colors flex items-center gap-1.5 cursor-pointer">
+                            <i class="fa-solid fa-file-excel"></i> ดาวน์โหลดไฟล์ตัวอย่าง
+                        </button>
+                    </div>
+                    <input type="file" id="pt-import-file" accept=".xlsx,.xls,.csv"
+                        class="w-full text-sm text-ink file:mr-3 file:px-4 file:py-2 file:rounded-xl file:border-0 file:bg-field file:text-ink file:cursor-pointer">
+                    <p class="text-[11px] text-body-muted">
+                        แถวแรกเป็นหัวตาราง ต้องมีคอลัมน์ "ชื่อคู่ค้า" · คอลัมน์อื่นเว้นได้: ประเภท, เลขผู้เสียภาษี, ผู้ติดต่อ, เบอร์โทร, อีเมล, ที่อยู่, หมายเหตุ
+                        · ครั้งละไม่เกิน 2,000 แถว
+                    </p>
+                </div>
+
+                <div class="space-y-2">
+                    <label for="pt-import-mode" class="text-ink font-medium text-xs">ถ้าเจอคู่ค้าที่มีอยู่แล้ว (เลขผู้เสียภาษีหรือชื่อซ้ำ)</label>
+                    <select id="pt-import-mode"
+                        class="w-full px-4 py-2.5 rounded-xl bg-field border border-line-strong text-ink focus:border-accent-ink focus:outline-none transition-all text-sm cursor-pointer">
+                        <option value="skip">ข้าม (ไม่แก้ข้อมูลเดิม)</option>
+                        <option value="update">อัปเดตเฉพาะช่องที่ไฟล์มีข้อมูล</option>
+                    </select>
+                </div>
+
+                <!-- ผลตรวจก่อนนำเข้า -->
+                <div id="pt-import-preview" class="hidden space-y-3">
+                    <div id="pt-import-summary" class="flex flex-wrap gap-2"></div>
+                    <div id="pt-import-errors-wrap" class="hidden">
+                        <p class="text-xs text-ink font-medium mb-2">แถวที่มีปัญหา (จะไม่ถูกนำเข้า)</p>
+                        <div tabindex="0" class="max-h-48 overflow-y-auto rounded-xl border border-hairline">
+                            <table class="w-full text-left text-xs border-collapse">
+                                <thead class="bg-panel/40 text-ink">
+                                    <tr>
+                                        <th class="px-3 py-2 font-semibold">แถว</th>
+                                        <th class="px-3 py-2 font-semibold">ชื่อ</th>
+                                        <th class="px-3 py-2 font-semibold">ปัญหา</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="pt-import-errors" class="divide-y divide-divider"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-center gap-4 pt-4 border-t border-hairline">
+                    <button type="button" id="btn-pt-import-cancel"
+                        class="px-10 py-2.5 rounded-xl bg-[#E4E4E7] text-[#18181B] text-[15px] font-bold hover:bg-white transition-colors w-1/2">ปิด</button>
+                    <button type="button" id="btn-pt-import-confirm" disabled
+                        class="px-12 py-2.5 rounded-xl bg-primary text-on-primary text-[15px] font-bold hover:bg-primary-pressed transition-colors flex items-center justify-center gap-2 w-1/2 disabled:opacity-50 disabled:cursor-not-allowed">ยืนยันนำเข้า</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

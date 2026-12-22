@@ -598,6 +598,33 @@
         return { dateStr, apptStr: apptStr + overdueTag, imeiStr, stageStr, remaining };
     };
 
+    // ป้าย "แก้ไขเมื่อ …" ใต้สถานะของใบที่เคยถูกแก้ — กดกางดูว่าแก้อะไรจากอะไรเป็นอะไรในครั้งล่าสุด
+    const editedLogMarkup = (item) => {
+        const changes = item.last_edit && Array.isArray(item.last_edit.changes) ? item.last_edit.changes : [];
+        if (!item.edited_at || !changes.length) return '';
+        const when = new Date(item.edited_at).toLocaleString('th-TH', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' น.';
+        const by = item.edited_by && item.edited_by.name ? item.edited_by.name : '-';
+        const times = Number(item.edit_count) > 1 ? ` · แก้ไขแล้ว ${Number(item.edit_count)} ครั้ง` : '';
+        return `<div class="mt-2 deposit-edit-log">
+            <button type="button" class="btn-deposit-edit-log inline-flex items-center gap-1.5 text-xs text-accent-ink hover:underline cursor-pointer" aria-expanded="false">
+                <i class="fa-solid fa-pen-to-square text-[10px]"></i>
+                <span>แก้ไขเมื่อ ${escHtml(when)}</span>
+                <i class="fa-solid fa-chevron-down text-[9px] deposit-edit-log-chevron" style="transition:transform .2s"></i>
+            </button>
+            <div class="deposit-edit-log-body hidden mt-2 rounded-lg bg-field p-3 space-y-1.5 text-xs text-ink/80 whitespace-normal">
+                <p class="text-ink/60">แก้ไขล่าสุดโดย <span class="text-ink font-medium">${escHtml(by)}</span>${escHtml(times)}</p>
+                ${changes.map(c => `<p><span class="text-ink font-medium">${escHtml(c.label)}</span> : <span class="text-ink/60">${escHtml(c.from)}</span> <span class="text-ink/50">→</span> <span class="text-ink">${escHtml(c.to)}</span></p>`).join('')}
+            </div>
+        </div>`;
+    };
+
+    // ปุ่มดินสอ = จัดการ/แก้ไขใบ — ตาดูอย่างเดียว · แก้ได้เฉพาะใบที่ยัง "รอดำเนินการ" (ฝั่งเซิร์ฟเวอร์บังคับอีกชั้น)
+    const editButtonMarkup = (item) => item.status === 'รอดำเนินการ'
+        ? `<button type="button" class="btn-edit-deposit text-ink hover:text-amber-400 transition-colors p-2" title="จัดการ / แก้ไขใบมัดจำ" aria-label="จัดการ / แก้ไขใบมัดจำ">
+                        <i class="fa-solid fa-pen"></i>
+                    </button>`
+        : '';
+
     // ผูกปุ่ม view/print + คลิกทั้งชิ้น (แถวหรือการ์ด) ให้ทำงานเหมือนกันทั้งสองมุมมอง
     const bindDepositActionHandlers = (el, item) => {
         el.querySelector('.btn-print-deposit').addEventListener('click', (e) => {
@@ -610,6 +637,26 @@
             e.stopPropagation();
             openDepositDetailsModal(item);
         });
+
+        const logBtn = el.querySelector('.btn-deposit-edit-log');
+        if (logBtn) {
+            logBtn.addEventListener('click', (e) => {
+                e.stopPropagation(); // ไม่ให้คลิกทั้งแถวเปิดหน้าต่างรายละเอียด
+                const body = el.querySelector('.deposit-edit-log-body');
+                const open = body.classList.toggle('hidden') === false;
+                logBtn.setAttribute('aria-expanded', String(open));
+                const chev = logBtn.querySelector('.deposit-edit-log-chevron');
+                if (chev) chev.style.transform = open ? 'rotate(180deg)' : '';
+            });
+        }
+
+        const editBtn = el.querySelector('.btn-edit-deposit');
+        if (editBtn) {
+            editBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                openDepositDetailsModal(item, { manage: true });
+            });
+        }
 
         el.addEventListener('click', () => {
             openDepositDetailsModal(item);
@@ -642,6 +689,7 @@
                 <div>
                     ${depositStatusBadge(item.status)}
                     <p class="text-xs text-ink/70 mt-1">${d.stageStr}</p>
+                    ${editedLogMarkup(item)}
                 </div>
             </td>
             <td class="px-6 py-4">
@@ -649,9 +697,10 @@
             </td>
             <td class="px-6 py-4 text-right">
                 <div class="flex items-center justify-end gap-1">
-                    <button type="button" class="btn-view-deposit text-ink hover:text-indigo-400 transition-colors p-2" title="ดูรายละเอียด">
+                    <button type="button" class="btn-view-deposit text-ink hover:text-indigo-400 transition-colors p-2" title="ดูรายละเอียด" aria-label="ดูรายละเอียด">
                         <i class="fa-solid fa-eye"></i>
                     </button>
+                    ${editButtonMarkup(item)}
                     <button type="button" class="btn-print-deposit text-ink hover:text-amber-400 transition-colors p-2" data-id="${item._id}" title="พิมพ์ใบมัดจำ">
                         <i class="fa-solid fa-print"></i>
                     </button>
@@ -703,15 +752,17 @@
             <p class="text-xs text-ink/70 mt-3">
                 <i class="fa-solid fa-calendar-day text-[10px] mr-1"></i>นัดรับ: ${d.apptStr} · ${d.stageStr}
             </p>
+            ${editedLogMarkup(item)}
 
             <div class="flex items-center justify-between mt-3.5 pt-3 border-t border-hairline">
                 <div class="min-w-0 text-xs text-ink/70 truncate">
                     ${escHtml(item.created_by?.name) || '-'} · ${escHtml(item.branch_id?.name) || '-'}
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
-                    <button type="button" class="btn-view-deposit text-ink hover:text-indigo-400 transition-colors p-2" title="ดูรายละเอียด">
+                    <button type="button" class="btn-view-deposit text-ink hover:text-indigo-400 transition-colors p-2" title="ดูรายละเอียด" aria-label="ดูรายละเอียด">
                         <i class="fa-solid fa-eye"></i>
                     </button>
+                    ${editButtonMarkup(item)}
                     <button type="button" class="btn-print-deposit text-ink hover:text-amber-400 transition-colors p-2" data-id="${item._id}" title="พิมพ์ใบมัดจำ">
                         <i class="fa-solid fa-print"></i>
                     </button>
@@ -858,6 +909,57 @@
         }
     };
 
+    // เปิดฟอร์มเดียวกับการสร้างใบ แต่เติมค่าของใบเดิมและบันทึกด้วย PUT (ดู submit handler)
+    let editingDepositOriginal = null; // ใบเดิมที่กำลังแก้ — ใช้กันรหัสสินค้าหลุดถ้าหาสินค้าในแคชไม่เจอ
+    const openEditDepositModal = (deposit) => {
+        if (!depositForm || !deposit) return;
+        openCreateDepositModal(); // ล้างฟอร์ม + เติมรายการสินค้า/สี/ความจุ
+        editDepositId.value = deposit._id;
+        editingDepositOriginal = deposit;
+        depositModalTitle.innerHTML = `แก้ไขใบมัดจำ ${escHtml(deposit.deposit_number)}`;
+
+        modalDepositCustomerName.value = deposit.customer_name || '';
+        modalDepositCustomerPhone.value = deposit.customer_phone || '';
+
+        // สินค้า: มีรหัสสินค้าและหาเจอในแคช = เลือกชื่อ/สี/ความจุตามจริง · ไม่เจอ = โหมดพิมพ์ชื่อเอง
+        const cached = findCachedProduct(deposit.product_id);
+        if (cached && [...modalDepositProductId.options].some(o => o.value === cached.name)) {
+            modalDepositProductId.value = cached.name;
+            modalDepositProductId.dispatchEvent(new Event('change'));
+            const colorName = cached.color_id && (cached.color_id.name || cached.color_id);
+            const capName = cached.capacity_id && (cached.capacity_id.name || cached.capacity_id);
+            const clickPick = (containerId, value) => {
+                if (!value) return;
+                const el = [...(document.getElementById(containerId)?.children || [])].find(c => c.dataset.value === value);
+                if (el) el.click();
+            };
+            clickPick('modal-deposit-color-container', colorName);
+            clickPick('modal-deposit-capacity-container', capName);
+        } else {
+            modalDepositProductId.value = CUSTOM_PRODUCT;
+            modalDepositProductId.dispatchEvent(new Event('change'));
+            if (modalDepositCustomName) modalDepositCustomName.value = deposit.product_name || '';
+        }
+
+        // เติมค่าตัวเลขหลังสุด เพราะการเลือกสินค้า/สีจะเติมราคาอัตโนมัติทับ
+        modalDepositImei.value = deposit.imei || '';
+        modalDepositProductPrice.value = deposit.product_price ?? '';
+        modalDepositAmount.value = deposit.deposit_amount ?? '';
+        updateDepositRemaining(modalDepositProductPrice, modalDepositAmount, modalDepositRemaining);
+        modalDepositPaymentMethod.value = deposit.payment_method || 'เงินสด';
+        modalDepositPaymentMethod.dispatchEvent(new Event('change'));
+        if (deposit.payment_method === 'ผสม') {
+            modalDepositCashAmount.value = deposit.cash_amount || '';
+            modalDepositTransferAmount.value = deposit.transfer_amount || '';
+        }
+        if (deposit.appointment_date) {
+            const d = new Date(deposit.appointment_date);
+            modalDepositAppointment.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+        if (deposit.stage) modalDepositStage.value = deposit.stage;
+        modalDepositNotes.value = deposit.notes || '';
+    };
+
     const closeCreateDepositModal = () => {
         modalCreateDeposit.classList.add('opacity-0', 'pointer-events-none');
         const content = modalCreateDeposit.querySelector('.modal-content');
@@ -867,8 +969,16 @@
         }
     };
 
-    const openDepositDetailsModal = (deposit) => {
+    // opts.manage = เปิดจากปุ่มดินสอ: เห็นปุ่มจัดการ (แก้ไข/ส่งมอบ/ยกเลิก/ยึด) · ไม่ใส่ = ตาดูอย่างเดียว
+    const openDepositDetailsModal = (deposit, opts = {}) => {
+        const manage = !!opts.manage;
         activeDeposit = deposit;
+        const detailTitle = document.getElementById('deposit-details-title');
+        if (detailTitle) detailTitle.innerHTML = manage
+            ? '<i class="fa-solid fa-pen text-accent-ink"></i> จัดการใบมัดจำสินค้า'
+            : '<i class="fa-solid fa-circle-info text-accent-ink"></i> รายละเอียดใบมัดจำสินค้า';
+        const editSection = document.getElementById('detail-action-edit-section');
+        if (editSection) editSection.classList.toggle('hidden', !(manage && deposit.status === 'รอดำเนินการ'));
 
         detailDepositNumber.textContent = deposit.deposit_number;
         // ใช้ป้ายสถานะสูตรเดียวกับในตาราง (จุดสี + tint 12%) แทนการสลับคลาสเองทีละชุด
@@ -898,7 +1008,14 @@
         if (refundRadio) refundRadio.checked = true; // ค่าเริ่มต้น = คืนเงิน กันกดยืนยันโดยไม่ได้ตั้งใจเลือกยึด
         if (detailForfeitReason) detailForfeitReason.value = '';
 
-        if (deposit.status === 'รอดำเนินการ') {
+        if (deposit.status === 'รอดำเนินการ' && !manage) {
+            // ตาดูอย่างเดียว: ซ่อนปุ่มดำเนินการทั้งหมด
+            detailActionCompleteSection.classList.add('hidden');
+            detailActionCancelSection.classList.add('hidden');
+            if (detailActionForfeitSection) detailActionForfeitSection.classList.add('hidden');
+            if (detailActionAccessorySection) detailActionAccessorySection.classList.add('hidden');
+            detailHistoryInfoSection.classList.add('hidden');
+        } else if (deposit.status === 'รอดำเนินการ') {
             // ใบที่จองสินค้าที่ยังไม่มีในระบบ (ไม่มี product_id) ส่งมอบจากหน้านี้ไม่ได้ — ซ่อนส่วนส่งมอบ ให้ไปขายที่หน้าขายแทน
             detailActionCompleteSection.classList.toggle('hidden', !deposit.product_id);
             detailActionCancelSection.classList.remove('hidden');
@@ -1165,6 +1282,33 @@
 
     // Open/Close Modals Listeners
     if (btnOpenCreateDeposit) btnOpenCreateDeposit.addEventListener('click', openCreateDepositModal);
+    const btnDetailEditDeposit = document.getElementById('btn-detail-edit-deposit');
+    if (btnDetailEditDeposit) {
+        btnDetailEditDeposit.addEventListener('click', () => {
+            const dep = activeDeposit;
+            if (!dep) return;
+            closeDepositDetailsModal();
+            openEditDepositModal(dep);
+        });
+    }
+
+    // ส่งออกรายการมัดจำที่แสดงอยู่ (ตามตัวกรองปัจจุบัน) เป็น Excel / PDF
+    window.bindExportMenu('deposit-export-wrap', (format) => {
+        const fd = (d, time) => d ? new Date(d).toLocaleString('th-TH', time ? undefined : { dateStyle: 'short' }) : '-';
+        window.exportTableData(format, {
+            title: 'การมัดจำและจองสินค้า',
+            fileName: 'การมัดจำและจองสินค้า',
+            sheetName: 'การมัดจำ',
+            header: ['เลขที่ใบมัดจำ', 'วันที่ทำรายการ', 'ลูกค้า', 'เบอร์โทร', 'สินค้าจอง', 'IMEI', 'ราคาเต็ม', 'ยอดมัดจำ', 'ค้างชำระ', 'วิธีชำระ', 'นัดรับเครื่อง', 'สถานะ', 'ขั้นตอน', 'เลขที่บิล', 'ผู้ทำรายการ', 'สาขา'],
+            numCols: [6, 7, 8],
+            rows: depositCache.map(i => [
+                i.deposit_number || '', fd(i.createdAt, true), i.customer_name || '', i.customer_phone || '',
+                i.product_name || '', i.imei || '', Number(i.product_price) || 0, Number(i.deposit_amount) || 0,
+                Number(i.remaining_amount) || 0, i.payment_method || '', fd(i.appointment_date), i.status || '',
+                i.stage || '', i.bill_number || '', i.created_by?.name || '', i.branch_id?.name || ''
+            ])
+        });
+    });
     if (btnCloseCreateDeposit) btnCloseCreateDeposit.addEventListener('click', closeCreateDepositModal);
     if (btnCancelCreateDeposit) btnCancelCreateDeposit.addEventListener('click', closeCreateDepositModal);
     if (btnCloseDepositDetails) btnCloseDepositDetails.addEventListener('click', closeDepositDetailsModal);
@@ -1234,6 +1378,73 @@
 
     if (modalDepositCapacity) {
         modalDepositCapacity.addEventListener('change', handleDepositVariationChange);
+    }
+
+    // ---------- กรอก IMEI แล้วเติมข้อมูลสินค้าให้อัตโนมัติ ----------
+    // ถามเซิร์ฟเวอร์ (GET /deposits/imei-lookup) ตรงตัวเท่านั้น — ไม่ค้นจาก allProductsCache เพราะหน้านี้อาจยังไม่ได้โหลดสต็อก
+    // หรือโหลดไว้ก่อนรับเครื่องเข้า ทำให้ขึ้นว่า "ไม่พบ" ทั้งที่มีของจริง
+    const lookupImei = async (code) => {
+        try {
+            const res = await authFetch(`${API_BASE_URL}/deposits/imei-lookup?imei=${encodeURIComponent(code)}`);
+            const json = await res.json();
+            return json.success ? json : null;
+        } catch (err) {
+            console.error('[DEPOSIT] imei lookup error:', err);
+            return null;
+        }
+    };
+
+    // เลือกสินค้า/สี/ความจุในฟอร์มตามสินค้าที่เจอ — ใช้ลำดับเดียวกับที่ผู้ใช้กดเอง
+    // แล้วตั้งราคาจาก selling_price ที่เซิร์ฟเวอร์ส่งมาทับท้ายสุด (ตัวจัดการสี/ความจุเดิมอ่านจากแคชที่อาจว่าง)
+    const applyProductToDepositForm = (d) => {
+        if (!modalDepositProductId || ![...modalDepositProductId.options].some(o => o.value === d.name)) return false;
+        modalDepositProductId.value = d.name;
+        modalDepositProductId.dispatchEvent(new Event('change'));
+        const clickPick = (containerId, value) => {
+            if (!value) return;
+            const el = [...(document.getElementById(containerId)?.children || [])].find(c => c.dataset.value === value);
+            if (el) el.click();
+        };
+        clickPick('modal-deposit-color-container', d.color_name);
+        clickPick('modal-deposit-capacity-container', d.capacity_name);
+        modalDepositProductPrice.value = d.price || 0;
+        updateDepositRemaining(modalDepositProductPrice, modalDepositAmount, modalDepositRemaining);
+        return true;
+    };
+
+    if (modalDepositImei) {
+        let lastAutofillImei = '';
+        let lookupSeq = 0; // กันผลของคำถามเก่าตีกับค่าที่พิมพ์ใหม่กว่า
+        let lookupTimer = null;
+        const runLookup = async (code, { warnIfMissing }) => {
+            const seq = ++lookupSeq;
+            const json = await lookupImei(code);
+            if (seq !== lookupSeq || modalDepositImei.value.trim() !== code) return; // ค่าในช่องเปลี่ยนไปแล้ว
+            if (!json) return;
+            if (!json.found) {
+                if (warnIfMissing) showToast('ไม่พบ IMEI นี้ในสต็อก (อาจขายไปแล้ว) — ถ้าเป็นการจองล่วงหน้าให้เว้นช่อง IMEI ว่างไว้', 'warning');
+                return;
+            }
+            if (code === lastAutofillImei) return;
+            if (applyProductToDepositForm(json.data)) {
+                lastAutofillImei = code;
+                const other = !json.data.in_my_branch;
+                showToast(`เติมข้อมูลสินค้าจาก IMEI แล้ว: ${json.data.name}${other ? ` (เครื่องอยู่สาขา ${json.data.branch_name || 'อื่น'})` : ''}`, other ? 'warning' : 'success');
+            }
+        };
+        modalDepositImei.addEventListener('input', () => {
+            const code = modalDepositImei.value.trim();
+            clearTimeout(lookupTimer);
+            if (!code) { lastAutofillImei = ''; return; }
+            if (code === lastAutofillImei || code.length < 4) return;
+            lookupTimer = setTimeout(() => runLookup(code, { warnIfMissing: false }), 400);
+        });
+        // ออกจากช่องแล้วยังไม่พบ IMEI ในสต็อก = เตือน (ฝั่งเซิร์ฟเวอร์ปฏิเสธอยู่แล้วถ้าบันทึก)
+        modalDepositImei.addEventListener('change', () => {
+            const code = modalDepositImei.value.trim();
+            clearTimeout(lookupTimer);
+            if (code) runLookup(code, { warnIfMissing: true });
+        });
     }
 
     if (modalDepositProductPrice) {
@@ -1404,9 +1615,17 @@
                     body.transfer_amount = deposit_amount;
                 }
 
+                const editingId = editDepositId.value;
+                // แก้ใบที่ผูกสินค้าในระบบไว้ แต่หาสินค้านั้นในแคชไม่เจอ (ฟอร์มเลยเป็นโหมดพิมพ์ชื่อเอง) และไม่ได้เปลี่ยนชื่อ
+                // = ไม่ส่ง product_id เพื่อคงการผูกเดิมไว้ ไม่งั้นใบจะกลายเป็น "สินค้าที่ยังไม่มีในระบบ" แล้วส่งมอบไม่ได้
+                if (editingId && !body.product_id && editingDepositOriginal && editingDepositOriginal.product_id
+                    && product_name === editingDepositOriginal.product_name) {
+                    delete body.product_id;
+                }
                 const token = localStorage.getItem('silmin_token');
-                const response = await fetch('/api/deposits', {
-                    method: 'POST',
+                // PUT/POST ไม่ retry อัตโนมัติ — ปุ่มบันทึกถูก disable ระหว่างส่ง กันกดซ้ำ
+                const response = await fetch(editingId ? `/api/deposits/${editingId}` : '/api/deposits', {
+                    method: editingId ? 'PUT' : 'POST',
                     headers: {
                         'Authorization': `Bearer ${token}`,
                         'Content-Type': 'application/json'
@@ -1416,7 +1635,9 @@
 
                 const result = await response.json();
                 if (result.success) {
-                    showToast(product_id
+                    showToast(editingId
+                        ? 'แก้ไขใบมัดจำสำเร็จ'
+                        : product_id
                         ? 'บันทึกใบมัดจำสินค้าสำเร็จเรียบร้อยแล้ว!'
                         : 'บันทึกใบมัดจำแล้ว (สินค้ายังไม่มีในระบบ) — ตอนลูกค้ามารับ ให้ขายที่หน้าขายแล้วหักมัดจำ', 'success', true);
                     closeCreateDepositModal();

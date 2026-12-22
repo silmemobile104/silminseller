@@ -421,6 +421,22 @@
             $('sr-form')?.addEventListener('submit', srSubmit);
             $('sr-search-input')?.addEventListener('input', srRender);
             $('sr-status-filter')?.addEventListener('change', srRender);
+            // ส่งออกคำขอเบิกที่แสดงอยู่ (หลังค้นหา/กรองสถานะ) — 1 แถวต่อ 1 รายการสินค้า
+            window.bindExportMenu('sr-export-wrap', (format) => {
+                const rows = [];
+                srFiltered().forEach(r => {
+                    const base = [r.request_no || '', fmtDate(r.createdAt), r.title || '', r.created_by?.name || '', STATUS[r.status]?.label || r.status || ''];
+                    const items = r.items && r.items.length ? r.items : [null];
+                    items.forEach(i => rows.push([...base, i ? (i.product_name || '') : '', i ? (i.capacity_name || '') : '', i ? Number(i.quantity) || 0 : '']));
+                });
+                window.exportTableData(format, {
+                    title: 'แจ้งเบิกสินค้า',
+                    sheetName: 'แจ้งเบิกสินค้า',
+                    header: ['เลขที่คำขอ', 'วันที่', 'หัวข้อ', 'ผู้ขอ', 'สถานะ', 'สินค้า', 'ความจุ', 'จำนวน'],
+                    numCols: [7],
+                    rows
+                });
+            });
             bindModalClose('sr-modal', ['sr-modal-close', 'sr-cancel']);
         }
         // ตั้งใหม่ทุกครั้งที่เปิดหน้า เพราะสลับผู้ใช้ได้โดยไม่รีเฟรช (ป้ายสาขาเคยค้างของคนก่อน)

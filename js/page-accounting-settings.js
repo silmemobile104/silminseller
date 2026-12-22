@@ -1082,6 +1082,7 @@
                 <td class="${TD} text-ink/80">${escapeHtml(SUM_SOURCE_LABELS[en.source_type] || en.source_type || '-')}</td>
                 <td class="${TD} text-ink/80">${escapeHtml(en.source_ref || '-')}</td>
                 <td class="${TD} text-ink">${escapeHtml(en.product_name || '-')}</td>
+                <td class="${TD} text-ink/80 whitespace-nowrap">${escapeHtml(en.branch_name || 'ไม่ระบุสาขา')}</td>
                 <td class="${TD} text-right font-mono text-state-ok whitespace-nowrap">${en.flow === 'in' ? sumMoney(en.amount) : ''}</td>
                 <td class="${TD} text-right font-mono text-state-danger whitespace-nowrap">${en.flow === 'out' ? sumMoney(en.amount) : ''}</td>
                 <td class="${TD} text-right font-mono text-ink/70 whitespace-nowrap">${en.flow === 'receivable' || en.flow === 'payable' ? sumMoney(en.amount) + ' (' + escapeHtml(en.flow_label) + ')' : ''}</td>
@@ -1094,7 +1095,7 @@
         return `
             <p class="text-sm font-medium text-ink mt-4 mb-2">รายการทีละใบ (${truncated ? 'แสดง ' : ''}${list.length.toLocaleString('th-TH')} รายการ${truncated ? 'ล่าสุด จากทั้งหมดที่มากกว่านี้' : ''})</p>
             <div class="rounded-lg border border-hairline" style="overflow-x:auto">
-                <table class="w-full text-sm" style="min-width:56rem">
+                <table class="w-full text-sm" style="min-width:62rem">
                     <thead class="bg-surface-tile-3"><tr class="text-xs text-ink/80 border-b border-hairline">
                         <th class="${TH} text-center" style="width:3rem">#</th>
                         <th class="${TH} text-left">วันที่</th>
@@ -1102,6 +1103,7 @@
                         <th class="${TH} text-left">เอกสาร</th>
                         <th class="${TH} text-left">เลขที่ / ที่มา</th>
                         <th class="${TH} text-left">ชื่อสินค้า</th>
+                        <th class="${TH} text-left">สาขา</th>
                         <th class="${TH} text-right">เงินเข้า</th>
                         <th class="${TH} text-right">เงินออก</th>
                         <th class="${TH} text-right">ค้างรับ/ค้างจ่าย</th>
@@ -1110,7 +1112,7 @@
                     <tbody>${rows}</tbody>
                     <tfoot class="bg-surface-tile-3 font-semibold border-t border-hairline">
                         <tr>
-                            <td class="${TD} text-right" colspan="6">${truncated ? 'รวมเฉพาะรายการที่แสดง (ยอดเต็มดูที่แถวรหัสบัญชี)' : 'รวม'}</td>
+                            <td class="${TD} text-right" colspan="7">${truncated ? 'รวมเฉพาะรายการที่แสดง (ยอดเต็มดูที่แถวรหัสบัญชี)' : 'รวม'}</td>
                             <td class="${TD} text-right font-mono text-state-ok">${sumIn ? sumMoney(sumIn) : ''}</td>
                             <td class="${TD} text-right font-mono text-state-danger">${sumOut ? sumMoney(sumOut) : ''}</td>
                             <td class="${TD} text-right font-mono text-ink/70">${sumPending ? sumMoney(sumPending) : ''}</td>
@@ -1190,6 +1192,7 @@
                     <td class="${TD} text-center text-ink/60">${i + 1}</td>
                     <td class="${TD} text-ink">${escapeHtml(en.item_name)}${en.party_name ? ` <span class="text-xs text-ink/60">· ${escapeHtml(en.party_name)}</span>` : ''}</td>
                     <td class="${TD} text-ink/80 whitespace-nowrap">${new Date(en.date).toLocaleDateString('th-TH')}</td>
+                    <td class="${TD} text-ink/80 whitespace-nowrap">${escapeHtml(en.branch_name || 'ไม่ระบุสาขา')}</td>
                     <td class="${TD} text-right font-mono text-state-ok whitespace-nowrap">${en.flow === 'in' ? sumMoney(en.amount) : ''}</td>
                     <td class="${TD} text-right font-mono text-state-danger whitespace-nowrap">${en.flow === 'out' ? sumMoney(en.amount) : ''}</td>
                     <td class="${TD} text-right font-mono text-ink/70 whitespace-nowrap">${en.flow === 'receivable' || en.flow === 'payable' ? sumMoney(en.amount) + ' (' + escapeHtml(en.flow_label) + ')' : ''}</td>
@@ -1197,11 +1200,12 @@
             return `
                 <p class="text-sm font-medium text-ink mt-4 mb-2">${escHtml(title)}</p>
                 <div class="rounded-lg border border-hairline" style="overflow-x:auto">
-                    <table class="w-full text-sm" style="min-width:34rem">
+                    <table class="w-full text-sm" style="min-width:40rem">
                         <thead class="bg-surface-tile-3"><tr class="text-xs text-ink/80 border-b border-hairline">
                             <th class="${TH} text-center" style="width:3rem">#</th>
                             <th class="${TH} text-left">รายการ</th>
                             <th class="${TH} text-left">วันที่</th>
+                            <th class="${TH} text-left">สาขา</th>
                             <th class="${TH} text-right">เงินเข้า</th>
                             <th class="${TH} text-right">เงินออก</th>
                             <th class="${TH} text-right">ค้างรับ/ค้างจ่าย</th>
@@ -1209,7 +1213,7 @@
                         <tbody>${rows}</tbody>
                         <tfoot class="bg-surface-tile-3 font-semibold border-t border-hairline">
                             <tr>
-                                <td class="${TD} text-right" colspan="3">รวมรหัสนี้ ${g.entries.length.toLocaleString('th-TH')} รายการ · สุทธิ <span class="font-mono ${netCls(t.net)}">${sumMoney(t.net)}</span></td>
+                                <td class="${TD} text-right" colspan="4">รวมรหัสนี้ ${g.entries.length.toLocaleString('th-TH')} รายการ · สุทธิ <span class="font-mono ${netCls(t.net)}">${sumMoney(t.net)}</span></td>
                                 <td class="${TD} text-right font-mono text-state-ok">${money(t.tin)}</td>
                                 <td class="${TD} text-right font-mono text-state-danger">${money(t.tout)}</td>
                                 <td class="${TD} text-right font-mono text-ink/70">${money(t.pending)}</td>

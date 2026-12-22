@@ -101,6 +101,35 @@
         financecompany: { label: 'บริษัทจัดไฟแนนซ์', key: 'financeCompanies' }
     };
 
+    // ---------- เรตค่าคอมแยก iPhone / iPad ของบริษัทจัดไฟแนนซ์ ----------
+    const ST_FC_RATE_TYPES = ['iPhone', 'iPad'];
+    const stFcTypeByName = (name) => ((window.masterDataCache && window.masterDataCache.productTypes) || [])
+        .find(t => String(t.name).trim().toLowerCase() === name.toLowerCase());
+    const stFcBase = (item) => Number.isFinite(Number(item.commission_rate)) ? Number(item.commission_rate) : 10;
+    // เรตของประเภทหนึ่ง: เรตเฉพาะประเภท ถ้าไม่มี = เรตเริ่มต้นของเจ้านั้น (ตรงกับที่ฝั่งเซิร์ฟเวอร์ใช้คิดค่าคอม)
+    const stFcTypeRate = (item, typeId) => {
+        const hit = (item.commission_rates || []).find(r => r && r.type_id && String(r.type_id._id || r.type_id) === String(typeId));
+        return hit && Number.isFinite(Number(hit.rate)) ? Number(hit.rate) : stFcBase(item);
+    };
+    const stFcRateMarkup = (item) => {
+        const boxes = ST_FC_RATE_TYPES.map(label => {
+            const t = stFcTypeByName(label);
+            if (!t) return '';
+            const v = stFcTypeRate(item, t._id);
+            return `<label class="flex items-center justify-between gap-2 flex-1 min-w-0 text-xs text-ink/70">
+                        <span class="font-medium text-ink">${stEsc(label)}</span><span class="flex items-center gap-1">
+                        <input type="number" min="0" max="100" step="any" inputmode="decimal"
+                            class="st-fc-rate w-16 text-right elev-modal bg-elevated text-ink text-sm rounded-lg px-2 py-1.5 focus:ring-2 focus:ring-accent-ink focus:outline-none"
+                            value="${stEsc(v)}" data-old="${stEsc(v)}" data-id="${stEsc(item._id)}" data-name="${stEsc(item.name)}" data-type-id="${stEsc(t._id)}"
+                            aria-label="เปอร์เซ็นค่าคอม ${stEsc(label)} ของ ${stEsc(item.name)}">%</span>
+                    </label>`;
+        }).join('');
+        // แถวเรตอยู่ใต้ชื่อ เต็มความกว้างการ์ด แบ่งครึ่งซ้าย iPhone ขวา iPad
+        return `<div class="flex items-center gap-3 mt-3 pt-3 border-t border-divider" style="flex-basis:100%">
+                    ${boxes || '<span class="text-xs text-ink/50">ยังไม่มีประเภท iPhone / iPad</span>'}
+                </div>`;
+    };
+
     const stDataOf = (tab) => {
         const conf = ST_TABS[tab];
         if (!conf || !window.masterDataCache) return [];
@@ -568,14 +597,10 @@
                     </select>`
                 : '';
 
-            // บริษัทจัดไฟแนนซ์: ช่องเปอร์เซ็นค่าคอมเริ่มต้น แก้ตรงบนการ์ดแล้วบันทึกทันที
+            // บริษัทจัดไฟแนนซ์: ช่องเปอร์เซ็นค่าคอมแยก iPhone / iPad แก้ตรงบนการ์ดแล้วบันทึกทันที
+            // เก็บลง commission_rates[] ตามประเภทสินค้า (ประเภทอื่นใช้เรตเริ่มต้นของเจ้านั้นเหมือนเดิม)
             const rateEdit = currentSettingsTab === 'financecompany'
-                ? `<label class="flex items-center gap-1 shrink-0 text-xs text-ink/70">
-                        <input type="number" min="0" max="100" step="any" inputmode="decimal" class="st-fc-rate w-16 text-right elev-modal bg-elevated text-ink text-sm rounded-lg px-2 py-1.5 focus:ring-2 focus:ring-accent-ink focus:outline-none"
-                            value="${stEsc(Number.isFinite(Number(item.commission_rate)) ? Number(item.commission_rate) : 10)}"
-                            data-id="${stEsc(item._id)}" data-name="${stEsc(item.name)}" data-old="${stEsc(Number.isFinite(Number(item.commission_rate)) ? Number(item.commission_rate) : 10)}"
-                            aria-label="เปอร์เซ็นค่าคอมของ ${stEsc(item.name)}">%
-                    </label>`
+                ? stFcRateMarkup(item)
                 : '';
 
             return `
@@ -585,7 +610,6 @@
                 ${codeBadge}
                 ${typeSelect}
                 ${colorEdit}
-                ${rateEdit}
                 <!-- ปุ่มต้องเห็นตลอด ของเดิมหรี่ไว้ครึ่งหนึ่งแล้วค่อยชัดตอนเอาเมาส์ชี้
                      ซึ่งคนใช้คีย์บอร์ดและผู้ใช้บนมือถือเสียเปรียบ -->
                 <div class="flex items-center gap-0.5 shrink-0">
@@ -600,6 +624,7 @@
                         <i class="fa-solid fa-trash-can text-xs"></i>
                     </button>
                 </div>
+                ${rateEdit}
             </div>`;
         }).join('');
 
@@ -628,7 +653,17 @@
                     inp.value = inp.dataset.old;
                     return;
                 }
-                editMasterData(inp.dataset.id, inp.dataset.name, '', undefined, undefined, undefined, v);
+                const company = stDataOf('financecompany').find(x => String(x._id) === String(inp.dataset.id));
+                if (!company) return;
+                // PUT commission_rates แทนที่ทั้งอาร์เรย์ จึงต้องส่งเรตประเภทอื่นที่ตั้งไว้เดิมกลับไปด้วย ไม่งั้นถูกลบ
+                const ownIds = new Set(ST_FC_RATE_TYPES.map(n => stFcTypeByName(n)).filter(Boolean).map(t => String(t._id)));
+                const rates = (company.commission_rates || [])
+                    .filter(r => r && r.type_id && !ownIds.has(String(r.type_id._id || r.type_id)))
+                    .map(r => ({ type_id: String(r.type_id._id || r.type_id), rate: Number(r.rate) }));
+                inp.closest('[class*="elev-field"]').querySelectorAll('.st-fc-rate').forEach(other => {
+                    rates.push({ type_id: other.dataset.typeId, rate: other === inp ? v : Number(other.value) });
+                });
+                editFinanceRates(inp.dataset.id, inp.dataset.name, rates);
             });
         });
 
@@ -777,6 +812,28 @@
         } catch (error) {
             console.error('Error editing master data:', error);
             showToast('ไม่สามารถแก้ไขข้อมูลได้', 'error');
+        }
+    };
+
+    // บันทึกเรตค่าคอมรายประเภท (iPhone / iPad) ของบริษัทจัดไฟแนนซ์ — ไม่แตะชื่อและเรตเริ่มต้น
+    const editFinanceRates = async (id, name, rates) => {
+        try {
+            const response = await authFetch(`${API_BASE_URL}/master/financecompany/${id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, commission_rates: rates })
+            });
+            const result = await response.json();
+            if (result.success) {
+                showToast('บันทึกเปอร์เซ็นค่าคอมแล้ว');
+                await fetchMasterData();
+            } else {
+                showToast('เกิดข้อผิดพลาด: ' + result.message, 'error');
+                await fetchMasterData(); // คืนค่าที่ช่องกรอกให้ตรงกับข้อมูลจริง
+            }
+        } catch (error) {
+            console.error('Error saving commission rates:', error);
+            showToast('ไม่สามารถบันทึกเปอร์เซ็นค่าคอมได้', 'error');
         }
     };
 

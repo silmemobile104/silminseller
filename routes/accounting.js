@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const mongoose = require('mongoose');
 const {
     AccountCategory, AccountGroup, AccountChart, AccountBook, AccountDocument, AccountBookLink, DisbursementVoucher, OtherEntry,
-    Employee, Branch, CashMovement, Transaction, PurchaseOrder, FinanceReceivable, AuditLog, AccountItemLink, AccountItemEvent
+    Employee, Branch, CashMovement, Transaction, PurchaseOrder, FinanceReceivable, AuditLog, AccountItemLink, AccountItemEvent, Partner
 } = require('../models');
 const { uploadBufferToDriveInFolder } = require('../utils/googleDrive');
 const { ACCOUNT_ITEMS, ACCOUNT_ITEM_GROUPS, ACCOUNT_ITEM_KEYS, ACCOUNT_FLOW_LABELS } = require('../utils/accountItems');
@@ -872,6 +872,19 @@ router.get('/disbursements/:id', async (req, res) => {
 // รายได้และรายจ่ายอื่นๆ (OtherEntry)
 // ============================================
 
+// GET /api/acct/other-entries/partners — รายชื่อคู่ค้าที่ใช้งานอยู่ ให้ช่อง "รายได้จาก/รายจ่ายให้" เลือกและค้นหา
+// อ่านอย่างเดียว ไม่ผูกกับสิทธิ์ตั้งค่าระบบ เพราะผู้บันทึกรายการอาจไม่ใช่ผู้ดูแลทะเบียนคู่ค้า
+router.get('/other-entries/partners', async (req, res) => {
+    try {
+        const partners = await Partner.find({ is_active: { $ne: false } })
+            .select('name partner_type tax_id').sort({ name: 1 }).lean();
+        res.json({ success: true, partners });
+    } catch (err) {
+        console.error('API Error GET /api/acct/other-entries/partners:', err);
+        res.status(500).json({ success: false, message: 'โหลดรายชื่อคู่ค้าไม่สำเร็จ' });
+    }
+});
+
 // GET /api/acct/other-entries?kind=income|expense&startDate&endDate
 router.get('/other-entries', async (req, res) => {
     try {
@@ -887,6 +900,7 @@ router.get('/other-entries', async (req, res) => {
             .populate('group_id', 'group_code group_name')
             .populate('account_id', 'account_code account_name')
             .populate('created_by', 'name')
+            .populate('branch_id', 'name')
             .sort({ entry_date: -1, createdAt: -1 })
             .lean();
         res.json({ success: true, entries });
@@ -968,15 +982,26 @@ router.post('/other-entries', async (req, res) => {
         if (entry_date && (!/^\d{4}-\d{2}-\d{2}$/.test(String(entry_date)) || isNaN(new Date(entry_date + 'T12:00:00')))) {
             return res.status(400).json({ success: false, message: 'วันที่ไม่ถูกต้อง' });
         }
+        // สาขาของรายการ: แอดมิน/ผู้จัดการเลือกสาขาอื่นได้ ส่วนคนอื่นใช้สาขาของตัวเองเสมอ (กฎเดียวกับการอ่านข้อมูลสาขาทั่วระบบ)
+        const canPickBranch = ['Administrator', 'แอดมิน', 'ผู้จัดการ'].includes(req.user.role);
+        let entryBranchId = req.user.branch_id || undefined;
+        if (canPickBranch && req.body.branch_id) {
+            if (!mongoose.Types.ObjectId.isValid(req.body.branch_id) || !(await Branch.exists({ _id: req.body.branch_id }))) {
+                return res.status(400).json({ success: false, message: 'ไม่พบสาขาที่เลือก' });
+            }
+            entryBranchId = req.body.branch_id;
+        }
+        if (!entryBranchId) return res.status(400).json({ success: false, message: 'กรุณาเลือกสาขา' });
+
         // จองกุญแจกันส่งซ้ำ (รวมคำขอที่เข้ามาพร้อมกัน และหลายเซิร์ฟเวอร์) — ดูคำอธิบายที่ acquireOtherEntryLock
-        const lockKey = crypto.createHash('sha256').update([req.user.employee_id, kind, source, amount, payment_method, String(account._id), entry_date || ''].join('|')).digest('hex');
+        const lockKey = crypto.createHash('sha256').update([req.user.employee_id, kind, source, amount, payment_method, String(account._id), entry_date || '', String(entryBranchId)].join('|')).digest('hex');
         if (!(await acquireOtherEntryLock(lockKey))) return res.status(409).json({ success: false, message: 'รายการนี้เพิ่งบันทึกไปแล้ว (ส่งซ้ำ) กรุณาตรวจในประวัติก่อนบันทึกอีกครั้ง' });
         oeLockKey = lockKey;
         const entry = await OtherEntry.create({
             kind, source, amount, remark, payment_method,
             entry_date: entry_date ? new Date(entry_date + 'T12:00:00') : new Date(),
             category_id: category._id, group_id: group._id, account_id: account._id,
-            branch_id: req.user.branch_id || undefined,
+            branch_id: entryBranchId,
             created_by: req.user.employee_id
         });
         queueAcctRefresh('other_entry', entry._id);

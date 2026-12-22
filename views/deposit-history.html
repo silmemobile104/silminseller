@@ -7,10 +7,23 @@
             <i class="hidden md:block bi bi-clock text-ink w-5 text-2xl text-center"></i>
             <h3 class="hidden md:block text-2xl text-ink">ประวัติการมัดจำ</h3>
         </div>
-        <button id="btn-dh-refresh" type="button"
-            class="page-filter-control px-3 py-2 bg-panel/40 cursor-pointer text-ink flex items-center justify-center gap-1.5 rounded-[0.5rem] text-sm hover:bg-skeleton transition-colors w-fit">
-            <i class="fa-solid fa-rotate"></i> รีเฟรช
-        </button>
+        <div class="flex items-center gap-2.5">
+            <div id="dh-export-wrap" class="relative">
+                <button data-export-btn type="button" aria-haspopup="true" aria-expanded="false" aria-label="ส่งออกเป็นตาราง"
+                    class="h-10 px-4 flex items-center justify-center gap-2 rounded-xl bg-primary hover:bg-[#E2B93C] text-on-primary text-sm font-semibold transition-colors cursor-pointer">
+                    <img src="icons_img/icons8-export-100 2.png" alt="" width="16" height="16"> ส่งออก
+                    <i class="fa-solid fa-chevron-down text-[10px]" aria-hidden="true"></i>
+                </button>
+                <div data-export-menu class="hidden absolute right-0 top-12 z-30 min-w-[11rem] p-1.5 rounded-xl bg-elevated border border-line-strong shadow-lg">
+                    <button type="button" data-export="xlsx" class="w-full text-left px-3 py-2 rounded-lg text-sm text-ink hover:bg-field cursor-pointer">ไฟล์ Excel (.xlsx)</button>
+                    <button type="button" data-export="pdf" class="w-full text-left px-3 py-2 rounded-lg text-sm text-ink hover:bg-field cursor-pointer">ไฟล์ PDF</button>
+                </div>
+            </div>
+            <button id="btn-dh-refresh" type="button"
+                class="page-filter-control px-3 py-2 bg-panel/40 cursor-pointer text-ink flex items-center justify-center gap-1.5 rounded-[0.5rem] text-sm hover:bg-skeleton transition-colors w-fit">
+                <i class="fa-solid fa-rotate"></i> รีเฟรช
+            </button>
+        </div>
     </div>
 
     <!-- [2] สรุปยอดของรายการที่แสดงอยู่ -->

@@ -1048,6 +1048,12 @@
         ovSetText('order-detail-discount', discount > 0 ? `-${ovBaht(discount)}` : ovBaht(0));
         ovSetText('order-detail-contract-fee', ovBaht(f.contract_fee));
         ovSetText('order-detail-icloud-fee', ovBaht(f.icloud_fee));
+        // VAT: ราคาในบิลรวม VAT แล้ว แสดงประเภทและยอดภาษีที่แยกออกมา (บิลเก่า = ไม่มี VAT)
+        const vatType = row.vat_type || 'NO_VAT';
+        const vatText = vatType === 'VAT_7'
+            ? `VAT 7% (รวมในราคาแล้ว) ${ovBaht(row.vat_amount)}`
+            : vatType === 'VAT_0' ? 'VAT 0%' : 'ไม่มี VAT';
+        ovSetText('order-detail-vat', vatText);
         ovSetText('order-detail-down', ovBaht(f.down_payment));
         ovSetText('order-detail-received-total', ovBaht(f.received_total));
 

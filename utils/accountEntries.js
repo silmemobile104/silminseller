@@ -148,15 +148,9 @@ function buildTransactionEvents(t, ctx) {
     const ev = [];
     const add = (key, amount, opts) => ev.push({ item_key: key, amount, ...(opts || {}) });
 
-    // บิลไฟแนนซ์ที่ไฟแนนซ์ยังไม่โอน: ส่วนที่ไฟแนนซ์ต้องจ่าย (ราคาเครื่อง − ดาวน์) ยังไม่ใช่รายได้ — เป็นลูกหนี้ไฟแนนซ์ (finance_receivable) ไปก่อน
-    // นับเป็นรายได้เมื่อชำระแล้วเท่านั้น (เหลือรายได้เฉพาะเงินดาวน์ที่รับจริง)
-    let deviceRevenue = devicesTotal;
-    if (isFinance) {
-        const rcv = receivableByTxn.get(String(t._id)) || null;
-        if (!(rcv && rcv.status === 'ยกเลิก') && helpers.resolvePaymentStatus(t, rcv) !== 'ชำระแล้ว') {
-            deviceRevenue = Math.min(devicesTotal, num(t.down_payment));
-        }
-    }
+    // บิลไฟแนนซ์: นับรายได้เต็มจำนวนตั้งแต่วันขาย ไม่ต้องรอกด "ไฟแนนซ์จ่ายแล้ว"
+    // (ลูกหนี้ไฟแนนซ์ยังค้างอยู่จนกว่าไฟแนนซ์จะโอน — ดู finance_receivable ด้านล่าง)
+    const deviceRevenue = devicesTotal;
     if (isFinance) {
         add('sale_device_finance', deviceRevenue);
         add('sale_down_payment', num(t.down_payment));
@@ -186,12 +180,12 @@ function buildTransactionEvents(t, ctx) {
             const sheet = helpers.buildOrderFinanceSheet(t, sheetDevices, fcDoc, receivable);
             const paid = helpers.resolvePaymentStatus(t, receivable) === 'ชำระแล้ว';
             const settledAt = (receivable && receivable.settled_at) || t.finance_paid_at || t.payment_status_updated_at || date;
+            // ค่าคอมนับเป็นรายได้ตั้งแต่วันขาย (flow in) ไม่ว่าไฟแนนซ์โอนแล้วหรือยัง
+            add('finance_commission', sheet.commission, { flow: 'in' });
             if (paid) {
                 add('finance_settle', sheet.credit_amount, { date: settledAt });
-                add('finance_commission', sheet.commission, { date: settledAt, flow: 'in' });
             } else {
                 add('finance_receivable', sheet.credit_amount);
-                add('finance_commission', sheet.commission, { flow: 'receivable' });
             }
         }
     }
@@ -866,8 +860,9 @@ async function getAccountEntries(accountId, filter, limit = 300) {
     const partyNames = await loadPartyNames(events);
 
     const productNames = await loadProductNames(events);
+    const branchNames = await loadBranchNames();
 
-    const entries = events.map(e => toEntry(e, partyNames, productNames));
+    const entries = events.map(e => toEntry(e, partyNames, productNames, branchNames));
     return { entries, truncated };
 }
 
@@ -937,7 +932,15 @@ async function loadPartyNames(events) {
     return names;
 }
 
-function toEntry(e, partyNames, productNames = new Map()) {
+// ชื่อสาขา id -> ชื่อ (อ่านจากแคชข้อมูลหลักในแรม ไม่ยิงฐานข้อมูลเพิ่ม)
+async function loadBranchNames() {
+    const md = await mdCache.get();
+    const names = new Map();
+    for (const [id, b] of md.maps.branches) names.set(String(id), b && b.name ? b.name : '');
+    return names;
+}
+
+function toEntry(e, partyNames, productNames = new Map(), branchNames = new Map()) {
     const item = ACCOUNT_ITEM_BY_KEY.get(e.item_key);
     return {
         _id: e._id,
@@ -950,6 +953,7 @@ function toEntry(e, partyNames, productNames = new Map()) {
         source_type: e.source_type,
         source_ref: e.source_ref,
         branch_id: e.branch_id,
+        branch_name: e.branch_id ? (branchNames.get(String(e.branch_id)) || '') : '',
         party_name: partyNames.get(String(e.source_id)) || '',
         product_name: productNames.get(String(e.source_id)) || ''
     };
@@ -1034,10 +1038,11 @@ async function getEntriesBySource(sourceType, sourceRef) {
     const events = (truncated ? fetched.slice(0, MAX) : fetched).filter(e => ACCOUNT_ITEM_KEYS.has(e.item_key)).map(asShownSource);
 
     const keys = [...new Set(events.map(e => e.item_key))];
-    const [links, accounts, partyNames] = await Promise.all([
+    const [links, accounts, partyNames, branchNames] = await Promise.all([
         AccountItemLink.find({ item_key: { $in: keys } }).select('account_id item_key').lean(),
         AccountChart.find().select('account_code account_name').lean(),
-        loadPartyNames(events)
+        loadPartyNames(events),
+        loadBranchNames()
     ]);
     const accById = new Map(accounts.map(a => [String(a._id), a]));
     const linksByKey = new Map();
@@ -1055,7 +1060,7 @@ async function getEntriesBySource(sourceType, sourceRef) {
             : (linksByKey.get(e.item_key) || ['']);
         targets.forEach(id => {
             if (!groups.has(id)) groups.set(id, []);
-            groups.get(id).push(toEntry(e, partyNames));
+            groups.get(id).push(toEntry(e, partyNames, new Map(), branchNames));
         });
     });
     const out = [...groups].map(([id, entries]) => {

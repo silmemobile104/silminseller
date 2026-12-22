@@ -43,6 +43,17 @@
                 <label for="arrival-filter-end" class="sr-only">วันที่สิ้นสุด</label>
                 <input type="date" id="arrival-filter-end" aria-label="วันที่สิ้นสุด"
                     class="elev-card bg-panel/40 rounded-[0.5rem] text-sm px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-accent-ink focus:ring-1 focus:ring-accent-ink [color-scheme:dark] w-full sm:w-auto">
+                <div id="arrival-export-wrap" class="relative w-full sm:w-auto">
+                    <button data-export-btn type="button" aria-haspopup="true" aria-expanded="false" aria-label="ส่งออกเป็นตาราง"
+                        class="h-10 px-4 w-full sm:w-auto flex items-center justify-center gap-2 rounded-xl bg-primary hover:bg-[#E2B93C] text-on-primary text-sm font-semibold transition-colors cursor-pointer">
+                        <img src="icons_img/icons8-export-100 2.png" alt="" width="16" height="16"> ส่งออก
+                        <i class="fa-solid fa-chevron-down text-[10px]" aria-hidden="true"></i>
+                    </button>
+                    <div data-export-menu class="hidden absolute right-0 top-12 z-30 min-w-[11rem] p-1.5 rounded-xl bg-elevated border border-line-strong shadow-lg">
+                        <button type="button" data-export="xlsx" class="w-full text-left px-3 py-2 rounded-lg text-sm text-ink hover:bg-field cursor-pointer">ไฟล์ Excel (.xlsx)</button>
+                        <button type="button" data-export="pdf" class="w-full text-left px-3 py-2 rounded-lg text-sm text-ink hover:bg-field cursor-pointer">ไฟล์ PDF</button>
+                    </div>
+                </div>
             </div>
         </div>
 

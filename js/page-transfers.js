@@ -1151,6 +1151,25 @@
     }
     if (btnTransferRefresh) btnTransferRefresh.addEventListener('click', () => loadTransfers());
 
+    // ส่งออกใบโอนที่แสดงอยู่ (ตามแท็บ + ตัวกรองปัจจุบัน) — 1 แถวต่อ 1 รายการสินค้า
+    window.bindExportMenu('transfer-export-wrap', (format) => {
+        const rows = [];
+        filteredTransfers().rows.forEach(t => {
+            const dir = transferDirection(t);
+            const base = [t.transfer_number || '', tfDateTime(t.created_at), dir === 'in' ? 'ขาเข้า' : dir === 'out' ? 'ขาออก' : '',
+                (t.from_branch && t.from_branch.name) || '', (t.to_branch && t.to_branch.name) || '', t.status || '', t.note || ''];
+            const items = t.items && t.items.length ? t.items : [null];
+            items.forEach(i => rows.push([...base, i ? (i.product_code || '') : '', i ? (i.product_name || '') : '', i ? (Number(i.quantity) || 1) : '']));
+        });
+        window.exportTableData(format, {
+            title: 'โอนย้ายสินค้า',
+            sheetName: 'โอนย้ายสินค้า',
+            header: ['เลขที่โอน', 'วันที่', 'ทิศทาง', 'สาขาต้นทาง', 'สาขาปลายทาง', 'สถานะ', 'หมายเหตุ', 'รหัสสินค้า', 'สินค้า', 'จำนวน'],
+            numCols: [9],
+            rows
+        });
+    });
+
     // ยิงค้นหาสินค้าจากช่องสแกน (ใช้ร่วมกันทั้งกด Enter และกดปุ่ม "เพิ่ม")
     function submitScanInput() {
         if (!transferScanInput) return;

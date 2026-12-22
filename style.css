@@ -626,6 +626,7 @@ html {
 
 /* วิธีชำระเงิน = segmented control (ไม่ผูกกับคลาสสีที่ JS เขียนทับ ใช้ aria-pressed แทน) */
 #confirm-price-modal #pos-payment-method-group,
+#confirm-price-modal #pos-vat-group,
 #confirm-price-modal #pos-proof-kind-group {
     gap: 2px;
     padding: 3px;
@@ -634,6 +635,7 @@ html {
 }
 
 #confirm-price-modal .pos-payment-toggle-btn,
+#confirm-price-modal .pos-vat-toggle-btn,
 #confirm-price-modal .pos-proof-kind-btn {
     background-color: transparent;
     color: var(--color-body-muted);
@@ -644,12 +646,14 @@ html {
 }
 
 #confirm-price-modal .pos-payment-toggle-btn:hover,
+#confirm-price-modal .pos-vat-toggle-btn:hover,
 #confirm-price-modal .pos-proof-kind-btn:hover {
     color: var(--color-ink);
     box-shadow: none;
 }
 
 #confirm-price-modal .pos-payment-toggle-btn[aria-pressed="true"],
+#confirm-price-modal .pos-vat-toggle-btn[aria-pressed="true"],
 #confirm-price-modal .pos-proof-kind-btn[aria-pressed="true"] {
     background-color: var(--color-primary);
     color: var(--color-on-primary);
@@ -780,6 +784,7 @@ html {
 /* แก้: ปุ่ม active ใน segmented ถูกกฎ ".elev-chip .elev-chip" (พื้นช่องกรอก) ทับจนไม่เป็นสีเหลือง
    เพิ่มความจำเพาะให้ชนะ + แถบสรุปยอดไม่ล็อกติดล่างอีกแล้ว ให้เลื่อนไปพร้อมเนื้อหา */
 #confirm-price-modal .ios-pay-scroll .pos-payment-toggle-btn.elev-chip,
+#confirm-price-modal .ios-pay-scroll .pos-vat-toggle-btn.elev-chip,
 #confirm-price-modal .ios-pay-scroll .pos-proof-kind-btn.elev-chip {
     background-color: transparent;
     color: var(--color-body-muted);
@@ -787,6 +792,7 @@ html {
 }
 
 #confirm-price-modal .ios-pay-scroll .pos-payment-toggle-btn.elev-chip[aria-pressed="true"],
+#confirm-price-modal .ios-pay-scroll .pos-vat-toggle-btn.elev-chip[aria-pressed="true"],
 #confirm-price-modal .ios-pay-scroll .pos-proof-kind-btn.elev-chip[aria-pressed="true"] {
     background-color: var(--color-primary);
     color: var(--color-on-primary);

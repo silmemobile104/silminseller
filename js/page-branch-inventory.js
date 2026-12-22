@@ -343,8 +343,10 @@
             </td>`;
     };
 
-    const priceCell = (p) =>
-        `<td class="px-6 py-4 text-right text-ink font-mono">฿${(Number(p.selling_price) || 0).toLocaleString()}</td>`;
+    // แท็บ "สินค้าในสาขาของฉัน" แสดงราคาต้นทุน (useCost) — แท็บราคาสาขาอื่นยังเป็นราคาขาย
+    const unitPrice = (p, useCost) => Number(useCost ? p.cost_price : p.selling_price) || 0;
+    const priceCell = (p, useCost) =>
+        `<td class="px-6 py-4 text-right text-ink font-mono">฿${unitPrice(p, useCost).toLocaleString()}</td>`;
 
     const qtyCell = (qty, unit) =>
         `<td class="px-6 py-4 text-center text-ink font-medium">${qty} <span class="text-xs text-ink font-normal">${esc(unit || 'ชิ้น')}</span></td>`;
@@ -358,7 +360,7 @@
         tr.dataset.search = searchText.toLowerCase();
         tr.dataset.code = p.product_code || '';
         tr.dataset.name = p.name || '';
-        tr.dataset.price = Number(p.selling_price) || 0;
+        tr.dataset.price = unitPrice(p, extra.useCost);
         tr.dataset.qty = qty;
         tr.innerHTML = cells;
         return tr;
@@ -549,7 +551,7 @@
         }
         const isGlobal = key === 'globalstock';
         const header = ['ลำดับ', 'กลุ่ม', 'รหัสสินค้า', 'ชื่อสินค้า', 'ประเภท', 'ความจุ', 'สี', 'สภาพ',
-            ...(isGlobal ? ['ที่จัดเก็บ'] : []), 'ราคาขาย', 'คงเหลือ', 'หน่วย', 'IMEI'];
+            ...(isGlobal ? ['ที่จัดเก็บ'] : []), 'ราคาต้นทุน', 'คงเหลือ', 'หน่วย', 'IMEI'];
         let n = 0, lastGroup = '';
         const data = rows.map(tr => {
             const r = tr._rec;
@@ -560,13 +562,13 @@
                 p.type_id ? p.type_id.name : '', p.capacity_id ? p.capacity_id.name : '',
                 p.color_id ? p.color_id.name : '', p.condition_id ? p.condition_id.name : '',
                 ...(isGlobal ? [r.branch] : []),
-                Number(p.selling_price) || 0, r.qty, (p.unit_id && p.unit_id.name) || 'ชิ้น', (r.imeis || []).join(', ')];
+                unitPrice(p, true), r.qty, (p.unit_id && p.unit_id.name) || 'ชิ้น', (r.imeis || []).join(', ')];
         });
         const stamp = new Date().toISOString().slice(0, 10);
         if (format === 'pdf') {
             // PDF: เปิดหน้าพิมพ์ให้เลือก "บันทึกเป็น PDF" — ใช้ฟอนต์ไทยของระบบ ไม่ต้องฝังฟอนต์เอง
             const title = isGlobal ? 'สินค้าและราคาสาขาอื่น' : 'สินค้าในสาขาของฉัน';
-            const num = new Set(['ลำดับ', 'ราคาขาย', 'คงเหลือ']);
+            const num = new Set(['ลำดับ', 'ราคาขาย', 'ราคาต้นทุน', 'คงเหลือ']);
             const w = window.open('', '_blank');
             if (!w) { if (typeof showToast === 'function') showToast('เบราว์เซอร์บล็อกหน้าต่างพิมพ์ กรุณาอนุญาตป๊อปอัป', 'error'); return; }
             const th = header.map(h => `<th class="${num.has(h) ? 'r' : ''}">${esc(h)}</th>`).join('');
@@ -668,12 +670,13 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
     const fullName = (p) => [p.name || 'ไม่ระบุชื่อ', nameOf(p, 'capacity_id', ''), nameOf(p, 'condition_id', '')].filter(Boolean).join(' · ');
 
     const summarize = (rows) => {
-        const s = { pieces: 0, value: 0, models: new Map(), cond: new Map(), cap: new Map(), type: new Map(), color: new Map(), branch: new Map(), price: [0, 0, 0] };
+        const s = { pieces: 0, value: 0, cost: 0, models: new Map(), cond: new Map(), cap: new Map(), type: new Map(), color: new Map(), branch: new Map(), price: [0, 0, 0] };
         const bump = (m, k, q, extra) => { const e = m.get(k) || { qty: 0, ...extra }; e.qty += q; m.set(k, e); };
         rows.forEach(({ p, qty, branch }) => {
             const price = Number(p.selling_price) || 0;
             s.pieces += qty;
             s.value += qty * price;
+            s.cost += qty * (Number(p.cost_price) || 0);
             bump(s.models, p.name || 'ไม่ระบุชื่อ', qty);
             bump(s.cond, nameOf(p, 'condition_id', 'ไม่ระบุ'), qty);
             bump(s.cap, nameOf(p, 'capacity_id', 'ไม่ระบุ'), qty);
@@ -737,7 +740,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
         const isAll = dash.scope === 'all';
         const D = summarize(rows.filter(r => kindOf(r.p) === 'device'));
         const A = summarize(rows.filter(r => kindOf(r.p) === 'accessory'));
-        const total = D.pieces + A.pieces, totalValue = D.value + A.value;
+        const total = D.pieces + A.pieces, totalValue = D.value + A.value, totalCost = D.cost + A.cost;
         const devModels = list(D.models).sort(byQty), accModels = list(A.models).sort(byQty);
         // ใกล้หมด: นับ "ต่อสาขา" เสมอ — สาขาของฉัน = รุ่นที่สาขานี้เหลือน้อย, ทุกสาขา = รุ่น×สาขา ที่เหลือน้อย (แสดงชื่อสาขาต่อท้าย)
         // ถ้ารวมทุกสาขาก่อนแล้วค่อยเทียบ รุ่นที่สาขาเราเหลือ 1 แต่สาขาอื่นมีเยอะจะหลุดจากรายการ ทำให้ "ทุกสาขา" น้อยกว่า "สาขาของฉัน"
@@ -759,8 +762,8 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
         const hero = `
             <div class="hero">
                 <div>
-                    <div style="font-size:14px;font-weight:500;opacity:.8;display:flex;align-items:center;gap:8px"><i class="fa-solid fa-coins" aria-hidden="true"></i>มูลค่ารวมตามราคาขาย</div>
-                    <div class="disp" style="font-size:clamp(34px,4.4vw,54px);font-weight:700;line-height:1.1;letter-spacing:-.02em;margin-top:12px;color:var(--y)">${baht(totalValue)}</div>
+                    <div style="font-size:14px;font-weight:500;opacity:.8;display:flex;align-items:center;gap:8px"><i class="fa-solid fa-coins" aria-hidden="true"></i>มูลค่าต้นทุนที่ซื้อ</div>
+                    <div class="disp" style="font-size:clamp(34px,4.4vw,54px);font-weight:700;line-height:1.1;letter-spacing:-.02em;margin-top:12px;color:var(--y)">${baht(totalCost)}</div>
                     <div style="font-size:13.5px;margin-top:10px;opacity:.8">${isAll ? 'ทุกสาขา' : 'สาขาของฉัน'} · ${fmt(D.models.size + A.models.size)} รายการ</div>
                 </div>
                 <div style="display:flex;flex-direction:column;gap:12px">
@@ -1075,7 +1078,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
     // แท็บ 1: สต็อกในสาขาของฉัน — ตารางแบนเหมือน #stock (1 แถว = 1 รายการสินค้า)
     // ==========================================
 
-    // มูลค่ารวมของสต็อกในสาขา (ราคาขาย) — null = ยังไม่มีตัวเลข (กำลังโหลด / โหลดไม่สำเร็จ)
+    // มูลค่ารวมของสต็อกในสาขา (ราคาต้นทุน) — null = ยังไม่มีตัวเลข (กำลังโหลด / โหลดไม่สำเร็จ)
     // byGroup = { device: {pieces, value}, accessory: {pieces, value} } — สรุปแยกกลุ่มใต้ตัวเลขรวม
     const setMyStockValue = (value, pieces, byGroup) => {
         const el = document.getElementById('value-branch-mystock');
@@ -1139,8 +1142,8 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
             appendGrouped(frag, tbody, items, kindOf, (p) => {
                 const qty = myQty(p);
                 const unit = (p.unit_id && p.unit_id.name) ? p.unit_id.name : 'ชิ้น';
-                // จำนวนเดียวกับที่ตารางแสดง (IMEI ถ้ามี ไม่งั้น quantity) × ราคาขายต่อชิ้น
-                const lineValue = qty * (Number(p.selling_price) || 0);
+                // จำนวนเดียวกับที่ตารางแสดง (IMEI ถ้ามี ไม่งั้น quantity) × ราคาต้นทุนต่อชิ้น
+                const lineValue = qty * unitPrice(p, true);
                 totalValue += lineValue;
                 totalPieces += qty;
                 const g = byGroup[kindOf(p)];
@@ -1148,9 +1151,9 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
                 g.value += lineValue;
 
                 return buildRow(
-                    idxCell() + codeCell(p) + nameCell(p, !!p.is_transferring) + priceCell(p) + qtyCell(qty, unit),
+                    idxCell() + codeCell(p) + nameCell(p, !!p.is_transferring) + priceCell(p, true) + qtyCell(qty, unit),
                     [p.name, p.product_code, ...(p.imeis || [])].join(' '),
-                    p, qty
+                    p, qty, { useCost: true }
                 );
             });
             tbody.innerHTML = '';
@@ -1233,9 +1236,9 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
                 return buildRow(
                     idxCell() + codeCell(p) + nameCell(p)
                     + `<td class="px-6 py-4 text-ink text-sm">${esc(branch)}</td>`
-                    + priceCell(p) + qtyCell(qty, unit),
+                    + priceCell(p, true) + qtyCell(qty, unit),
                     [p.name, p.product_code, branch, ...imeis].join(' '),
-                    p, qty, { imeis, branch }
+                    p, qty, { imeis, branch, useCost: true }
                 );
             });
             tbody.innerHTML = '';

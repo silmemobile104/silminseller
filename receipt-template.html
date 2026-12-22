@@ -242,12 +242,12 @@
             </div>
 
             <!-- ส่วนภาษีมูลค่าเพิ่ม VAT 7% -->
-            <div class="total-row border-top-dashed">
+            <div class="total-row border-top-dashed" id="tax-base-row" style="display: none;">
                 <span>มูลค่าก่อนภาษี / Net Taxable:</span>
                 <span id="tax-base">฿0.00</span>
             </div>
-            <div class="total-row">
-                <span>ภาษีมูลค่าเพิ่ม 7% / VAT 7%:</span>
+            <div class="total-row" id="vat-row" style="display: none;">
+                <span id="vat-label">ภาษีมูลค่าเพิ่ม 7% / VAT 7%:</span>
                 <span id="vat-amount">฿0.00</span>
             </div>
 
@@ -486,13 +486,11 @@ window.escHtml = (v) => String(v == null ? '' : v).replace(/&(?!#?\w+;)|[<>"']/g
             const icloudFeeVal = (options.showIcloud && txn.icloud_fee > 0) ? txn.icloud_fee : 0;
             const nonTaxableFees = contractFeeVal + icloudFeeVal;
 
-            // ยอดที่นำมาคิดภาษี (สินค้าปกติ) = ราคาหลังส่วนลด (ยังไม่หักมัดจำ) - ยอดที่ไม่คิดภาษี
-            const taxableAmount = Math.max(0, priceAfterDiscount - nonTaxableFees);
-
-            // สูตรถอด Vat 7%: ยอดรวมที่ต้องเสียภาษี * 7 / 107
-            const vatRate = 7;
-            const vatAmount = (taxableAmount * vatRate) / (100 + vatRate);
-            const beforeVat = taxableAmount - vatAmount;
+            // VAT ใช้ตามที่บันทึกในบิล (ราคารวม VAT แล้ว) — บิลเก่าที่ไม่มีฟิลด์ = ไม่มี VAT
+            const vatType = txn.vat_type || 'NO_VAT';
+            const hasVat = vatType !== 'NO_VAT';
+            const vatAmount = vatType === 'VAT_7' ? Math.min(Number(txn.vat_amount) || 0, priceAfterDiscount) : 0;
+            const beforeVat = priceAfterDiscount - vatAmount;
 
             // กรอกข้อมูลสรุปยอดต่างๆ (ป้อนเป็น printedSubtotal เพื่อสะท้อนเฉพาะที่เปิดแสดง)
             document.getElementById('subtotal').textContent = '฿' + printedSubtotal.toLocaleString(undefined, { minimumFractionDigits: 2 });
@@ -513,9 +511,17 @@ window.escHtml = (v) => String(v == null ? '' : v).replace(/&(?!#?\w+;)|[<>"']/g
                 depositRow.style.display = 'none';
             }
 
-            // หักและป้อนค่าภาษี 7% (ปัดเศษทศนิยม 2 ตำแหน่งให้ตรงกันเป๊ะ)
-            document.getElementById('tax-base').textContent = '฿' + beforeVat.toLocaleString(undefined, { minimumFractionDigits: 2 });
-            document.getElementById('vat-amount').textContent = '฿' + vatAmount.toLocaleString(undefined, { minimumFractionDigits: 2 });
+            // แสดงแถว VAT เฉพาะบิลที่เลือก VAT ไว้
+            const taxBaseRow = document.getElementById('tax-base-row');
+            const vatRow = document.getElementById('vat-row');
+            const showVat = hasVat && options.showItems;
+            taxBaseRow.style.display = showVat ? 'flex' : 'none';
+            vatRow.style.display = showVat ? 'flex' : 'none';
+            if (showVat) {
+                document.getElementById('vat-label').textContent = vatType === 'VAT_7' ? 'ภาษีมูลค่าเพิ่ม 7% / VAT 7%:' : 'ภาษีมูลค่าเพิ่ม 0% / VAT 0%:';
+                document.getElementById('tax-base').textContent = '฿' + beforeVat.toLocaleString(undefined, { minimumFractionDigits: 2 });
+                document.getElementById('vat-amount').textContent = '฿' + vatAmount.toLocaleString(undefined, { minimumFractionDigits: 2 });
+            }
 
             // ยอดสุทธิ
             document.getElementById('total-amount').textContent = '฿' + printedGrandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 });

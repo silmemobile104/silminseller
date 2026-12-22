@@ -3828,6 +3828,7 @@ router.post('/transactions', async (req, res) => {
             finance_payment_day, finance_months, finance_down_payment_cash, finance_down_payment_transfer,
             finance_fee_cash, finance_fee_transfer,
             contract_fee, icloud_fee, applied_deposit_id, applied_deposit_amount, discount_amount,
+            vat_type,
             payment_proof_photos, payment_proof_kind: chosenProofKind
         } = req.body;
 
@@ -4170,6 +4171,16 @@ router.post('/transactions', async (req, res) => {
             ...(discount_amount !== undefined && discount_amount !== null && discount_amount !== ''
                 ? { discount_amount: Math.max(0, Number(discount_amount) || 0) }
                 : {}),
+            // VAT: ราคาในบิลรวม VAT แล้ว — เซิร์ฟเวอร์คำนวณยอดภาษีเอง (ยอดสุทธิ × 7/107) ไม่เชื่อค่าที่ client ส่งมา
+            // ไม่ส่งมา/ค่าแปลก = ไม่มี VAT
+            ...(() => {
+                const vt = ['NO_VAT', 'VAT_0', 'VAT_7'].includes(vat_type) ? vat_type : 'NO_VAT';
+                const netTotal = Number(total_amount) || 0;
+                return {
+                    vat_type: vt,
+                    vat_amount: vt === 'VAT_7' ? Math.round(netTotal * 7 / 107 * 100) / 100 : 0
+                };
+            })(),
             // ซื้อสด = รับเงินครบหน้าร้านแล้ว / จัดไฟแนนซ์ = รอไฟแนนซ์โอนเงินเข้ามา (ฝ่ายบัญชีเป็นคนกดยืนยันทีหลัง)
             payment_proof_kind: proofKind || '',
             payment_proof_urls: paymentProofUrls,
@@ -4704,6 +4715,8 @@ router.get('/order-verifications', async (req, res) => {
                 finance_months: Number(t.finance_months) || 0,
                 total_amount: Number(t.total_amount) || 0,
                 discount_amount: discountAmount,
+                vat_type: t.vat_type || 'NO_VAT',
+                vat_amount: Number(t.vat_amount) || 0,
                 // รูปแบบการชำระเงินของลูกค้า — บิลผ่อนแยกเงินรับรวมเป็นสด/โอน ส่วนบิลซื้อสดใช้ยอดหลัก
                 cash_amount: financeSplit ? financeSplit.cash : (Number(t.cash_amount) || 0),
                 transfer_amount: financeSplit ? financeSplit.transfer : (Number(t.transfer_amount) || 0),
@@ -5127,6 +5140,312 @@ router.post('/expenses', async (req, res) => {
 });
 
 // POST /api/transactions/:id/cancel - ยกเลิกการขาย
+// PUT /api/transactions/:id — แก้ไขข้อมูลบิลขายจากหน้าประวัติการขาย
+// แก้ได้: สมาชิก, VAT, ส่วนลด, ค่าใบสัญญา/iCloud, วิธีชำระเงิน (สด/โอน/ไฟแนนซ์) และรายละเอียดไฟแนนซ์
+// แก้ไม่ได้: รายการสินค้า/IMEI/จำนวน (กระทบสต็อก — ถ้าขายผิดเครื่องให้ยกเลิกบิลแล้วขายใหม่) และใบมัดจำที่หัก
+// ยอดสุทธิ/VAT คำนวณใหม่ที่เซิร์ฟเวอร์ด้วยสูตรเดียวกับตอนขาย แล้วปรับลูกหนี้ไฟแนนซ์ + เงินสดรับ + บัญชี ให้ตรงบิลที่แก้
+router.put('/transactions/:id', async (req, res) => {
+    try {
+        const userPerms = req.user && req.user.permissions ? req.user.permissions : {};
+        const userRole = req.user ? req.user.role : '';
+        const isAdminOrManager = userRole === 'Administrator' || userRole === 'ผู้จัดการ' || userRole === 'แอดมิน';
+        if (!isAdminOrManager && !userPerms.edit_sale) {
+            return res.status(403).json({ success: false, message: 'คุณไม่มีสิทธิ์แก้ไขบิลขาย' });
+        }
+        if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+            return res.status(404).json({ success: false, message: 'ไม่พบรายการที่ต้องการ' });
+        }
+        const reason = typeof req.body.reason === 'string' ? req.body.reason.trim() : '';
+        if (!reason) {
+            return res.status(400).json({ success: false, message: 'กรุณาระบุเหตุผลที่แก้ไขบิล' });
+        }
+
+        // แก้ได้เฉพาะบิลของสาขาตัวเอง (กฎเดียวกับการยกเลิกบิล — ยึดสาขาของผู้ใช้ก่อนสิทธิ์)
+        const userBranchId = req.user && req.user.branch_id ? req.user.branch_id.toString() : '';
+        if (!userBranchId) {
+            return res.status(403).json({ success: false, message: 'บัญชีนี้ยังไม่ได้ผูกกับสาขา จึงแก้ไขบิลขายไม่ได้' });
+        }
+        const txn = await Transaction.findById(req.params.id);
+        if (!txn) return res.status(404).json({ success: false, message: 'ไม่พบรายการที่ต้องการ' });
+        if (!txn.branch_id || String(txn.branch_id) !== userBranchId) {
+            return res.status(403).json({ success: false, message: 'แก้ไขได้เฉพาะบิลขายของสาขาตัวเองเท่านั้น' });
+        }
+        if (txn.status === 'ยกเลิกแล้ว') {
+            return res.status(400).json({ success: false, message: 'บิลนี้ถูกยกเลิกแล้ว แก้ไขไม่ได้' });
+        }
+
+        const b = req.body;
+        const has = (k) => b[k] !== undefined;
+
+        // ตรวจตัวเลขเงินทุกช่องที่ส่งมา
+        const moneyKeys = {
+            discount_amount: 'ส่วนลด', contract_fee: 'ค่าใบสัญญา', icloud_fee: 'ค่าบริการ iCloud',
+            cash_amount: 'เงินสด', transfer_amount: 'เงินโอน',
+            finance_down_payment_cash: 'เงินดาวน์ (สด)', finance_down_payment_transfer: 'เงินดาวน์ (โอน)',
+            finance_fee_cash: 'ค่าธรรมเนียม (สด)', finance_fee_transfer: 'ค่าธรรมเนียม (โอน)'
+        };
+        for (const [k, label] of Object.entries(moneyKeys)) {
+            if (!has(k) || b[k] === null || b[k] === '') continue;
+            const n = Number(b[k]);
+            if (!Number.isFinite(n) || n < 0 || n > MAX_MONEY) {
+                return res.status(400).json({ success: false, message: `${label}ไม่ถูกต้อง (ต้องเป็นตัวเลขไม่ติดลบและไม่เกิน ${MAX_MONEY.toLocaleString('th-TH')} บาท)` });
+            }
+        }
+        const numOr = (k, cur) => (has(k) && b[k] !== null && b[k] !== '') ? Number(b[k]) : (Number(cur) || 0);
+
+        if (has('vat_type') && !['NO_VAT', 'VAT_0', 'VAT_7'].includes(b.vat_type)) {
+            return res.status(400).json({ success: false, message: 'ประเภท VAT ไม่ถูกต้อง' });
+        }
+        if (has('payment_type') && !['ซื้อสด', 'จัดไฟแนนซ์'].includes(b.payment_type)) {
+            return res.status(400).json({ success: false, message: 'ประเภทการซื้อไม่ถูกต้อง (ซื้อสด / จัดไฟแนนซ์)' });
+        }
+        let newMemberId = txn.member_id || null;
+        if (has('member_id')) {
+            if (!b.member_id) {
+                newMemberId = null;
+            } else {
+                if (!mongoose.Types.ObjectId.isValid(b.member_id) || !(await Member.exists({ _id: b.member_id }))) {
+                    return res.status(400).json({ success: false, message: 'ไม่พบสมาชิกที่เลือก' });
+                }
+                newMemberId = b.member_id;
+            }
+        }
+
+        const oldType = txn.payment_type || txn.payment_method;
+        const newType = has('payment_type') ? b.payment_type : oldType;
+        const wasFinance = oldType === 'จัดไฟแนนซ์';
+        const isFinance = newType === 'จัดไฟแนนซ์';
+
+        const receivable = await FinanceReceivable.findOne({ transaction_id: txn._id, status: { $ne: 'ยกเลิก' } });
+        const receivableSettled = !!receivable && ['ชำระแล้ว', 'ได้รับเงินครบแล้ว'].includes(receivable.status);
+
+        // ค่าใหม่ของบิล (ช่องที่ไม่ได้ส่งมา = คงเดิม)
+        const itemsSubtotal = (txn.items || []).reduce((s, it) => s + (Number(it.price) || 0) * (Number(it.quantity) || 1), 0);
+        const discount = numOr('discount_amount', txn.discount_amount != null ? txn.discount_amount : 0);
+        const contractFee = numOr('contract_fee', txn.contract_fee);
+        const icloudFee = numOr('icloud_fee', txn.icloud_fee);
+        const depositApplied = Number(txn.applied_deposit_amount) || 0;
+        if (discount > itemsSubtotal + contractFee + icloudFee + 0.005) {
+            return res.status(400).json({ success: false, message: 'ส่วนลดไม่ถูกต้อง (ต้องไม่เกินยอดรวมของบิล)' });
+        }
+        const newTotal = Math.round(Math.max(0, itemsSubtotal - discount - depositApplied + contractFee + icloudFee) * 100) / 100;
+        const oldTotal = Number(txn.total_amount) || 0;
+
+        // บิลผ่อนที่ไฟแนนซ์โอนเงินมาแล้ว: เงินเข้าจริงไปแล้ว ห้ามเปลี่ยนยอด/ประเภท/บริษัทไฟแนนซ์ ไม่งั้นบัญชีกับเงินที่รับจริงไม่ตรงกัน
+        if (receivableSettled) {
+            const companyChanged = has('finance_company') && String(b.finance_company || '') !== String(txn.finance_company || '');
+            if (!isFinance || Math.abs(newTotal - oldTotal) > 0.005 || companyChanged) {
+                return res.status(409).json({ success: false, message: 'บิลนี้ไฟแนนซ์โอนเงินมาแล้ว จึงเปลี่ยนยอดบิล วิธีชำระเงิน หรือบริษัทไฟแนนซ์ไม่ได้ (แก้ได้เฉพาะสมาชิกและ VAT)' });
+            }
+        }
+
+        const vatType = has('vat_type') ? b.vat_type : (txn.vat_type || 'NO_VAT');
+        const vatAmount = vatType === 'VAT_7' ? Math.round(newTotal * 7 / 107 * 100) / 100 : 0;
+
+        // เงินที่รับ + รายละเอียดไฟแนนซ์
+        let saleCash = 0, saleTransfer = 0;
+        let finDownCash = Number(txn.finance_down_payment_cash) || 0, finDownTransfer = Number(txn.finance_down_payment_transfer) || 0;
+        let finFeeCash = Number(txn.finance_fee_cash) || 0, finFeeTransfer = Number(txn.finance_fee_transfer) || 0;
+        let financeCompany = has('finance_company') ? String(b.finance_company || '') : (txn.finance_company || '');
+        let financeDay = has('finance_payment_day') ? (Number(b.finance_payment_day) || 0) : (Number(txn.finance_payment_day) || 0);
+        let financeMonths = has('finance_months') ? (Number(b.finance_months) || 0) : (Number(txn.finance_months) || 0);
+        let downPayment = 0;
+
+        if (isFinance) {
+            if (!financeCompany) {
+                return res.status(400).json({ success: false, message: 'กรุณาเลือกบริษัทไฟแนนซ์' });
+            }
+            finDownCash = numOr('finance_down_payment_cash', finDownCash);
+            finDownTransfer = numOr('finance_down_payment_transfer', finDownTransfer);
+            finFeeCash = numOr('finance_fee_cash', finFeeCash);
+            finFeeTransfer = numOr('finance_fee_transfer', finFeeTransfer);
+            downPayment = Math.round((finDownCash + finDownTransfer) * 100) / 100;
+            saleCash = has('cash_amount') ? numOr('cash_amount', 0) : (wasFinance ? (Number(txn.cash_amount) || 0) : 0);
+            saleTransfer = has('transfer_amount') ? numOr('transfer_amount', 0) : (wasFinance ? (Number(txn.transfer_amount) || 0) : 0);
+        } else {
+            financeCompany = ''; financeDay = 0; financeMonths = 0;
+            finDownCash = finDownTransfer = finFeeCash = finFeeTransfer = 0;
+            saleCash = numOr('cash_amount', wasFinance ? 0 : txn.cash_amount);
+            saleTransfer = numOr('transfer_amount', wasFinance ? 0 : txn.transfer_amount);
+            // เงินที่ลูกค้ายื่นมารวมเงินทอน → เก็บเฉพาะที่ร้านได้จริง (ทอนเป็นเงินสดก่อน แบบเดียวกับตอนขาย)
+            const received = Math.round((saleCash + saleTransfer) * 100) / 100;
+            if (received + 0.01 < newTotal) {
+                return res.status(400).json({ success: false, message: `เงินสด + เงินโอน (฿${received.toLocaleString('th-TH')}) น้อยกว่ายอดสุทธิของบิล (฿${newTotal.toLocaleString('th-TH')})` });
+            }
+            const change = Math.round((received - newTotal) * 100) / 100;
+            if (change > 0) {
+                const fromCash = Math.min(saleCash, change);
+                saleCash = Math.round((saleCash - fromCash) * 100) / 100;
+                saleTransfer = Math.max(0, Math.round((saleTransfer - (change - fromCash)) * 100) / 100);
+            }
+        }
+
+        // ยอดจัดไฟแนนซ์ / เงินสดรับ (สูตรเดียวกับ POST /transactions และหน้าตรวจสอบออเดอร์)
+        let financedAmount = 0, immediateCash = 0;
+        if (isFinance) {
+            const units = await ProductUnit.find({}).lean();
+            const unitMap = new Map(units.map(u => [String(u._id), u.name]));
+            const products = await Product.find({ _id: { $in: txn.items.map(i => i.product_id).filter(Boolean) } }).select('unit_id').lean();
+            const unitOf = new Map(products.map(p => [String(p._id), unitMap.get(String(p.unit_id)) || '']));
+            const devicesTotal = txn.items.reduce((sum, it) => {
+                if (it.is_gift) return sum;
+                const unitName = it.product_id ? (unitOf.get(String(it.product_id)) || '') : '';
+                const isDevice = unitName === 'เครื่อง' || (!unitName && !!it.imei_sold);
+                return isDevice ? sum + (Number(it.price) || 0) * (Number(it.quantity) || 1) : sum;
+            }, 0);
+            const inferredDiscount = Math.max(0, itemsSubtotal + contractFee + icloudFee - newTotal);
+            const netDevicesTotal = Math.max(0, devicesTotal - inferredDiscount);
+            financedAmount = Math.max(0, netDevicesTotal - downPayment);
+            immediateCash = Math.max(0, newTotal - financedAmount);
+        }
+
+        // ---- สรุปสิ่งที่เปลี่ยน (ใช้ทั้งบันทึกประวัติและตัดสินว่าต้องอัปเดตอะไรต่อ) ----
+        const changes = [];
+        const fmt = (n) => `฿${(Number(n) || 0).toLocaleString('th-TH')}`;
+        if (String(txn.member_id || '') !== String(newMemberId || '')) changes.push('สมาชิก/ลูกค้า');
+        if ((txn.vat_type || 'NO_VAT') !== vatType) changes.push(`VAT ${txn.vat_type || 'NO_VAT'} → ${vatType}`);
+        const oldDiscount = txn.discount_amount != null ? Number(txn.discount_amount) : null;
+        if ((oldDiscount == null ? 0 : oldDiscount) !== discount) changes.push(`ส่วนลด ${fmt(oldDiscount)} → ${fmt(discount)}`);
+        if ((Number(txn.contract_fee) || 0) !== contractFee) changes.push(`ค่าใบสัญญา ${fmt(txn.contract_fee)} → ${fmt(contractFee)}`);
+        if ((Number(txn.icloud_fee) || 0) !== icloudFee) changes.push(`ค่า iCloud ${fmt(txn.icloud_fee)} → ${fmt(icloudFee)}`);
+        if (oldType !== newType) changes.push(`วิธีชำระเงิน ${oldType} → ${newType}`);
+        if (Math.abs(oldTotal - newTotal) > 0.005) changes.push(`ยอดสุทธิ ${fmt(oldTotal)} → ${fmt(newTotal)}`);
+        if (String(txn.finance_company || '') !== financeCompany) changes.push('บริษัทไฟแนนซ์');
+        if ((Number(txn.finance_months) || 0) !== financeMonths || (Number(txn.finance_payment_day) || 0) !== financeDay) changes.push('งวด/วันชำระไฟแนนซ์');
+        if ((Number(txn.cash_amount) || 0) !== saleCash || (Number(txn.transfer_amount) || 0) !== saleTransfer) changes.push('ยอดเงินสด/เงินโอน');
+        if ((Number(txn.finance_down_payment_cash) || 0) !== finDownCash || (Number(txn.finance_down_payment_transfer) || 0) !== finDownTransfer
+            || (Number(txn.finance_fee_cash) || 0) !== finFeeCash || (Number(txn.finance_fee_transfer) || 0) !== finFeeTransfer) changes.push('เงินดาวน์/ค่าธรรมเนียมไฟแนนซ์');
+        if (changes.length === 0) {
+            return res.status(200).json({ success: true, message: 'ไม่มีข้อมูลที่เปลี่ยนแปลง', data: txn });
+        }
+
+        // ---- บันทึกบิล ----
+        const before = {
+            member_id: txn.member_id || null, vat_type: txn.vat_type || 'NO_VAT', discount_amount: oldDiscount,
+            contract_fee: txn.contract_fee, icloud_fee: txn.icloud_fee, total_amount: oldTotal, payment_type: oldType,
+            cash_amount: txn.cash_amount, transfer_amount: txn.transfer_amount, finance_company: txn.finance_company || ''
+        };
+        const typeChanged = oldType !== newType;
+        const companyChangedAny = String(txn.finance_company || '') !== financeCompany;
+
+        txn.member_id = newMemberId;
+        txn.vat_type = vatType;
+        txn.vat_amount = vatAmount;
+        txn.discount_amount = discount;
+        txn.contract_fee = contractFee;
+        txn.icloud_fee = icloudFee;
+        txn.total_amount = newTotal;
+        txn.payment_type = newType;
+        txn.payment_method = newType;
+        txn.cash_amount = saleCash;
+        txn.transfer_amount = saleTransfer;
+        txn.down_payment = downPayment;
+        txn.finance_company = financeCompany;
+        txn.finance_payment_day = financeDay;
+        txn.finance_months = financeMonths;
+        txn.finance_down_payment_cash = finDownCash;
+        txn.finance_down_payment_transfer = finDownTransfer;
+        txn.finance_fee_cash = finFeeCash;
+        txn.finance_fee_transfer = finFeeTransfer;
+        if (!isFinance) {
+            txn.commission_snapshot = null;
+        } else if (typeChanged || companyChangedAny || !txn.commission_snapshot) {
+            // เรตค่าคอมล็อกต่อบิล — คำนวณใหม่เฉพาะเมื่อเปลี่ยนบริษัทไฟแนนซ์/เพิ่งเปลี่ยนเป็นจัดไฟแนนซ์
+            const mdSnap = await mdCache.get();
+            const fc = mdSnap.maps.financeCompanies.get(String(financeCompany)) ||
+                mdSnap.lists.financeCompanies.find(c => c.name === financeCompany) || null;
+            txn.commission_snapshot = buildCommissionSnapshot(fc);
+        }
+        if (typeChanged) {
+            // เปลี่ยนวิธีชำระ = สถานะการชำระเริ่มใหม่ตามประเภท (ซื้อสด = ชำระแล้ว / ไฟแนนซ์ = ยังไม่ชำระ) ฝ่ายบัญชียืนยันใหม่ได้
+            txn.payment_status = resolveDefaultPaymentStatus(newType);
+            txn.finance_paid_at = null;
+            if (txn.payment_status === 'ชำระแล้ว') {
+                txn.payment_status_updated_by = req.user.employee_id;
+                txn.payment_status_updated_at = new Date();
+            } else {
+                txn.payment_status_updated_by = undefined;
+                txn.payment_status_updated_at = undefined;
+            }
+        }
+        txn.edited_by = req.user.employee_id;
+        txn.edited_at = new Date();
+        txn.edit_count = (Number(txn.edit_count) || 0) + 1;
+        await txn.save();
+
+        // ---- ปรับเอกสารที่ผูกกับบิล: ลูกหนี้ไฟแนนซ์ + เงินสดรับ ----
+        const warnings = [];
+        try {
+            const saleIncome = await CashMovement.findOne({ reference_id: txn._id, category: 'ขายสินค้า', type: 'รายรับ' });
+            if (isFinance) {
+                if (receivable) {
+                    receivable.finance_company = financeCompany;
+                    receivable.total_finance_price = newTotal;
+                    receivable.down_payment = downPayment;
+                    receivable.contract_fee = contractFee;
+                    receivable.icloud_fee = icloudFee;
+                    await receivable.save(); // financed_amount คำนวณใหม่ใน pre('validate')
+                } else {
+                    await new FinanceReceivable({
+                        transaction_id: txn._id,
+                        finance_company: financeCompany,
+                        total_finance_price: newTotal,
+                        down_payment: downPayment,
+                        icloud_fee: icloudFee,
+                        contract_fee: contractFee,
+                        financed_amount: financedAmount,
+                        status: 'รออนุมัติ',
+                        recorded_by: req.user.employee_id
+                    }).save();
+                }
+                if (saleIncome) {
+                    saleIncome.amount = immediateCash;
+                    await saleIncome.save();
+                } else {
+                    const at = new Date();
+                    const ymd = at.getFullYear() + String(at.getMonth() + 1).padStart(2, '0') + String(at.getDate()).padStart(2, '0');
+                    await CashMovement.create({
+                        transaction_id: await nextDocNo(CashMovement, 'transaction_id', `TXN-${ymd}-`),
+                        type: 'รายรับ', category: 'ขายสินค้า', amount: immediateCash,
+                        reference_id: txn._id, recorded_by: req.user.employee_id, created_at: txn.created_at || at
+                    });
+                }
+            } else {
+                // เปลี่ยนจากไฟแนนซ์เป็นซื้อสด: ยกเลิกลูกหนี้ และเอารายการเงินสดรับของไฟแนนซ์ออก (บิลซื้อสดไม่มีรายการนี้)
+                if (receivable) {
+                    receivable.status = 'ยกเลิก';
+                    receivable.settled_at = null;
+                    await receivable.save();
+                }
+                if (saleIncome) await CashMovement.deleteOne({ _id: saleIncome._id });
+            }
+        } catch (err) {
+            console.error(`[POS] แก้บิล ${txn.receipt_number}: ปรับลูกหนี้/เงินสดรับไม่สำเร็จ:`, err);
+            warnings.push('ปรับลูกหนี้ไฟแนนซ์/รายการเงินสดรับไม่สำเร็จ ต้องตรวจสอบเอง');
+        }
+
+        // คำนวณยอดเข้า-ออกทางบัญชีของบิลนี้ใหม่ (ทับของเดิม ไม่ซ้อน)
+        queueAcctRefresh('transaction', txn._id);
+
+        await logActivity(req, 'UPDATE', 'POS',
+            `แก้ไขบิลขาย ${txn.receipt_number}: ${changes.join(', ')} · เหตุผล: ${reason}`,
+            txn.receipt_number, txn._id,
+            { reason, changes, before, after: { member_id: newMemberId, vat_type: vatType, vat_amount: vatAmount, discount_amount: discount, contract_fee: contractFee, icloud_fee: icloudFee, total_amount: newTotal, payment_type: newType, cash_amount: saleCash, transfer_amount: saleTransfer, finance_company: financeCompany } });
+        if (warnings.length) {
+            await logActivity(req, 'UPDATE', 'POS', `แก้ไขบิล ${txn.receipt_number} แล้ว แต่${warnings.join(', ')}`, txn.receipt_number, txn._id);
+        }
+
+        res.status(200).json({
+            success: true,
+            message: warnings.length ? `แก้ไขบิลแล้ว แต่${warnings.join(', ')}` : 'แก้ไขบิลและอัปเดตข้อมูลที่เกี่ยวข้องแล้ว',
+            data: txn
+        });
+    } catch (error) {
+        console.error('API Error PUT /api/transactions/:id:', error);
+        res.status(500).json({ success: false, message: 'เกิดข้อผิดพลาดในการแก้ไขบิลขาย' });
+    }
+});
+
 router.post('/transactions/:id/cancel', async (req, res) => {
     try {
         const userPerms = req.user && req.user.permissions ? req.user.permissions : {};
@@ -8709,6 +9028,7 @@ router.get('/deposits', async (req, res) => {
             .populate('completed_by', 'name')
             .populate('cancelled_by', 'name')
             .populate('forfeited_by', 'name')
+            .populate('edited_by', 'name')
             .sort({ createdAt: -1 })
             .lean();
 
@@ -8930,6 +9250,60 @@ const depositAmountError = (data) => {
     return '';
 };
 
+// IMEI ที่นำมามัดจำต้องเป็นเครื่องที่ยังอยู่ในสต็อกจริง — เครื่องที่ขายไปแล้วจะถูกดึง IMEI ออกจาก stock_balances[].imeis ตอนขาย
+// (ยกเลิกบิลแล้ว IMEI กลับเข้าสต็อก จึงจองได้อีกครั้ง) · ว่าง = จองล่วงหน้า/รอสินค้า ไม่ตรวจ
+// คืนข้อความผิดพลาด หรือ '' ถ้าผ่าน
+const depositImeiError = async (imei) => {
+    const code = String(imei || '').trim();
+    if (!code) return '';
+    const inStock = await Product.exists({ 'stock_balances.imeis': code });
+    if (inStock) return '';
+    const sold = await Transaction.findOne({ status: { $ne: 'ยกเลิกแล้ว' }, 'items.imei_sold': code }).select('receipt_number').lean();
+    if (sold) return `IMEI ${code} ถูกขายไปแล้ว${sold.receipt_number ? ` (บิล ${sold.receipt_number})` : ''} จึงมัดจำไม่ได้`;
+    return `ไม่พบ IMEI ${code} ในสต็อก จึงมัดจำไม่ได้ (ถ้าเป็นการจองล่วงหน้าให้เว้นช่อง IMEI ว่างไว้)`;
+};
+
+// GET /api/deposits/imei-lookup?imei=... — หน้ามัดจำใช้เติมข้อมูลสินค้าอัตโนมัติเมื่อกรอก IMEI
+// ถามเซิร์ฟเวอร์ตรงๆ แทนการค้นจากรายการสินค้าที่หน้าเว็บโหลดค้างไว้ (หน้านี้อาจยังไม่ได้โหลด หรือโหลดไว้ก่อนรับเครื่องเข้า)
+// ตรงตัวเท่านั้น · คืนเฉพาะข้อมูลที่ฟอร์มต้องใช้ ไม่คืนต้นทุน
+router.get('/deposits/imei-lookup', async (req, res) => {
+    try {
+        if (!req.user.permissions || !req.user.permissions.manage_deposits) {
+            return res.status(403).json({ success: false, message: 'ไม่มีสิทธิ์ในการจองมัดจำสินค้า' });
+        }
+        const imei = String(req.query.imei || '').trim();
+        if (!imei) return res.status(400).json({ success: false, message: 'กรุณาระบุ IMEI' });
+
+        const p = await Product.findOne({ 'stock_balances.imeis': imei })
+            .select('name selling_price color_id capacity_id stock_balances').lean();
+        if (!p) return res.json({ success: true, found: false });
+
+        const { maps } = await mdCache.get();
+        const myBranch = req.user.branch_id ? String(req.user.branch_id) : '';
+        const bal = (p.stock_balances || []).find(b => Array.isArray(b.imeis) && b.imeis.includes(imei));
+        const branchId = bal && bal.branch_id ? String(bal.branch_id) : '';
+        const color = p.color_id ? maps.productColors.get(String(p.color_id)) : null;
+        const capacity = p.capacity_id ? maps.productCapacities.get(String(p.capacity_id)) : null;
+        const branch = branchId ? maps.branches.get(branchId) : null;
+        res.json({
+            success: true,
+            found: true,
+            data: {
+                product_id: p._id,
+                name: p.name,
+                color_name: color ? color.name : '',
+                capacity_name: capacity ? capacity.name : '',
+                price: Number(p.selling_price) || 0,
+                branch_name: branch ? branch.name : '',
+                in_my_branch: !!branchId && branchId === myBranch
+            }
+        });
+    } catch (error) {
+        console.error('API Error GET /api/deposits/imei-lookup:', error);
+        res.status(500).json({ success: false, message: 'ค้นหา IMEI ไม่สำเร็จ' });
+    }
+});
+
 router.post('/deposits', async (req, res) => {
     try {
         if (!req.user.permissions || !req.user.permissions.manage_deposits) {
@@ -8951,6 +9325,8 @@ router.post('/deposits', async (req, res) => {
         }
         const amountError = depositAmountError(req.body);
         if (amountError) return res.status(400).json({ success: false, message: amountError });
+        const imeiError = await depositImeiError(imei);
+        if (imeiError) return res.status(400).json({ success: false, message: imeiError });
 
         const userBranchId = req.user.branch_id ? req.user.branch_id.toString() : '';
         if (!userBranchId) return res.status(400).json({ success: false, message: 'ไม่พบข้อมูลสาขาของผู้ใช้' });
@@ -9036,6 +9412,11 @@ router.put('/deposits/:id', async (req, res) => {
 
         const amountError = depositAmountError(req.body);
         if (amountError) return res.status(400).json({ success: false, message: amountError });
+        // ตรวจเฉพาะตอนเปลี่ยน IMEI — ใบเดิมที่บันทึกไว้แล้วแก้ข้อมูลอื่นได้ตามปกติ
+        if (imei !== undefined && String(imei || '').trim() !== (deposit.imei || '')) {
+            const imeiError = await depositImeiError(imei);
+            if (imeiError) return res.status(400).json({ success: false, message: imeiError });
+        }
 
         if (customer_name) deposit.customer_name = customer_name;
         if (customer_phone) deposit.customer_phone = customer_phone;
@@ -9051,6 +9432,16 @@ router.put('/deposits/:id', async (req, res) => {
         }
         if (product_name) deposit.product_name = product_name;
         if (product_price !== undefined) deposit.product_price = Number(product_price);
+        // เก็บค่าก่อนแก้ไว้เทียบ เพื่อบันทึกว่าแก้อะไรจากอะไรเป็นอะไร (แสดงในหน้ารายการ)
+        const beforeEdit = {
+            customer_name: deposit.customer_name, customer_phone: deposit.customer_phone,
+            product_name: deposit.product_name, product_price: deposit.product_price,
+            deposit_amount: deposit.deposit_amount, imei: deposit.imei || '',
+            payment_method: deposit.payment_method,
+            appointment_date: deposit.appointment_date ? new Date(deposit.appointment_date).toDateString() : '',
+            stage: deposit.stage, notes: deposit.notes || ''
+        };
+        const oldDepositAmount = Number(deposit.deposit_amount) || 0;
         if (deposit_amount !== undefined) deposit.deposit_amount = Number(deposit_amount);
         if (appointment_date !== undefined) deposit.appointment_date = appointment_date ? new Date(appointment_date) : null;
         if (imei !== undefined) deposit.imei = (imei || '').trim();
@@ -9062,6 +9453,33 @@ router.put('/deposits/:id', async (req, res) => {
 
         // คืนค่าค้างชำระใหม่
         deposit.remaining_amount = Math.max(0, deposit.product_price - deposit.deposit_amount);
+
+        // สรุปสิ่งที่เปลี่ยน — ไม่มีอะไรเปลี่ยนจริงก็ไม่ติดป้าย "แก้ไข"
+        {
+            const money = (n) => `฿${(Number(n) || 0).toLocaleString('th-TH')}`;
+            const text = (v) => (v === undefined || v === null || String(v).trim() === '') ? '-' : String(v);
+            const dateText = (d) => d ? new Date(d).toLocaleDateString('th-TH') : 'ไม่ระบุ';
+            const changes = [];
+            const same = (key) => beforeEdit[key];
+            if (same('customer_name') !== deposit.customer_name) changes.push({ label: 'ชื่อลูกค้า', from: text(beforeEdit.customer_name), to: text(deposit.customer_name) });
+            if (same('customer_phone') !== deposit.customer_phone) changes.push({ label: 'เบอร์โทร', from: text(beforeEdit.customer_phone), to: text(deposit.customer_phone) });
+            if (same('product_name') !== deposit.product_name) changes.push({ label: 'สินค้า', from: text(beforeEdit.product_name), to: text(deposit.product_name) });
+            if (Number(same('product_price')) !== Number(deposit.product_price)) changes.push({ label: 'ราคาเต็ม', from: money(beforeEdit.product_price), to: money(deposit.product_price) });
+            if (Number(same('deposit_amount')) !== Number(deposit.deposit_amount)) changes.push({ label: 'ยอดมัดจำ', from: money(beforeEdit.deposit_amount), to: money(deposit.deposit_amount) });
+            if (same('imei') !== (deposit.imei || '')) changes.push({ label: 'IMEI', from: text(beforeEdit.imei), to: text(deposit.imei) });
+            if (same('payment_method') !== deposit.payment_method) changes.push({ label: 'วิธีชำระมัดจำ', from: text(beforeEdit.payment_method), to: text(deposit.payment_method) });
+            if (same('appointment_date') !== (deposit.appointment_date ? new Date(deposit.appointment_date).toDateString() : '')) {
+                changes.push({ label: 'วันนัดรับเครื่อง', from: beforeEdit.appointment_date ? dateText(beforeEdit.appointment_date) : 'ไม่ระบุ', to: dateText(deposit.appointment_date) });
+            }
+            if (same('stage') !== deposit.stage) changes.push({ label: 'ขั้นตอน', from: text(beforeEdit.stage), to: text(deposit.stage) });
+            if (same('notes') !== (deposit.notes || '')) changes.push({ label: 'หมายเหตุ', from: text(beforeEdit.notes), to: text(deposit.notes) });
+            if (changes.length) {
+                deposit.edited_by = req.user.employee_id;
+                deposit.edited_at = new Date();
+                deposit.edit_count = (Number(deposit.edit_count) || 0) + 1;
+                deposit.last_edit = { changes };
+            }
+        }
 
         // เขียนเฉพาะฟิลด์ที่แก้ และเฉพาะตอนใบยังรอดำเนินการ — ถ้าระหว่างนี้ใบถูกใช้/ยกเลิก/ยึดไปแล้วจะไม่ไปทับ
         await deposit.validate(); // ตรวจทั้งเอกสารเหมือน save() เดิม (update validator ตรวจเฉพาะฟิลด์ที่อยู่ใน $set)
@@ -9076,8 +9494,13 @@ router.put('/deposits/:id', async (req, res) => {
         if (!updated) {
             return res.status(409).json({ success: false, message: 'ใบมัดจำนี้ถูกดำเนินการหรือเปลี่ยนสถานะไปแล้ว แก้ไขไม่ได้ กรุณารีเฟรชหน้าจอ' });
         }
+        // ยอดมัดจำเปลี่ยน = แก้รายการเงินรับของใบนี้ให้ตรง ไม่งั้นรายงานเงินหมุนเวียนยังเป็นยอดเดิม
+        const newDepositAmount = Number(updated.deposit_amount) || 0;
+        if (Math.abs(newDepositAmount - oldDepositAmount) > 0.001) {
+            await CashMovement.updateOne({ reference_id: updated._id, type: 'รายรับ' }, { $set: { amount: newDepositAmount } });
+        }
         queueAcctRefresh('deposit', updated._id);
-        await logActivity(req, 'UPDATE', 'DEPOSIT', `แก้ไขใบมัดจำสินค้า เลขที่ ${deposit.deposit_number}`, deposit.deposit_number, updated._id);
+        await logActivity(req, 'UPDATE', 'DEPOSIT', `แก้ไขใบมัดจำสินค้า เลขที่ ${deposit.deposit_number}${Math.abs(newDepositAmount - oldDepositAmount) > 0.001 ? ` (ยอดมัดจำ ฿${oldDepositAmount.toLocaleString('th-TH')} → ฿${newDepositAmount.toLocaleString('th-TH')})` : ''}`, deposit.deposit_number, updated._id);
 
         res.json({ success: true, message: 'แก้ไขข้อมูลสำเร็จ', data: updated });
     } catch (error) {

@@ -308,6 +308,27 @@ const supplierSchema = new mongoose.Schema({
 }, { timestamps: true });
 const Supplier = mongoose.model('Supplier', supplierSchema, 'supplier');
 
+// Partner (ทะเบียนคู่ค้า) — ผู้จัดจำหน่าย / ลูกค้าองค์กร / ทั้งสองอย่าง เก็บข้อมูลติดต่อและเลขผู้เสียภาษี
+// แยกจาก Supplier (ผู้จัดจำหน่ายที่ใช้ซื้อสินค้า/เคลม/วงเงินเครดิต) โดยตั้งใจ: แก้ทะเบียนคู่ค้าแล้ว PO/สต็อก/เคลมไม่กระทบ
+// supplier_id = ผูกกับผู้จัดจำหน่ายเดิม (ถ้ามาจากปุ่ม "ดึงจากผู้จัดจำหน่าย") ไม่บังคับ
+const partnerSchema = new mongoose.Schema({
+    name: { type: String, required: true, trim: true },
+    partner_type: { type: String, enum: ['supplier', 'customer', 'both'], default: 'supplier' },
+    tax_id: { type: String, default: '', trim: true },
+    contact_name: { type: String, default: '', trim: true },
+    phone: { type: String, default: '', trim: true },
+    email: { type: String, default: '', trim: true },
+    address: { type: String, default: '', trim: true },
+    note: { type: String, default: '', trim: true },
+    is_active: { type: Boolean, default: true },
+    supplier_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Supplier', default: null },
+    created_by: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee' }
+}, { timestamps: true });
+partnerSchema.index({ name: 1 });
+partnerSchema.index({ tax_id: 1 });
+partnerSchema.index({ supplier_id: 1 });
+const Partner = mongoose.model('Partner', partnerSchema, 'partner');
+
 // 11. Product (ข้อมูลสินค้าหลัก)
 const productSchema = new mongoose.Schema({
     product_code: { type: String, index: true }, // รหัสสินค้า / SKU
@@ -545,6 +566,13 @@ const transactionSchema = new mongoose.Schema({
     applied_deposit_amount: { type: Number, default: 0 }, // จำนวนเงินมัดจำที่หักออก
     // ส่วนลดท้ายบิล — ตั้งใจไม่ใส่ default: บิลเก่าไม่ได้เก็บไว้ (ไม่มีฟิลด์นี้ = ย้อนคำนวณจากยอดบิล ดู utils/accountEntries.js)
     discount_amount: { type: Number },
+    // VAT ของบิลขาย: ราคาในบิลรวม VAT แล้ว vat_amount คือยอดภาษีที่แยกออกมา (ไม่ได้บวกเพิ่ม) — บิลเก่าไม่มีฟิลด์ = ไม่มี VAT
+    vat_type: { type: String, enum: ['NO_VAT', 'VAT_0', 'VAT_7'], default: 'NO_VAT' },
+    vat_amount: { type: Number, default: 0 },
+    // ร่องรอยการแก้ไขบิลจากหน้าประวัติการขาย (รายละเอียดก่อน-หลังอยู่ใน ActivityLog)
+    edited_by: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee' },
+    edited_at: { type: Date },
+    edit_count: { type: Number, default: 0 },
     // หลักฐานการชำระเงินหน้าร้าน (สลิปโอน/รูปเงินสด) เก็บบน Drive เก็บเฉพาะลิงก์ — บิลเก่าไม่มีฟิลด์นี้
     payment_proof_kind: { type: String, enum: ['', 'โอน', 'เงินสด', 'เงินสด+โอน'], default: '' },
     payment_proof_urls: { type: [String], default: [] },
@@ -818,7 +846,12 @@ const depositSchema = new mongoose.Schema({
     forfeited_by: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee', default: null },
     forfeited_at: { type: Date, default: null },
     forfeit_reason: { type: String, default: '' },
-    notes: { type: String, default: '' }
+    notes: { type: String, default: '' },
+    // ประวัติการแก้ไขล่าสุด — หน้ารายการแสดงเป็น "แก้ไขเมื่อ…" กางดูได้ว่าแก้อะไรจากอะไรเป็นอะไร
+    edited_by: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee', default: null },
+    edited_at: { type: Date, default: null },
+    edit_count: { type: Number, default: 0 },
+    last_edit: { type: mongoose.Schema.Types.Mixed, default: null } // { changes: [{ label, from, to }] }
 }, { timestamps: true });
 depositSchema.index({ branch_id: 1, status: 1 });
 depositSchema.index({ createdAt: -1 });
@@ -1148,6 +1181,7 @@ module.exports = {
     BalanceSheetItem,
     DisbursementVoucher,
     OtherEntry,
+    Partner,
     Expense,
     AccountItemLink,
     AccountItemEvent,

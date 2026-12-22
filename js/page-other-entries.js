@@ -3,7 +3,7 @@
 // พึ่งพา window.authFetch, window.showToast, window.showConfirm, API_BASE_URL (global จาก script.js)
 // หน้าเดียวมี 2 โหมด (ปุ่ม รายได้ / รายจ่าย) ใช้ฟอร์มและตารางชุดเดียวกัน สลับแค่ป้ายและข้อมูลที่ดึง
 (function () {
-    const OE_COLS = 6;
+    const OE_COLS = 7;
     const KIND = {
         income: { label: 'รายได้', categoryName: 'รายได้', paymentLabel: 'ช่องทางรับเงิน', sourceLabel: 'รายได้จาก', amountClass: 'text-green-400', sign: '+', solid: 'bg-green-500 hover:bg-green-600', text: 'text-green-400', bar: 'bg-green-500' },
         expense: { label: 'รายจ่าย', categoryName: 'ค่าใช้จ่าย', paymentLabel: 'ช่องทางจ่ายเงิน', sourceLabel: 'รายจ่ายจาก', amountClass: 'text-red-400', sign: '-', solid: 'bg-red-500 hover:bg-red-600', text: 'text-red-400', bar: 'bg-red-500' }
@@ -14,6 +14,7 @@
     let oeEntries = [];
     let oeBound = false;
     let oeSaving = false;
+    let oePartners = [];      // คู่ค้าที่ใช้งานอยู่ สำหรับช่อง "รายได้จาก/รายจ่ายให้"
 
     const $ = (id) => document.getElementById(id);
     const oeEsc = (s) => String(s == null ? '' : s)
@@ -72,6 +73,113 @@
             && String(oeId(a.category_id)) === catId && a.is_active !== false);
         fillSelect(sel, accs, accs.length ? '-- เลือกรหัสบัญชี --' : '-- กลุ่มนี้ยังไม่มีรหัสบัญชี --',
             a => `${a.account_code} ${a.account_name}`);
+    }
+
+    // ช่องเลือกสาขา: ค่าเริ่มต้น = สาขาของผู้ใช้ · แอดมิน/ผู้จัดการเลือกสาขาอื่นได้ คนอื่นล็อกไว้ที่สาขาตัวเอง (เซิร์ฟเวอร์บังคับซ้ำอีกชั้น)
+    async function loadBranchOptions() {
+        const sel = $('oe-branch');
+        if (!sel) return;
+        let user = null;
+        try { user = JSON.parse(localStorage.getItem('silmin_user') || 'null'); } catch (e) { /* ใช้ค่าว่าง */ }
+        const myBranch = user && user.branch ? String(user.branch._id || user.branch) : '';
+        const canPick = !!user && ['Administrator', 'แอดมิน', 'ผู้จัดการ'].includes(user.role);
+        const res = await authFetch(`${API_BASE_URL}/branches`);
+        const data = await res.json();
+        if (!data.success) throw new Error(data.message || 'โหลดสาขาไม่สำเร็จ');
+        const branches = data.data || [];
+        const prev = sel.value;
+        sel.innerHTML = '<option value="">-- เลือกสาขา --</option>' +
+            branches.map(b => `<option value="${oeEsc(b._id)}">${oeEsc(b.name)}</option>`).join('');
+        sel.value = (prev && branches.some(b => String(b._id) === prev)) ? prev : (branches.some(b => String(b._id) === myBranch) ? myBranch : '');
+        sel.disabled = !canPick;
+    }
+
+    // ---------- ช่องคู่ค้า (combobox ค้นหาได้ — ค้นจากชื่อที่พิมพ์เท่านั้น) ----------
+    const OE_PARTNER_TYPE = { supplier: 'ผู้จัดจำหน่าย', customer: 'ลูกค้าองค์กร', both: 'ผู้จัดจำหน่าย / ลูกค้า' };
+
+    async function loadPartners() {
+        try {
+            const res = await authFetch(`${API_BASE_URL}/acct/other-entries/partners`);
+            const data = await res.json();
+            oePartners = data.success ? (data.partners || []) : [];
+        } catch (err) {
+            console.error('[OTHER-ENTRIES] load partners error:', err);
+            oePartners = [];
+        }
+    }
+
+    function bindSourceCombobox() {
+        const input = $('oe-source');
+        const list = $('oe-source-list');
+        if (!input || !list) return;
+        let shown = [];
+        let active = -1;
+
+        const close = () => {
+            list.classList.add('hidden');
+            input.setAttribute('aria-expanded', 'false');
+            input.removeAttribute('aria-activedescendant');
+            active = -1;
+        };
+        const paint = () => {
+            list.querySelectorAll('[role="option"]').forEach((li, i) => {
+                li.classList.toggle('bg-field', i === active);
+                li.setAttribute('aria-selected', String(i === active));
+                if (i === active) { input.setAttribute('aria-activedescendant', li.id); li.scrollIntoView({ block: 'nearest' }); }
+            });
+        };
+        const open = () => {
+            const q = input.value.trim().toLowerCase();
+            shown = q
+                ? oePartners.filter(p => String(p.name).toLowerCase().includes(q))
+                : oePartners;
+            const exact = q && oePartners.some(p => String(p.name).trim().toLowerCase() === q);
+            let html = shown.map((p, i) => `<li role="option" id="oe-source-o${i}" aria-selected="false" data-i="${i}"
+                    class="px-3 py-2 rounded-lg text-sm text-ink hover:bg-field transition-colors cursor-pointer flex items-center justify-between gap-3">
+                    <span class="break-words min-w-0">${oeEsc(p.name)}</span>
+                    <span class="shrink-0 text-xs text-body-muted">${oeEsc(OE_PARTNER_TYPE[p.partner_type] || '')}</span>
+                </li>`).join('');
+            if (!shown.length) {
+                html = `<li class="px-3 py-2 text-xs text-body-muted">${oePartners.length ? 'ไม่พบคู่ค้าที่ตรงกับที่ค้นหา' : 'ยังไม่มีคู่ค้าในทะเบียน — เพิ่มได้ที่ ตั้งค่าระบบ > คู่ค้า'}</li>`;
+            }
+            if (q && !exact) {
+                html += `<li class="px-3 py-2 text-xs text-body-muted border-t border-divider mt-1">ไม่ต้องเลือกก็ได้ — จะบันทึกเป็น “${oeEsc(input.value.trim())}” ตามที่พิมพ์</li>`;
+            }
+            list.innerHTML = html;
+            list.classList.remove('hidden');
+            input.setAttribute('aria-expanded', 'true');
+            active = -1;
+        };
+        const pick = (p) => { input.value = p.name; close(); };
+
+        input.addEventListener('focus', open);
+        input.addEventListener('click', open);
+        input.addEventListener('input', open);
+        input.addEventListener('blur', () => setTimeout(close, 120)); // รอให้ mousedown เลือกรายการเสร็จก่อน
+        // mousedown ไม่ใช่ click — ไม่งั้น blur ของช่องพิมพ์จะปิดรายการก่อนที่ click จะยิง
+        list.addEventListener('mousedown', (e) => {
+            const li = e.target.closest('[role="option"]');
+            if (!li) return;
+            e.preventDefault();
+            const p = shown[Number(li.dataset.i)];
+            if (p) pick(p);
+        });
+        input.addEventListener('keydown', (e) => {
+            const opened = !list.classList.contains('hidden');
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (!opened) { open(); return; }
+                if (!shown.length) return;
+                active = e.key === 'ArrowDown' ? (active + 1) % shown.length : (active - 1 + shown.length) % shown.length;
+                paint();
+            } else if (e.key === 'Enter' && opened && active >= 0 && shown[active]) {
+                e.preventDefault(); // กัน Enter ไปส่งฟอร์ม
+                pick(shown[active]);
+            } else if (e.key === 'Escape' && opened) {
+                e.stopPropagation();
+                close();
+            }
+        });
     }
 
     async function loadMaster() {
@@ -157,6 +265,7 @@
                     <div>${oeEsc(e.source)}</div>
                     <div class="text-xs text-body-muted font-normal">${e.payment_method === 'cash' ? 'เงินสด' : (e.payment_method === 'transfer' ? 'โอน' : 'ไม่ระบุช่องทาง')}</div>
                 </td>
+                <td class="px-6 py-4 text-ink/80">${oeEsc((e.branch_id && e.branch_id.name) || 'ไม่ระบุสาขา')}</td>
                 <td class="px-6 py-4 text-ink/80">
                     <div class="text-ink">${oeEsc(acc)}</div>
                     <div class="text-xs text-body-muted">${oeEsc(cat)} · ${oeEsc(group)}</div>
@@ -222,9 +331,11 @@
             group_id: $('oe-group')?.value,
             account_id: $('oe-account')?.value,
             payment_method: $('oe-payment')?.value,
-            remark: ($('oe-remark')?.value || '').trim()
+            remark: ($('oe-remark')?.value || '').trim(),
+            branch_id: $('oe-branch')?.value
         };
         const k = KIND[oeKind];
+        if (!payload.branch_id) { showToast('กรุณาเลือกสาขา', 'warning'); return; }
         if (!payload.source) { showToast(`กรุณากรอก${k.sourceLabel}`, 'warning'); return; }
         if (!(payload.amount > 0)) { showToast('จำนวนเงินต้องมากกว่า 0', 'warning'); return; }
         if (!['cash', 'transfer'].includes(payload.payment_method)) { showToast('กรุณาเลือกช่องทาง เงินสด หรือ โอน', 'warning'); return; }
@@ -279,6 +390,7 @@
         const root = $('view-other-entries');
         if (!root) return;
         oeBound = true;
+        bindSourceCombobox();
         $('oe-tab-income')?.addEventListener('click', () => setKind('income'));
         $('oe-tab-expense')?.addEventListener('click', () => setKind('expense'));
         $('btn-refresh-oe')?.addEventListener('click', () => { loadMaster().catch(err => showToast(err.message, 'error')); loadEntries(); });
@@ -287,6 +399,24 @@
         $('oe-filter-start')?.addEventListener('change', loadEntries);
         $('oe-filter-end')?.addEventListener('change', loadEntries);
         $('btn-submit-oe')?.addEventListener('click', submitEntry);
+        // ส่งออกรายการที่แสดงอยู่ (ตามแท็บรายได้/รายจ่าย และช่วงวันที่) เป็น Excel / PDF
+        window.bindExportMenu('oe-export-wrap', (format) => {
+            const k = KIND[oeKind];
+            window.exportTableData(format, {
+                title: `ประวัติ${k.label}`,
+                fileName: `${k.label}อื่นๆ`,
+                sheetName: k.label,
+                header: ['วันที่', k.sourceLabel, 'สาขา', 'ช่องทาง', 'หมวด', 'กลุ่ม', 'รหัสบัญชี', 'ชื่อบัญชี', 'หมายเหตุ', 'จำนวน (บาท)'],
+                numCols: [9],
+                rows: oeEntries.map(e => [
+                    new Date(e.entry_date).toLocaleDateString('th-TH', { day: '2-digit', month: 'short', year: 'numeric' }),
+                    e.source || '', (e.branch_id && e.branch_id.name) || 'ไม่ระบุสาขา', e.payment_method === 'cash' ? 'เงินสด' : (e.payment_method === 'transfer' ? 'โอน' : 'ไม่ระบุ'),
+                    (e.category_id && e.category_id.category_name) || '', e.group_id ? `${e.group_id.group_code} ${e.group_id.group_name}` : '',
+                    (e.account_id && e.account_id.account_code) || '', (e.account_id && e.account_id.account_name) || '',
+                    e.remark || '', Number(e.amount) || 0
+                ])
+            });
+        });
         $('oe-table-body')?.addEventListener('click', (ev) => {
             const btn = ev.target.closest('[data-oe-delete]');
             if (btn) deleteEntry(btn.dataset.oeDelete);
@@ -300,7 +430,7 @@
         applyKindLabels();
         loadEntries();
         try {
-            await loadMaster();
+            await Promise.all([loadMaster(), loadBranchOptions(), loadPartners()]);
         } catch (err) {
             showToast(err.message, 'error');
         }

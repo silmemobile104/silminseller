@@ -688,7 +688,28 @@
                 viewTransactionDetails(txn._id);
             });
         }
+        const editBtn = el.querySelector('.edit-transaction-btn');
+        if (editBtn) {
+            editBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                openTransactionEditModal(txn._id);
+            });
+        }
     };
+
+    // ปุ่มดินสอ (จัดการ/แก้ไขบิล): แสดงเมื่อมีสิทธิ์แก้ไขหรือยกเลิกบิล และบิลยังไม่ถูกยกเลิก
+    const getSalesUser = () => {
+        try { return JSON.parse(localStorage.getItem('silmin_user') || 'null'); } catch (e) { return null; }
+    };
+    const isAdminOrManagerUser = (u) => !!u && (u.role === 'Administrator' || u.role === 'ผู้จัดการ' || u.role === 'แอดมิน');
+    const canEditSale = () => { const u = getSalesUser(); return isAdminOrManagerUser(u) || !!(u && u.permissions && u.permissions.edit_sale); };
+    const canCancelSale = () => { const u = getSalesUser(); return isAdminOrManagerUser(u) || !!(u && u.permissions && u.permissions.cancel_sale); };
+    const editButtonMarkup = (txn) => (txn.status !== 'ยกเลิกแล้ว' && (canEditSale() || canCancelSale()))
+        ? `<button type="button" class="edit-transaction-btn text-ink hover:text-accent-ink transition-colors p-2"
+                data-id="${txn._id}" title="จัดการ/แก้ไขบิล" aria-label="จัดการ/แก้ไขบิล ${escHtml(txn.receipt_number)}">
+                <i class="fa-solid fa-pen"></i>
+           </button>`
+        : '';
 
     const salesHistoryTableRowMarkup = (txn) => {
         const d = buildSalesHistoryRowData(txn);
@@ -715,9 +736,10 @@
             <td class="px-6 py-4 text-right">
                 <div class="flex items-center justify-end gap-1">
                     <button type="button" class="view-transaction-btn text-ink hover:text-indigo-400 transition-colors p-2"
-                            data-id="${txn._id}" title="ดูรายละเอียด">
+                            data-id="${txn._id}" title="ดูรายละเอียด (ดูอย่างเดียว)" aria-label="ดูรายละเอียดบิล ${escHtml(txn.receipt_number)}">
                         <i class="fa-solid fa-eye"></i>
                     </button>
+                    ${editButtonMarkup(txn)}
                 </div>
             </td>
         `;
@@ -753,11 +775,12 @@
                 <span class="text-base font-mono font-bold ${d.isCancelled ? 'line-through text-ink/50' : 'text-ink'}">฿${txn.total_amount.toLocaleString()}</span>
             </div>
 
-            <div class="flex items-center justify-end mt-3 pt-3 border-t border-hairline">
+            <div class="flex items-center justify-end gap-1 mt-3 pt-3 border-t border-hairline">
                 <button type="button" class="view-transaction-btn text-ink hover:text-indigo-400 transition-colors p-2"
-                        data-id="${txn._id}" title="ดูรายละเอียด">
+                        data-id="${txn._id}" title="ดูรายละเอียด (ดูอย่างเดียว)" aria-label="ดูรายละเอียดบิล ${escHtml(txn.receipt_number)}">
                     <i class="fa-solid fa-eye"></i>
                 </button>
+                ${editButtonMarkup(txn)}
             </div>
         `;
         bindSalesHistoryActionHandlers(card, txn);
@@ -894,6 +917,15 @@
         };
         showAmountRow('detail-deposit-row', 'transaction-detail-deposit', txn.deposit_applied_display, '−');
         showAmountRow('detail-discount-row', 'transaction-detail-discount', txn.discount_display, '−');
+
+        // VAT: ราคาในบิลรวม VAT แล้ว แสดงประเภทและยอดภาษีที่แยกออกมา (บิลเก่า = ไม่มี VAT)
+        const vatEl = document.getElementById('transaction-detail-vat');
+        if (vatEl) {
+            const vt = txn.vat_type || 'NO_VAT';
+            vatEl.textContent = vt === 'VAT_7'
+                ? `VAT 7% (รวมในราคาแล้ว) ฿${(Number(txn.vat_amount) || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}`
+                : vt === 'VAT_0' ? 'VAT 0%' : 'ไม่มี VAT';
+        }
 
         // Member Details
         if (transactionDetailMember) {
@@ -1062,12 +1094,243 @@
     };
 
     const closeTransactionDetailModal = () => {
+        // ปุ่มยกเลิก/พิมพ์ซ้ำอยู่ในหน้าต่างจัดการบิล จึงปิดหน้าต่างนั้นด้วยทุกครั้งที่ปิดจากโค้ดเดิม
+        closeTransactionEditModal();
         if (!transactionDetailModal) return;
         transactionDetailModal.classList.add('opacity-0', 'pointer-events-none');
         const modalContent = transactionDetailModal.querySelector('.modal-content');
         if (modalContent) modalContent.classList.add('scale-95');
         // Do not set currentTransaction = null here, as it might be needed for Reprint
     };
+
+    // ==========================================
+    // หน้าต่างจัดการ/แก้ไขบิล (ไอคอนดินสอ)
+    // ==========================================
+    const txEditModal = document.getElementById('modal-transaction-edit');
+    // ให้ popup อยู่บนสุดของหน้าจริง ๆ: ย้ายไปเป็นลูกของ <body> โดยตรง (ไม่ติดอยู่ในกรอบ/stacking context ของหน้า)
+    // และยกชั้นให้สูงกว่าแถบบน/เมนู แต่ยังต่ำกว่ากล่องถามเหตุผลตอนยกเลิกบิล (#custom-prompt-modal = z-100)
+    if (txEditModal) {
+        if (txEditModal.parentElement !== document.body) document.body.appendChild(txEditModal);
+        // ใช้ inline style เพราะ tailwind.css คอมไพล์ไว้ล่วงหน้า คลาส z-[62]/z-[90] ไม่มีอยู่ในไฟล์ (มีแค่ที่ใช้ตอน build)
+        txEditModal.style.zIndex = '90';
+    }
+    const txEl = (id) => document.getElementById(id);
+    let txEditSaving = false;
+    let txEditMemberId = null; // null = ไม่มีสมาชิก
+
+    const closeTransactionEditModal = () => {
+        if (!txEditModal) return;
+        txEditModal.classList.add('opacity-0', 'pointer-events-none');
+        const c = txEditModal.querySelector('.modal-content');
+        if (c) c.classList.add('scale-95');
+    };
+
+    const txEditNum = (id) => Math.max(0, parseFloat((txEl(id) || {}).value) || 0);
+    const txFormatBaht = (n) => `฿${(Number(n) || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+    // ยอดสุทธิหลังแก้ (แสดงให้ดูเฉย ๆ — เซิร์ฟเวอร์คำนวณซ้ำเองทุกครั้งตอนบันทึก)
+    const txEditRecalc = () => {
+        const t = currentTransaction;
+        if (!t) return;
+        const itemsSubtotal = (t.items || []).reduce((s, it) => s + (Number(it.price) || 0) * (Number(it.quantity) || 1), 0);
+        const deposit = Number(t.applied_deposit_amount) || 0;
+        const total = Math.max(0, itemsSubtotal - txEditNum('tx-edit-discount') - deposit + txEditNum('tx-edit-contract-fee') + txEditNum('tx-edit-icloud-fee'));
+        txEl('tx-edit-total').textContent = txFormatBaht(total);
+        const vt = txEl('tx-edit-vat').value;
+        txEl('tx-edit-vat-summary').textContent = vt === 'VAT_7'
+            ? `VAT 7% (รวมในราคาแล้ว) ${txFormatBaht(Math.round(total * 7 / 107 * 100) / 100)}`
+            : vt === 'VAT_0' ? 'VAT 0%' : 'ไม่มี VAT';
+    };
+
+    const txEditSyncPaymentBlocks = () => {
+        const fin = txEl('tx-edit-payment-type').value === 'จัดไฟแนนซ์';
+        txEl('tx-edit-cash-block').classList.toggle('hidden', fin);
+        txEl('tx-edit-finance-block').classList.toggle('hidden', !fin);
+    };
+
+    const txEditShowError = (msg) => {
+        const el = txEl('tx-edit-error');
+        if (!el) return;
+        el.textContent = msg || '';
+        el.classList.toggle('hidden', !msg);
+    };
+
+    const txEditSetMember = (id, label) => {
+        txEditMemberId = id || null;
+        txEl('tx-edit-member-name').textContent = label || 'ไม่ระบุสมาชิก';
+        txEl('tx-edit-member-clear').classList.toggle('hidden', !id);
+    };
+
+    const openTransactionEditModal = async (txnId) => {
+        if (!txEditModal) return;
+        try {
+            await ensureMasterDataLoaded();
+            const response = await authFetch(`${API_BASE_URL}/transactions/${txnId}`);
+            const result = await response.json();
+            if (!result.success) {
+                showToast('เกิดข้อผิดพลาดในการดึงข้อมูล: ' + result.message, 'error');
+                return;
+            }
+            const txn = result.data;
+            currentTransaction = txn;
+            populateTransactionDetails(txn); // จัดการการโชว์/ซ่อนปุ่มยกเลิกบิลตามสิทธิ์ให้เหมือนเดิม
+
+            txEl('tx-edit-receipt').textContent = txn.receipt_number || '';
+            txEl('tx-edit-items').innerHTML = (txn.items || []).map(it =>
+                `<div class="flex justify-between gap-3"><span class="truncate">${escHtml(it.product_name)}${it.imei_sold ? ` <span class="text-body-muted font-mono text-xs">${escHtml(it.imei_sold)}</span>` : ''} × ${Number(it.quantity) || 1}</span><span class="font-mono shrink-0">${txFormatBaht(it.price)}</span></div>`
+            ).join('') || '<span class="text-body-muted">-</span>';
+
+            // สมาชิก
+            const m = txn.member_id;
+            if (m && typeof m === 'object') {
+                txEditSetMember(m._id, `${m.prefix || ''}${m.first_name || ''} ${m.last_name || ''}`.trim() + (m.phone ? ` (${m.phone})` : ''));
+            } else if (txn.deposit_customer) {
+                txEditSetMember(null, `${txn.deposit_customer.name} (ลูกค้ามัดจำ — ยังไม่ผูกสมาชิก)`);
+            } else {
+                txEditSetMember(null, '');
+            }
+            txEl('tx-edit-member-search').value = '';
+            txEl('tx-edit-member-results').classList.add('hidden');
+
+            // VAT / ส่วนลด / ค่าธรรมเนียม
+            txEl('tx-edit-vat').value = txn.vat_type || 'NO_VAT';
+            txEl('tx-edit-discount').value = String(Number(txn.discount_display != null ? txn.discount_display : txn.discount_amount) || 0);
+            txEl('tx-edit-contract-fee').value = String(Number(txn.contract_fee) || 0);
+            txEl('tx-edit-icloud-fee').value = String(Number(txn.icloud_fee) || 0);
+
+            // วิธีชำระเงิน
+            const type = (txn.payment_type || txn.payment_method) === 'จัดไฟแนนซ์' ? 'จัดไฟแนนซ์' : 'ซื้อสด';
+            txEl('tx-edit-payment-type').value = type;
+            txEl('tx-edit-cash').value = String(Number(txn.cash_amount) || 0);
+            txEl('tx-edit-transfer').value = String(Number(txn.transfer_amount) || 0);
+            const companies = (window.masterDataCache && window.masterDataCache.financeCompanies) || [];
+            const sel = txEl('tx-edit-finance-company');
+            const names = companies.map(c => c.name);
+            if (txn.finance_company && !names.includes(txn.finance_company)) names.push(txn.finance_company);
+            sel.innerHTML = '<option value="">เลือกบริษัทไฟแนนซ์...</option>' + names.map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('');
+            sel.value = txn.finance_company || '';
+            txEl('tx-edit-down-cash').value = String(Number(txn.finance_down_payment_cash) || 0);
+            txEl('tx-edit-down-transfer').value = String(Number(txn.finance_down_payment_transfer) || 0);
+            txEl('tx-edit-fee-cash').value = String(Number(txn.finance_fee_cash) || 0);
+            txEl('tx-edit-fee-transfer').value = String(Number(txn.finance_fee_transfer) || 0);
+            txEl('tx-edit-reason').value = '';
+            txEditShowError('');
+            txEditSyncPaymentBlocks();
+            txEditRecalc();
+
+            // ไม่มีสิทธิ์แก้ไข (มีแค่สิทธิ์ยกเลิก) = ล็อกฟอร์ม ซ่อนปุ่มบันทึก
+            const editable = canEditSale();
+            txEditModal.querySelectorAll('input, select').forEach(el => { el.disabled = !editable; });
+            const clearBtn = txEl('tx-edit-member-clear');
+            if (clearBtn) clearBtn.disabled = !editable;
+            txEl('btn-save-transaction-edit').classList.toggle('hidden', !editable);
+
+            txEditModal.classList.remove('opacity-0', 'pointer-events-none');
+            const c = txEditModal.querySelector('.modal-content');
+            if (c) c.classList.remove('scale-95');
+        } catch (error) {
+            console.error('Error opening transaction edit modal:', error);
+            showToast('เกิดข้อผิดพลาดในการดึงข้อมูล', 'error');
+        }
+    };
+
+    if (txEditModal) {
+        const closeBtn = txEl('close-transaction-edit-btn');
+        if (closeBtn) closeBtn.addEventListener('click', closeTransactionEditModal);
+        ['tx-edit-vat', 'tx-edit-discount', 'tx-edit-contract-fee', 'tx-edit-icloud-fee'].forEach(id => {
+            const el = txEl(id);
+            if (el) { el.addEventListener('input', txEditRecalc); el.addEventListener('change', txEditRecalc); }
+        });
+        txEl('tx-edit-payment-type').addEventListener('change', txEditSyncPaymentBlocks);
+        txEl('tx-edit-member-clear').addEventListener('click', () => txEditSetMember(null, ''));
+
+        // ค้นหาสมาชิกใหม่
+        let txMemberTimer;
+        const txMemberSearch = txEl('tx-edit-member-search');
+        const txMemberResults = txEl('tx-edit-member-results');
+        txMemberSearch.addEventListener('input', () => {
+            clearTimeout(txMemberTimer);
+            const q = txMemberSearch.value.trim();
+            if (q.length < 2) { txMemberResults.classList.add('hidden'); return; }
+            txMemberTimer = setTimeout(async () => {
+                try {
+                    const r = await authFetch(`${API_BASE_URL}/members/search?q=${encodeURIComponent(q)}`);
+                    const j = await r.json();
+                    if (!j.success || !j.data || !j.data.length) { txMemberResults.classList.add('hidden'); return; }
+                    txMemberResults.innerHTML = j.data.slice(0, 20).map(mm => {
+                        const label = `${mm.prefix || ''}${mm.first_name || ''} ${mm.last_name || ''}`.trim();
+                        return `<button type="button" class="tx-member-pick w-full text-left px-4 py-3 hover:bg-surface-chip text-sm text-ink"
+                            data-id="${escHtml(mm._id)}" data-label="${escHtml(label + (mm.phone ? ` (${mm.phone})` : ''))}">
+                            ${escHtml(label)} <span class="text-xs text-body-muted font-mono">${escHtml(mm.phone || '')}</span></button>`;
+                    }).join('');
+                    txMemberResults.classList.remove('hidden');
+                } catch (e) { console.error('Member search error:', e); }
+            }, 300);
+        });
+        txMemberResults.addEventListener('click', (e) => {
+            const pick = e.target.closest('.tx-member-pick');
+            if (!pick) return;
+            txEditSetMember(pick.dataset.id, pick.dataset.label);
+            txMemberSearch.value = '';
+            txMemberResults.classList.add('hidden');
+        });
+
+        // บันทึกการแก้ไข — ส่งทุกช่องที่เกี่ยวข้อง เซิร์ฟเวอร์เทียบกับของเดิมและคำนวณยอด/บัญชี/ลูกหนี้ให้เอง
+        txEl('btn-save-transaction-edit').addEventListener('click', async () => {
+            if (txEditSaving || !currentTransaction) return;
+            const reason = txEl('tx-edit-reason').value.trim();
+            if (!reason) { txEditShowError('กรุณาระบุเหตุผลที่แก้ไข'); txEl('tx-edit-reason').focus(); return; }
+            const type = txEl('tx-edit-payment-type').value;
+            const body = {
+                reason,
+                member_id: txEditMemberId || '',
+                vat_type: txEl('tx-edit-vat').value,
+                discount_amount: txEditNum('tx-edit-discount'),
+                contract_fee: txEditNum('tx-edit-contract-fee'),
+                icloud_fee: txEditNum('tx-edit-icloud-fee'),
+                payment_type: type
+            };
+            if (type === 'จัดไฟแนนซ์') {
+                body.finance_company = txEl('tx-edit-finance-company').value;
+                body.finance_down_payment_cash = txEditNum('tx-edit-down-cash');
+                body.finance_down_payment_transfer = txEditNum('tx-edit-down-transfer');
+                body.finance_fee_cash = txEditNum('tx-edit-fee-cash');
+                body.finance_fee_transfer = txEditNum('tx-edit-fee-transfer');
+            } else {
+                body.cash_amount = txEditNum('tx-edit-cash');
+                body.transfer_amount = txEditNum('tx-edit-transfer');
+            }
+            const btn = txEl('btn-save-transaction-edit');
+            const original = btn.innerHTML;
+            txEditSaving = true;
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> กำลังบันทึก...';
+            txEditShowError('');
+            try {
+                // PUT ห้าม retry อัตโนมัติ (authFetch retry เฉพาะ GET) — ส่งครั้งเดียว
+                const response = await authFetch(`${API_BASE_URL}/transactions/${currentTransaction._id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                const result = await response.json();
+                if (result.success) {
+                    showToast(result.message || 'แก้ไขบิลสำเร็จ', result.message && result.message.includes('ไม่สำเร็จ') ? 'warning' : 'success');
+                    closeTransactionEditModal();
+                    loadSalesHistory();
+                } else {
+                    txEditShowError(result.message || 'แก้ไขบิลไม่สำเร็จ');
+                }
+            } catch (err) {
+                console.error(err);
+                txEditShowError('เกิดข้อผิดพลาดในการเชื่อมต่อ');
+            } finally {
+                txEditSaving = false;
+                btn.disabled = false;
+                btn.innerHTML = original;
+            }
+        });
+    }
 
     // Advanced Filters DOM Elements
     // (ตัวกรองในพาเนลละเอียดถูกประกาศไว้ด้านบนสุดของไฟล์แล้ว)
@@ -1098,6 +1361,28 @@
     // ตัวกรองในพาเนลละเอียด — ไม่ยิงทันทีตอนเปลี่ยน รอกด "ตกลง"
     // (ไวยากรณ์เดียวกับพาเนลกรองหน้า #stock และหน้าการมัดจำ)
     if (btnSalesHistoryFilter) btnSalesHistoryFilter.addEventListener('click', openSalesHistoryFilterPanel);
+
+    // ส่งออกบิลที่แสดงอยู่ (ตามตัวกรองปัจจุบัน) เป็น Excel / PDF
+    window.bindExportMenu('sales-history-export-wrap', (format) => {
+        const VAT = { NO_VAT: 'ไม่มี VAT', VAT_0: 'VAT 0%', VAT_7: 'VAT 7%' };
+        window.exportTableData(format, {
+            title: 'ประวัติการขาย',
+            sheetName: 'ประวัติการขาย',
+            header: ['เลขที่บิล', 'วันที่', 'สาขา', 'พนักงานขาย', 'สมาชิก/ลูกค้า', 'เบอร์โทร', 'ยอดรวม', 'ส่วนลด', 'VAT', 'ยอด VAT', 'วิธีชำระเงิน', 'สถานะ'],
+            numCols: [6, 7, 9],
+            rows: salesHistoryCache.map(t => {
+                const d = buildSalesHistoryRowData(t);
+                const dep = t.deposit_customer;
+                const name = t.member_id ? `${t.member_id.first_name || ''} ${t.member_id.last_name || ''}`.trim() : (dep ? dep.name : '');
+                const phone = t.member_id ? t.member_id.phone : (dep ? dep.phone : '');
+                return [
+                    t.receipt_number || '', d.dateStr, t.branch_id ? t.branch_id.name : '', t.employee_id ? t.employee_id.name : '',
+                    name || '', phone || '', Number(t.total_amount) || 0, Number(t.discount_amount) || 0,
+                    VAT[t.vat_type || 'NO_VAT'] || '', Number(t.vat_amount) || 0, d.paymentType, t.status || 'เสร็จสิ้น'
+                ];
+            })
+        });
+    });
     if (btnSalesHistoryFilterClose) btnSalesHistoryFilterClose.addEventListener('click', closeSalesHistoryFilterPanel);
     if (btnSalesHistoryFilterApply) {
         btnSalesHistoryFilterApply.addEventListener('click', () => {

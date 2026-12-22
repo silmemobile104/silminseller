@@ -149,6 +149,20 @@
             dhBound = true; // HTML ถูกแทรกครั้งเดียว แต่ init ถูกเรียกทุกครั้งที่เข้าหน้า
             $('btn-dh-load')?.addEventListener('click', loadDepositHistory);
             $('btn-dh-refresh')?.addEventListener('click', loadDepositHistory);
+            // ส่งออกทุกใบที่โหลดมา (ไม่ใช่แค่ที่เลื่อนแสดงอยู่) ตามตัวกรองปัจจุบัน
+            window.bindExportMenu('dh-export-wrap', (format) => window.exportTableData(format, {
+                title: 'ประวัติการมัดจำ',
+                sheetName: 'ประวัติการมัดจำ',
+                header: ['เลขที่ใบมัดจำ', 'วันที่รับมัดจำ', 'สาขา', 'ลูกค้า', 'เบอร์โทร', 'สินค้าที่จอง', 'ยอดมัดจำ', 'ผลลัพธ์', 'เหตุผล', 'บิลขายที่ใช้มัดจำ', 'หักในบิล', 'เป็นรายได้', 'คืนเงิน', 'วันที่จบ', 'ผู้ทำรายการ'],
+                numCols: [6, 10, 11, 12],
+                rows: dhRows.map(r => [
+                    r.deposit_number || '', fmtDate(r.created_at), r.branch_name || '', r.customer_name || '', r.customer_phone || '',
+                    r.product_name || '', Number(r.deposit_amount) || 0, r.outcome || '', r.reason || '',
+                    r.bill_number ? r.bill_number + (r.bill_cancelled ? ' (บิลถูกยกเลิก)' : '') : '',
+                    Number(r.applied_amount) || 0, (Number(r.excess_amount) || 0) + (Number(r.forfeited_amount) || 0),
+                    Number(r.refunded_amount) || 0, r.closed_at ? fmtDateTime(r.closed_at) : '', (r.closed_at ? r.closed_by_name : r.created_by_name) || ''
+                ])
+            }));
             $('dh-search')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') loadDepositHistory(); });
             $('btn-dh-more')?.addEventListener('click', () => {
                 dhShown = Math.min(dhShown + PAGE_SIZE, dhRows.length);
