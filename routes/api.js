@@ -1429,15 +1429,15 @@ router.put('/products/:id', async (req, res) => {
         const qtyBefore = totalStockQty(product);
         const costBefore = Number(product.cost_price) || 0;
 
+        // ราคาทุนที่ซื้อมาแก้ไขไม่ได้เด็ดขาด
         if ((Number(productData.cost_price) || 0) !== (Number(product.cost_price) || 0)) {
-            await freezeSoldCost(product._id, product.cost_price);
+            return res.status(400).json({ success: false, message: 'ราคาต้นทุนที่ซื้อมาแก้ไขไม่ได้' });
         }
 
         // Update master fields
         product.product_code = productData.product_code || product.product_code || '';
         product.supplier_id = productData.supplier_id || null;
         product.name = productData.name;
-        product.cost_price = productData.cost_price;
         product.selling_price = productData.selling_price;
         product.type_id = productData.type_id;
         product.unit_id = productData.unit_id || null;
@@ -6679,7 +6679,8 @@ router.post('/import-notifications/:id/approve', requirePerm('approve_import'), 
         if (incomingImeis.length > 0) {
             // Create a separate product for each IMEI
             for (const imei of incomingImeis) {
-                let product = await Product.findOne({ product_code: imei });
+                // ราคาทุนซื้อมาห้ามถูกแก้ทับ: จับคู่เฉพาะสินค้าที่ทุนเท่ากัน ถ้าทุนต่างจะสร้างเป็นสินค้าตัวใหม่
+                let product = await Product.findOne({ product_code: imei, cost_price: finalCostPrice });
                 if (!product) {
                     product = new Product({
                         product_code: imei,
@@ -6695,9 +6696,6 @@ router.post('/import-notifications/:id/approve', requirePerm('approve_import'), 
                         stock_balances: []
                     });
                 } else {
-                    // สินค้าเดิมได้ราคาทุนใหม่: ล็อกราคาทุนเดิมลงบิลขายเก่าก่อน (ต้นทุนขายย้อนหลังห้ามเปลี่ยน)
-                    if ((Number(product.cost_price) || 0) !== (Number(finalCostPrice) || 0)) await freezeSoldCost(product._id, product.cost_price);
-                    product.cost_price = finalCostPrice;
                     product.selling_price = finalSellingPrice;
                 }
 
@@ -6727,11 +6725,12 @@ router.post('/import-notifications/:id/approve', requirePerm('approve_import'), 
         } else {
             // No IMEIs, just one product
             let product = null;
+            // ราคาทุนซื้อมาห้ามถูกแก้ทับ: จับคู่เฉพาะสินค้าที่ทุนเท่ากัน ถ้าทุนต่างจะสร้างเป็นสินค้าตัวใหม่
             if (product_code) {
-                product = await Product.findOne({ product_code });
+                product = await Product.findOne({ product_code, cost_price: finalCostPrice });
             }
             if (!product) {
-                const matchQuery = { name: notification.product_name, type_id };
+                const matchQuery = { name: notification.product_name, type_id, cost_price: finalCostPrice };
                 if (color_id) matchQuery.color_id = color_id;
                 if (capacity_id) matchQuery.capacity_id = capacity_id;
                 if (condition_id) matchQuery.condition_id = condition_id;
@@ -6753,9 +6752,6 @@ router.post('/import-notifications/:id/approve', requirePerm('approve_import'), 
                     stock_balances: []
                 });
             } else {
-                // สินค้าเดิมได้ราคาทุนใหม่: ล็อกราคาทุนเดิมลงบิลขายเก่าก่อน (ต้นทุนขายย้อนหลังห้ามเปลี่ยน)
-                if ((Number(product.cost_price) || 0) !== (Number(finalCostPrice) || 0)) await freezeSoldCost(product._id, product.cost_price);
-                product.cost_price = finalCostPrice;
                 product.selling_price = finalSellingPrice;
             }
 

@@ -386,10 +386,10 @@ const catalogue = [
         pages: ['account-tree'],
         keyFields: [
             { name: 'account_id', note: 'รหัสบัญชี (accountchart)' },
-            { name: 'item_key', note: 'key ของรายการในแคตตาล็อก utils/accountItems.js (ไม่ใช่ ObjectId) — คู่รหัสบัญชี+รายการซ้ำกันไม่ได้' }
+            { name: 'item_key', note: 'key ของรายการในแคตตาล็อก utils/accountItems.js (ไม่ใช่ ObjectId) — 1 รายการมีลิงก์ได้แถวเดียว (unique)' }
         ],
         relations: ['accountchart'],
-        notes: 'รหัสบัญชี 1 ตัวเชื่อมได้หลายรายการ และรายการ 1 รายการเชื่อมได้หลายรหัส · ลบรหัสบัญชีที่ยังมีรายการเชื่อมอยู่ไม่ได้ · เปลี่ยนการเชื่อมแล้วยอดต่อรหัสเปลี่ยนตามทันที'
+        notes: 'รหัสบัญชี 1 ตัวเชื่อมได้หลายรายการ แต่รายการ 1 รายการเชื่อมได้แค่ 1 รหัส (unique index บน item_key) · ลบรหัสบัญชีที่ยังมีรายการเชื่อมอยู่ไม่ได้ · เปลี่ยนการเชื่อมแล้วยอดต่อรหัสเปลี่ยนตามทันที'
     },
     {
         key: 'accountitemevent', model: 'AccountItemEvent', title: 'ยอดเข้า-ออกต่อรายการ', group: 'บัญชีและการเงิน', importance: 'high',

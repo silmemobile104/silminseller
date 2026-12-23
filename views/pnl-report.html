@@ -7,8 +7,8 @@
             <h3 class="hidden md:block text-2xl text-ink">งบกำไรขาดทุน</h3>
         </div>
 
-        <!-- ตัวเลือกช่วงเวลา (ค้างอยู่ด้านบนเมื่อเลื่อนหน้า) -->
-        <div class="space-y-3 sticky top-0 z-20 bg-canvas/85 backdrop-blur-xl py-3 -mx-1 px-1">
+        <!-- ตัวเลือกช่วงเวลา (ค้างอยู่ด้านบนเมื่อเลื่อนหน้า) · -top-* ชดเชย padding ของ #main-content (p-4/sm:p-6/lg:p-8) ให้แถบติดขอบล่างของ navbar พอดี ไม่เหลือช่องว่าง -->
+        <div class="space-y-3 sticky -top-4 sm:-top-6 lg:-top-8 z-20 bg-canvas/85 backdrop-blur-xl py-3 -mx-1 px-1">
           <div class="flex flex-col lg:flex-row lg:items-stretch gap-3">
             <div class="bg-field rounded-2xl p-1.5 flex items-center gap-1 lg:w-72 shrink-0">
                 <button type="button" id="btn-pnl-prev" aria-label="เดือนก่อนหน้า"

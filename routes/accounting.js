@@ -8,10 +8,10 @@ const {
     Employee, Branch, CashMovement, Transaction, PurchaseOrder, FinanceReceivable, AuditLog, AccountItemLink, AccountItemEvent, Partner
 } = require('../models');
 const { uploadBufferToDriveInFolder } = require('../utils/googleDrive');
-const { ACCOUNT_ITEMS, ACCOUNT_ITEM_GROUPS, ACCOUNT_ITEM_KEYS, ACCOUNT_FLOW_LABELS } = require('../utils/accountItems');
+const { ACCOUNT_ITEMS, ACCOUNT_ITEM_GROUPS, ACCOUNT_ITEM_KEYS, ACCOUNT_ITEM_BY_KEY, ACCOUNT_FLOW_LABELS } = require('../utils/accountItems');
 const { nextDocNo } = require('../utils/docNumber');
 const { requireActiveAccount } = require('../utils/accountStatus');
-const { queueRefresh: queueAcctRefresh, rebuildAll, getAccountSummary, getAccountEntries, getEntriesBySource } = require('../utils/accountEntries');
+const { queueRefresh: queueAcctRefresh, rebuildAll, checkSync, getAccountSummary, getAccountEntries, getEntriesBySource } = require('../utils/accountEntries');
 
 
 // ============================================
@@ -122,9 +122,33 @@ function parseItemKeys(raw) {
     if (!Array.isArray(raw) || raw.some(k => typeof k !== 'string')) return { error: 'รายการที่เชื่อมไม่ถูกต้อง' };
     const keys = [...new Set(raw.map(k => k.trim()).filter(Boolean))];
     if (keys.some(k => !ACCOUNT_ITEM_KEYS.has(k))) return { error: 'พบรายการที่ไม่มีในระบบ' };
-    // กติกา: รหัสบัญชี 1 รหัสเชื่อมได้ 1 รายการเท่านั้น (รายการเดียวยังเชื่อมได้หลายรหัส)
-    if (keys.length > 1) return { error: 'รหัสบัญชี 1 รหัส เชื่อมได้ 1 รายการเท่านั้น' };
+    // รหัสบัญชี 1 รหัสเชื่อมได้หลายรายการ (ยอดของรหัส = ยอดรวมทุกรายการที่เชื่อม) แต่รายการ 1 รายการเชื่อมได้แค่ 1 รหัส
+    // ส่วน "รายการนี้ถูกรหัสอื่นเชื่อมไปแล้วหรือยัง" เช็กแยกที่ findItemsTakenByOthers เพราะต้องรู้ว่ากำลังบันทึกรหัสไหน
     return { keys };
+}
+
+// รายการใน keys ที่ถูกรหัสบัญชีอื่น (ไม่ใช่ accountId) เชื่อมไปแล้ว — คืน [{ key, name, account_code }]
+// accountId เป็น null = รหัสใหม่ที่ยังไม่มีในระบบ ทุกลิงก์ที่มีอยู่ถือว่าเป็นของรหัสอื่นหมด
+async function findItemsTakenByOthers(keys, accountId) {
+    if (!keys.length) return [];
+    const links = await AccountItemLink.find({
+        item_key: { $in: keys },
+        ...(accountId ? { account_id: { $ne: accountId } } : {})
+    }).select('item_key account_id').lean();
+    if (!links.length) return [];
+    const accs = await AccountChart.find({ _id: { $in: links.map(l => l.account_id) } }).select('account_code').lean();
+    const codeById = new Map(accs.map(a => [String(a._id), a.account_code]));
+    return links.map(l => ({
+        key: l.item_key,
+        name: (ACCOUNT_ITEM_BY_KEY.get(l.item_key) || {}).name || l.item_key,
+        account_code: codeById.get(String(l.account_id)) || '(รหัสที่ถูกลบไปแล้ว)'
+    }));
+}
+
+function takenMessage(taken) {
+    const first = taken[0];
+    const more = taken.length > 1 ? ` และอีก ${taken.length - 1} รายการ` : '';
+    return `รายการ "${first.name}"${more} เชื่อมกับรหัสบัญชีอื่นอยู่แล้ว (รหัส ${first.account_code}) — 1 รายการเชื่อมได้แค่ 1 รหัสบัญชี ต้องเอาออกจากรหัสนั้นก่อน`;
 }
 
 // ทำให้รายการที่เชื่อมกับรหัสบัญชีตรงกับ keys ที่ส่งมา: เพิ่มที่ขาด ลบที่เอาออก (ไม่แตะลิงก์ของรหัสบัญชีอื่น)
@@ -138,11 +162,18 @@ async function syncAccountItemLinks(accountId, keys, employeeId) {
         try {
             await AccountItemLink.insertMany(toAdd.map(item_key => ({ account_id: accountId, item_key, created_by: employeeId || null })), { ordered: false });
         } catch (err) {
-            // กดบันทึกซ้อนกัน: คู่ที่เพิ่มไปแล้ว (11000) ข้ามได้ ที่เหลือโยนต่อ
+            // กดบันทึกซ้อนกัน: ซ้ำ (11000) แล้วค่อยตรวจต่อด้านล่างว่าซ้ำเพราะ "รหัสนี้เอง" หรือ "รหัสอื่นแย่งไปก่อน" ที่เหลือโยนต่อ
             // ต้องมี writeErrors จริงและทุกตัวเป็น 11000 เท่านั้น — array ว่าง (error ชนิดอื่น เช่น timeout) ห้ามถือว่าผ่าน
             const writeErrors = (err && err.writeErrors) || [];
             const onlyDuplicates = err && (err.code === 11000 || (writeErrors.length > 0 && writeErrors.every(e => e.code === 11000)));
             if (!onlyDuplicates) throw err;
+        }
+        // unique index บน item_key ทำให้ถ้ามีรหัสอื่นแย่งเชื่อมรายการนั้นไปก่อน insert ของเราจะซ้ำ — ต้องไม่นับเป็นสำเร็จ
+        const stolen = await findItemsTakenByOthers(toAdd, accountId);
+        if (stolen.length) {
+            const e = new Error(takenMessage(stolen));
+            e.code = 'ITEM_TAKEN';
+            throw e;
         }
     }
     // เพิ่มก่อนลบ: ถ้าเพิ่มล้มกลางทาง ลิงก์เดิมยังอยู่ครบ ยอดไม่หลุดไปเป็น "ยังไม่เชื่อม"
@@ -174,68 +205,71 @@ router.get('/account-items', async (req, res) => {
     }
 });
 
-// PUT /api/acct/account-items/:key/accounts - ตั้งรหัสบัญชีที่รายการนี้เชื่อมอยู่ (ย้าย/เพิ่ม/เอาออกได้ ไม่ล็อกรายการ)
+// PUT /api/acct/account-items/:key/accounts - ตั้งรหัสบัญชีที่รายการนี้เชื่อมอยู่ (ย้าย/เอาออกได้ ไม่ล็อกรายการ) — 1 รายการมีได้แค่ 1 รหัส
 // ฝั่งตรงข้ามของฟอร์มรหัสบัญชี: ฟอร์มนั้นตั้ง "รายการของรหัสนี้" ส่วนอันนี้ตั้ง "รหัสของรายการนี้" · ไม่แตะลิงก์ของรายการอื่น
 // ส่งได้ 2 แบบ:
-//   { move_to, move_from? } — ย้าย/เชื่อมเพิ่มทีละรหัส คำนวณจากลิงก์ล่าสุดในเซิร์ฟเวอร์ (สองคนย้ายพร้อมกันลิงก์ของอีกคนไม่หาย)
-//   { account_ids: [...] }  — ตั้งให้ตรงตามรายการทั้งชุด
-// เพิ่มลิงก์ใหม่ก่อนแล้วค่อยเอาลิงก์เก่าออก: ระหว่างทางรายการไม่ตกไปเป็น "ยังไม่เชื่อม" · รหัสที่ปิดใช้งานเชื่อมเพิ่มไม่ได้ (ที่เชื่อมไว้แล้วคงไว้ได้)
+//   { move_to, move_from? } — ย้ายรายการไปรหัสใหม่ (แทนที่รหัสเดิม) · ถ้าส่ง move_from มาแต่รายการไม่ได้อยู่รหัสนั้นแล้ว = 409 ไม่ทับงานคนอื่น
+//   { account_ids: [...] }  — ตั้งให้ตรงตามนี้ (ส่งได้ไม่เกิน 1 รหัส · ส่ง [] = เอาออก)
+// แทนที่ลิงก์เดิมในคำสั่งเดียว: ระหว่างย้ายรายการไม่ตกไปเป็น "ยังไม่เชื่อม" · รหัสที่ปิดใช้งานเชื่อมเพิ่มไม่ได้
 router.put('/account-items/:key/accounts', async (req, res) => {
     try {
         const key = req.params.key;
         if (!ACCOUNT_ITEM_KEYS.has(key)) return res.status(404).json({ success: false, message: 'ไม่พบรายการนี้ในระบบ' });
         const validId = (id) => typeof id === 'string' && mongoose.isValidObjectId(id);
         const isMove = Object.prototype.hasOwnProperty.call(req.body, 'move_to');
-        const existing = await AccountItemLink.find({ item_key: key }).select('account_id').lean();
-        const have = new Set(existing.map(l => String(l.account_id)));
 
-        let ids;
+        // รายการ 1 รายการเชื่อมได้แค่ 1 รหัส: ทุกแบบที่ส่งมาสรุปเป็น "รหัสปลายทางรหัสเดียว" (null = เอาออก) แล้ว "แทนที่" ลิงก์เดิม
+        let target;
+        let moveFrom = null;
         if (isMove) {
             const { move_to, move_from } = req.body;
             if (!validId(move_to) || (move_from && !validId(move_from))) {
                 return res.status(400).json({ success: false, message: 'รหัสบัญชีไม่ถูกต้อง' });
             }
             if (move_from && move_from === move_to) return res.status(400).json({ success: false, message: 'รหัสต้นทางกับปลายทางเป็นรหัสเดียวกัน' });
-            ids = [...have].filter(id => id !== move_from);
-            if (!ids.includes(move_to)) ids.push(move_to);
+            target = move_to;
+            moveFrom = move_from || null;
         } else {
             const raw = req.body.account_ids;
             if (!Array.isArray(raw) || raw.some(id => !validId(id))) {
                 return res.status(400).json({ success: false, message: 'รหัสบัญชีไม่ถูกต้อง' });
             }
-            ids = [...new Set(raw)];
+            const ids = [...new Set(raw)];
+            if (ids.length > 1) return res.status(400).json({ success: false, message: '1 รายการเชื่อมได้แค่ 1 รหัสบัญชี' });
+            target = ids[0] || null;
         }
 
-        const want = new Set(ids);
-        const toRemove = [...have].filter(id => !want.has(id));
-        const toAdd = ids.filter(id => !have.has(id));
-        const addAccounts = toAdd.length ? await AccountChart.find({ _id: { $in: toAdd } }).select('account_code is_active').lean() : [];
-        if (addAccounts.length !== toAdd.length) return res.status(400).json({ success: false, message: 'พบรหัสบัญชีที่ไม่มีในระบบ' });
-        const inactive = addAccounts.find(a => a.is_active === false);
-        if (inactive) return res.status(400).json({ success: false, message: `รหัสบัญชี ${inactive.account_code} ถูกปิดการใช้งานแล้ว เชื่อมรายการเพิ่มไม่ได้` });
-        // กติกา: รหัสบัญชี 1 รหัสเชื่อมได้ 1 รายการ — รหัสปลายทางที่มีรายการอื่นอยู่แล้วต้องเอารายการเดิมออกก่อน
-        if (toAdd.length) {
-            const taken = await AccountItemLink.findOne({ account_id: { $in: toAdd }, item_key: { $ne: key } }).select('account_id').lean();
-            if (taken) {
-                const takenAcc = addAccounts.find(a => String(a._id) === String(taken.account_id));
-                return res.status(400).json({ success: false, message: `รหัสบัญชี ${takenAcc ? takenAcc.account_code : ''} เชื่อมกับรายการอื่นอยู่แล้ว (1 รหัสเชื่อมได้ 1 รายการ) — เอารายการเดิมออกก่อน` });
-            }
+        const current = await AccountItemLink.findOne({ item_key: key }).select('account_id').lean();
+        const currentId = current ? String(current.account_id) : null;
+        // หน้าจอที่เปิดค้างไว้ไม่ตรงกับความจริงแล้ว (มีคนย้ายรายการนี้ไปก่อน) — ไม่ทับงานของอีกคนเงียบๆ
+        if (moveFrom && currentId && currentId !== moveFrom) {
+            return res.status(409).json({ success: false, message: 'รายการนี้ถูกย้ายไปรหัสอื่นแล้ว กรุณารีเฟรชหน้าแล้วลองใหม่' });
         }
+        if (target === currentId) return res.json({ success: true, added: 0, removed: 0 });
 
-        if (toAdd.length) {
+        if (target) {
+            const acc = await AccountChart.findById(target).select('account_code is_active').lean();
+            if (!acc) return res.status(400).json({ success: false, message: 'พบรหัสบัญชีที่ไม่มีในระบบ' });
+            if (acc.is_active === false) return res.status(400).json({ success: false, message: `รหัสบัญชี ${acc.account_code} ถูกปิดการใช้งานแล้ว เชื่อมรายการเพิ่มไม่ได้` });
+            // แทนที่ลิงก์เดิมในคำสั่งเดียว (atomic): รายการไม่มีช่วงที่ "ไม่ได้เชื่อม" หรือ "เชื่อมสองรหัส" ระหว่างย้าย
+            const replace = () => AccountItemLink.findOneAndUpdate(
+                { item_key: key },
+                { $set: { account_id: target, created_by: req.user.employee_id || null } },
+                { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
+            );
             try {
-                await AccountItemLink.insertMany(toAdd.map(account_id => ({ account_id, item_key: key, created_by: req.user.employee_id || null })), { ordered: false });
+                await replace();
             } catch (err) {
-                const writeErrors = (err && err.writeErrors) || [];
-                const onlyDuplicates = err && (err.code === 11000 || (writeErrors.length > 0 && writeErrors.every(e => e.code === 11000)));
-                if (!onlyDuplicates) throw err;
+                if (err && err.code === 11000) await replace(); // สองคนสร้างลิงก์ใหม่พร้อมกัน — รอบสองจะเจอลิงก์แล้วแก้แทน
+                else throw err;
             }
+        } else {
+            await AccountItemLink.deleteMany({ item_key: key });
         }
-        if (toRemove.length) await AccountItemLink.deleteMany({ item_key: key, account_id: { $in: toRemove } });
-        if (toAdd.length || toRemove.length) {
-            await logActivity(req, 'UPDATE', 'COA', `ย้าย/ตั้งรหัสบัญชีของรายการ ${key} (เพิ่ม ${toAdd.length} เอาออก ${toRemove.length}) รวม ${ids.length} รหัส`, null, key);
-        }
-        res.json({ success: true, added: toAdd.length, removed: toRemove.length });
+        const added = target ? 1 : 0;
+        const removed = currentId ? 1 : 0;
+        await logActivity(req, 'UPDATE', 'COA', `ย้าย/ตั้งรหัสบัญชีของรายการ ${key} (${target ? 'เชื่อมรหัสใหม่' : 'เอาออก'}${currentId ? ' แทนรหัสเดิม' : ''})`, null, key);
+        res.json({ success: true, added, removed });
     } catch (err) {
         res.status(500).json({ success: false, message: err.message });
     }
@@ -275,6 +309,11 @@ router.post('/chart-of-accounts', async (req, res) => {
             return res.status(400).json({ success: false, message: 'สมุดบัญชีไม่ตรงกับหมวดที่เลือก' });
         }
         if (dup) return res.status(400).json({ success: false, message: 'รหัสบัญชีนี้มีอยู่แล้ว' });
+        // 1 รายการเชื่อมได้แค่ 1 รหัส: เช็กก่อนบันทึกรหัสบัญชี จะได้ไม่บันทึกครึ่งๆ กลางๆ แล้วค่อยแจ้งว่าเชื่อมรายการไม่ได้
+        if (hasItemKeys) {
+            const taken = await findItemsTakenByOthers(parsedItems.keys, _id || null);
+            if (taken.length) return res.status(400).json({ success: false, message: takenMessage(taken), taken });
+        }
         // เพิ่มรหัสบัญชีใหม่เข้ากลุ่มที่ปิดใช้งานไม่ได้ (แก้บัญชีเดิมที่อยู่ในกลุ่มนั้นยังทำได้)
         if (!_id && group && group.is_active === false) {
             return res.status(400).json({ success: false, message: 'กลุ่มบัญชีนี้ปิดการใช้งานอยู่ เปิดการใช้งานกลุ่มก่อนจึงจะเพิ่มรหัสบัญชีได้' });
@@ -316,6 +355,9 @@ router.post('/chart-of-accounts', async (req, res) => {
         }
         res.json({ success: true, account: hasItemKeys ? { ...account.toObject(), item_keys: parsedItems.keys } : account });
     } catch (err) {
+        if (err && err.code === 'ITEM_TAKEN') {
+            return res.status(409).json({ success: false, message: err.message });
+        }
         if (err && err.code === 11000) {
             return res.status(400).json({ success: false, message: 'รหัสบัญชีนี้มีอยู่แล้ว' });
         }
@@ -1170,6 +1212,29 @@ router.get('/pnl-report', async (req, res) => {
 router.get('/account-summary', async (req, res) => {
     try {
         const data = await getAccountSummary({ startDate: req.query.startDate, endDate: req.query.endDate, branchId: req.query.branch_id });
+        res.json({ success: true, ...data });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// GET /api/acct/account-item-summary?startDate=&endDate=&branch_id= — หน้า "รายการบัญชี": ยอดเข้า/ออกต่อ "รายการ" + สถานะการเชื่อม + รหัสที่เชื่อม
+// คำนวณในการเรียกเดียวกับ getAccountSummary (ตัวเลขเดียวกับหน้ายอดต่อรหัสบัญชี) และมี check = ผลตรวจเทียบย้อนกลับว่าสองฝั่งตรงกัน
+router.get('/account-item-summary', async (req, res) => {
+    try {
+        const data = await getAccountSummary({ startDate: req.query.startDate, endDate: req.query.endDate, branchId: req.query.branch_id }, { withItems: true });
+        // accounts = ยอดต่อรหัสบัญชี (ตัวเลขเดียวกับหน้ายอดต่อรหัสบัญชี ตัดรายการย่อยออก) — หน้า "แผนผังการเชื่อม" ใช้โชว์ยอดที่กล่องรหัสบัญชี
+        const accounts = data.accounts.map(a => ({ _id: String(a._id), in: a.in, out: a.out, receivable: a.receivable, payable: a.payable, net: a.net }));
+        res.json({ success: true, by_item: data.by_item, item_groups: data.item_groups, check: data.check, multi_linked: data.multi_linked, accounts });
+    } catch (err) {
+        res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// GET /api/acct/sync-check — ตรวจว่ายอดที่จดไว้ตรงกับเอกสารต้นทางไหม (หน้ายอดเข้า-ออกใช้ขึ้นแถบเตือนสีแดง) · ?force=1 ข้ามผลที่เก็บไว้
+router.get('/sync-check', async (req, res) => {
+    try {
+        const data = await checkSync({ force: req.query.force === '1' });
         res.json({ success: true, ...data });
     } catch (err) {
         res.status(500).json({ success: false, message: err.message });

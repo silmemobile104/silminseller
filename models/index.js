@@ -1,6 +1,9 @@
 const mongoose = require('mongoose');
 const Member = require('./member');
 
+// ตัวดักจดสำเนายอดบัญชีอัตโนมัติเมื่อเอกสารต้นทางเปลี่ยน — ต้องลงทะเบียนก่อนสร้างโมเดลด้านล่างทั้งหมด (utils/accountHooks.js)
+mongoose.plugin(require('../utils/accountHooks').plugin);
+
 // 1. Branch (สาขา)
 const branchSchema = new mongoose.Schema({
     name: { type: String, required: true }, // ชื่อสาขา
@@ -1012,15 +1015,29 @@ const Expense = mongoose.model('Expense', expenseSchema, 'expense');
 
 // AccountItemLink (การเชื่อมรายการกับรหัสบัญชี) — พนักงานบัญชีเลือกเองตอนสร้าง/แก้รหัสบัญชี
 // item_key คือ key ในแคตตาล็อก utils/accountItems.js (ไม่ใช่ ObjectId เพราะรายการเป็นค่าคงที่ของระบบ ไม่ได้เก็บใน DB)
-// 1 รหัสบัญชีเชื่อมได้หลายรายการ และ 1 รายการเชื่อมได้หลายรหัส — ห้ามซ้ำเฉพาะคู่ (รหัสบัญชี, รายการ)
+// 1 รหัสบัญชีเชื่อมได้หลายรายการ แต่ 1 รายการเชื่อมได้แค่ 1 รหัสบัญชีเท่านั้น (ยอดของรายการจึงลงรหัสเดียว ไม่นับซ้ำ)
+// กติกานี้บังคับที่ฐานข้อมูลด้วย unique index บน item_key — แม้สองคนกดเชื่อมพร้อมกัน รายการก็ไม่มีทางได้สองรหัส
 const accountItemLinkSchema = new mongoose.Schema({
     account_id: { type: mongoose.Schema.Types.ObjectId, ref: 'AccountChart', required: true },
     item_key: { type: String, required: true, trim: true },
     created_by: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee', default: null }
 }, { timestamps: true });
 accountItemLinkSchema.index({ account_id: 1, item_key: 1 }, { unique: true });
-accountItemLinkSchema.index({ item_key: 1 }); // ใช้ตอนโชว์ว่ารายการนี้ถูกเชื่อมกับรหัสอื่นอยู่แล้ว
+accountItemLinkSchema.index({ item_key: 1 }, { unique: true }); // 1 รายการ = 1 รหัสบัญชี
 const AccountItemLink = mongoose.model('AccountItemLink', accountItemLinkSchema, 'accountitemlink');
+
+// index เดิมของ item_key ไม่ unique (ชื่อ item_key_1) — Mongo ไม่ยอมเปลี่ยนชนิด index ตามชื่อเดิมเอง จึงต้องเอาอันเก่าออกก่อนสร้างใหม่
+// ทำซ้ำกี่ครั้งก็ได้ · ถ้ามีรายการที่เชื่อมซ้ำหลายรหัสอยู่ในข้อมูล จะสร้าง index ไม่ได้ → แจ้งเตือนใน log แล้วปล่อยให้โค้ดฝั่ง API กันไว้ต่อ ไม่ลบข้อมูลให้เอง
+async function ensureAccountItemLinkUnique() {
+    try {
+        const idx = await AccountItemLink.collection.indexes();
+        const old = idx.find(i => i.name === 'item_key_1' && !i.unique);
+        if (old) await AccountItemLink.collection.dropIndex('item_key_1');
+        await AccountItemLink.createIndexes();
+    } catch (err) {
+        console.error('สร้าง unique index ของ AccountItemLink.item_key ไม่สำเร็จ (อาจมีรายการเชื่อมซ้ำหลายรหัสค้างอยู่):', err.message);
+    }
+}
 
 // AccountItemEvent (ยอดเข้า-ออกของแต่ละรายการ) — 1 แถว = 1 รายการ (item_key) ของ 1 เอกสารต้นทาง
 // เก็บ "ต่อรายการ" ไม่ใช่ต่อรหัสบัญชี: ยอดต่อรหัสคำนวณตอนอ่านโดย join กับ AccountItemLink จึงเปลี่ยนการเชื่อมแล้วยอดตามทันที
@@ -1187,5 +1204,6 @@ module.exports = {
     AccountItemEvent,
     seedDefaultRoles,
     migrateProductsToERP,
-    seedDefaultCOA
+    seedDefaultCOA,
+    ensureAccountItemLinkUnique
 };

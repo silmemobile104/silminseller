@@ -14,7 +14,7 @@ const {
     AccountItemEvent, AccountItemLink, AccountChart
 } = require('../models');
 const mdCache = require('./masterDataCache');
-const { ACCOUNT_ITEM_BY_KEY, ACCOUNT_ITEM_KEYS, ACCOUNT_FLOW_LABELS } = require('./accountItems');
+const { ACCOUNT_ITEMS, ACCOUNT_ITEM_GROUPS, ACCOUNT_ITEM_BY_KEY, ACCOUNT_ITEM_KEYS, ACCOUNT_FLOW_LABELS } = require('./accountItems');
 
 const num = (v) => Number(v) || 0;
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -551,9 +551,10 @@ async function refreshSourceOnce(sourceType, id) {
     try {
         const src = SOURCES[sourceType];
         if (!src || !id) return { ok: false, reason: 'bad_args' };
-        const doc = await src.model.findById(id).lean();
+        // ใช้ตัวกรองของชนิดนี้ด้วย (เช่น ใบมัดจำที่ไม่ได้ยกเลิกไม่มียอดคืนเงิน) ให้ตรงกับที่ rebuildAll ใช้
+        const doc = await src.model.findOne({ _id: id, ...(src.filter || {}) }).lean();
         if (!doc) {
-            await AccountItemEvent.deleteMany({ source_type: sourceType, source_id: id }); // เอกสารถูกลบแล้ว
+            await AccountItemEvent.deleteMany({ source_type: sourceType, source_id: id }); // เอกสารถูกลบแล้ว หรือไม่เข้าเงื่อนไขของชนิดนี้แล้ว
             return { ok: true, removed: true };
         }
         const [{ built }] = await buildForDocs(sourceType, [doc]);
@@ -658,6 +659,50 @@ async function rebuildAllUnlocked({ dryRun = true, types = null, batchSize = 200
     return summary;
 }
 
+// ตรวจว่ายอดที่จดไว้ตรงกับเอกสารต้นทางจริงไหม (อ่านอย่างเดียว ไม่แก้) — ใช้แสดงแถบเตือนสีแดงในหน้ายอดเข้า-ออก
+// พบความต่างแล้วตรวจซ้ำอีกรอบหลังรอสั้น ๆ: เอกสารที่เพิ่งถูกบันทึกระหว่างที่ตรวจอยู่จะดูเหมือนไม่ตรงชั่วคราว ไม่ใช่ความผิดพลาดจริง
+// เก็บผลไว้ 60 วินาที และถ้ามีคนเรียกพร้อมกันให้รอผลชุดเดียวกัน (การตรวจอ่านเอกสารทุกชนิด)
+const SYNC_CACHE_MS = 60 * 1000;
+let syncCache = null;      // { at, result }
+let syncInFlight = null;
+
+async function checkSyncOnce() {
+    const pending = (summary) => Object.entries(summary.types)
+        .filter(([, s]) => s.pending_sources > 0)
+        .map(([type, s]) => ({ type, documents: s.pending_sources, entries: s.pending_events }));
+    let s = await rebuildAll({ dryRun: true });
+    let bad = pending(s);
+    if (bad.length) {
+        await new Promise(r => setTimeout(r, 1500));
+        s = await rebuildAll({ dryRun: true });
+        bad = pending(s);
+    }
+    return {
+        ok: bad.length === 0,
+        mismatched: bad,
+        checked_documents: Object.values(s.types).reduce((n, t) => n + t.sources, 0),
+        checked_at: new Date().toISOString()
+    };
+}
+
+async function checkSync({ force = false } = {}) {
+    if (!force && syncCache && Date.now() - syncCache.at < SYNC_CACHE_MS) return syncCache.result;
+    if (syncInFlight) return syncInFlight;
+    syncInFlight = (async () => {
+        try {
+            const result = await checkSyncOnce();
+            syncCache = { at: Date.now(), result };
+            return result;
+        } catch (err) {
+            if (err && err.code === 'REBUILD_BUSY') return { ok: true, busy: true, mismatched: [], checked_at: new Date().toISOString() }; // กำลังคำนวณย้อนหลังอยู่ ยังไม่ตัดสิน
+            throw err;
+        } finally {
+            syncInFlight = null;
+        }
+    })();
+    return syncInFlight;
+}
+
 // ---------------------------------------------------------------------------------------------
 // อ่านยอด
 // ---------------------------------------------------------------------------------------------
@@ -752,7 +797,7 @@ const unsoldOnly = (events, sold) => events.flatMap(e => {
 });
 
 // ยอดต่อรหัสบัญชี: รวมยอดของทุกรายการที่เชื่อมกับรหัสนั้น "เต็มจำนวน" (รายการเดียวเชื่อมหลายรหัส → ลงทุกรหัสเต็มจำนวน)
-async function getAccountSummary(filter) {
+async function getAccountSummary(filter, { withItems = false } = {}) {
     const [rows, links, accounts, received, sold] = await Promise.all([
         AccountItemEvent.aggregate([
             { $match: eventFilter(filter) },
@@ -832,7 +877,83 @@ async function getAccountSummary(filter) {
     const multi_linked = [...linkCountByKey].filter(([, n]) => n > 1)
         .map(([key, n]) => ({ key, name: ACCOUNT_ITEM_BY_KEY.get(key).name, accounts: n }));
 
-    return { accounts: result, unlinked, multi_linked };
+    const out = { accounts: result, unlinked, multi_linked };
+    if (withItems) Object.assign(out, buildItemView({ accounts, result, unlinked, totalsByItem, directByAccount, unsoldTotals, keysByAccount }));
+    return out;
+}
+
+// มุมมอง "ต่อรายการ" — ใช้ข้อมูลชุดเดียวกับที่ getAccountSummary เพิ่งคำนวณ (ไม่ query/คำนวณยอดแยกอีกชุด) จึงเป็นตัวเลขเดียวกับหน้ายอดต่อรหัสบัญชี
+// แล้วตรวจเทียบย้อนกลับจากฝั่งรายการ: ยอดของแต่ละรหัส (คำนวณด้วยวิธีเดิม) ต้องเท่ากับผลรวมของรายการที่เชื่อมกับรหัสนั้น + ยอดที่เอกสารระบุรหัสเอง
+const FLOW_KEYS = ['in', 'out', 'receivable', 'payable'];
+function buildItemView({ accounts, result, unlinked, totalsByItem, directByAccount, unsoldTotals, keysByAccount }) {
+    const accById = new Map(accounts.map(a => [String(a._id), a]));
+    const accountsOfKey = new Map(); // item_key -> [id ของรหัสที่เชื่อมผ่านลิงก์ (เฉพาะรหัสที่ยังมีอยู่)]
+    keysByAccount.forEach((keys, id) => keys.forEach(k => {
+        if (!accountsOfKey.has(k)) accountsOfKey.set(k, []);
+        accountsOfKey.get(k).push(id);
+    }));
+    const accInfo = (id, direct) => {
+        const a = accById.get(String(id));
+        return { _id: String(id), account_code: a ? a.account_code : '', account_name: a ? a.account_name : '(รหัสถูกลบแล้ว)', direct: !!direct };
+    };
+    const zero = () => ({ in: 0, out: 0, receivable: 0, payable: 0 });
+
+    const items = ACCOUNT_ITEMS.map(def => {
+        const key = def.key;
+        const linked = zero(); // ยอดที่ไปตามลิงก์รายการ→รหัส (event ที่ไม่ได้ระบุรหัสเอง)
+        let linkedCount = 0;
+        (UNSOLD_KEYS.includes(key) ? unsoldTotals(key) : (totalsByItem.get(key) || [])).forEach(t => {
+            linked[t.flow] = round2(linked[t.flow] + t.amount);
+            linkedCount += t.count;
+        });
+        const direct = zero(); // ยอดที่เอกสารระบุรหัสเอง
+        let directCount = 0;
+        const directAccounts = [];
+        directByAccount.forEach((list, id) => list.filter(d => d.key === key).forEach(d => {
+            direct[d.flow] = round2(direct[d.flow] + d.amount);
+            directCount += d.count;
+            if (!directAccounts.includes(id)) directAccounts.push(id);
+        }));
+        const total = zero();
+        FLOW_KEYS.forEach(f => { total[f] = round2(linked[f] + direct[f]); });
+        const linkedIds = accountsOfKey.get(key) || [];
+        let status;
+        if (linkedIds.length > 1) status = 'multi';
+        else if (linkedIds.length === 1) status = 'linked';
+        else if (linkedCount > 0) status = 'unlinked';       // มียอดแต่ไม่มีรหัสรับ — ยอดค้างในกล่อง "ยังไม่เชื่อม" ของหน้ายอดต่อรหัส
+        else if (directCount > 0) status = 'direct';         // ยอดทั้งหมดลงรหัสที่เอกสารระบุเอง
+        else status = 'unlinked_empty';                      // ยังไม่เชื่อม แต่ยังไม่มียอด
+        const accs = [...linkedIds.map(id => accInfo(id, false)), ...directAccounts.filter(id => !linkedIds.includes(id)).map(id => accInfo(id, true))]
+            .sort((x, y) => String(x.account_code).localeCompare(String(y.account_code), undefined, { numeric: true }));
+        return {
+            key, name: def.name, group: def.group, description: def.description, default_flow: def.flow,
+            in: total.in, out: total.out, receivable: total.receivable, payable: total.payable,
+            count: linkedCount + directCount, status, accounts: accs, _linked: linked
+        };
+    });
+
+    // ตรวจย้อนกลับ: ยอดรหัสจากฝั่งรายการ vs ยอดรหัสที่หน้ายอดต่อรหัสบัญชีแสดง (ต้องตรงทุกรหัส ทุกช่อง)
+    const mismatches = [];
+    result.forEach(acc => {
+        const want = zero();
+        items.forEach(it => {
+            const ids = accountsOfKey.get(it.key);
+            if (ids && ids.includes(String(acc._id))) FLOW_KEYS.forEach(f => { want[f] = round2(want[f] + it._linked[f]); });
+        });
+        (directByAccount.get(String(acc._id)) || []).forEach(d => { want[d.flow] = round2(want[d.flow] + d.amount); });
+        FLOW_KEYS.forEach(f => {
+            if (Math.abs(want[f] - (acc[f] || 0)) > 0.004) mismatches.push({ account_code: acc.account_code, account_name: acc.account_name, flow: f, by_item: want[f], by_account: acc[f] || 0 });
+        });
+    });
+    // ยอดที่ไม่มีรหัสรับ: ฝั่งรายการต้องเท่ากับกล่อง "ยังไม่เชื่อมกับรหัสบัญชีใด" ของหน้าโน้น (ไม่นับแถวที่เอกสารระบุรหัสเองแต่รหัสถูกลบ)
+    const unlinkedByItems = round2(sum(items.filter(i => i.status === 'unlinked').map(i => FLOW_KEYS.reduce((n, f) => n + i._linked[f], 0))));
+    const unlinkedByPage = round2(sum(unlinked.filter(r => !r.direct).map(r => r.amount)));
+    if (Math.abs(unlinkedByItems - unlinkedByPage) > 0.004) mismatches.push({ account_code: '-', account_name: 'ยอดที่ยังไม่เชื่อมรหัสบัญชี', flow: 'all', by_item: unlinkedByItems, by_account: unlinkedByPage });
+    return {
+        by_item: items.map(({ _linked, ...rest }) => rest),
+        item_groups: ACCOUNT_ITEM_GROUPS,
+        check: { ok: mismatches.length === 0, accounts_checked: result.length, mismatches }
+    };
 }
 
 // รายการในบิลจัดไฟแนนซ์ที่ควรโชว์ว่าเป็นไฟแนนซ์ไหน (นอกเหนือจาก finance_*)
@@ -1077,7 +1198,7 @@ async function getEntriesBySource(sourceType, sourceRef) {
 }
 
 module.exports = {
-    refreshSource, queueRefresh, rebuildAll, getAccountSummary, getAccountEntries, getEntriesBySource,
+    refreshSource, queueRefresh, rebuildAll, checkSync, getAccountSummary, getAccountEntries, getEntriesBySource,
     // ใช้ในหน้าประวัติการมัดจำ (routes/api.js GET /deposits/history) ให้ตัวเลขตรงกับที่ลงบัญชี
     analyzeBill, loadTransactionContext,
     // ส่งออกตัวสร้างยอดไว้ทดสอบ (ฟังก์ชันล้วน)

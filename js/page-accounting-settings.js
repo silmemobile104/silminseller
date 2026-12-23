@@ -1001,7 +1001,7 @@
         acc.value = [...acc.options].some(o => o.value === accVal) ? accVal : '';
     }
 
-    // ย้าย/เชื่อมรายการเข้ารหัสอื่น: คงรหัสอื่นที่รายการเชื่อมอยู่ไว้ แค่เอา fromId ออกแล้วใส่ toId (fromId ว่าง = รายการที่ยังไม่เชื่อม)
+    // ย้าย/เชื่อมรายการเข้ารหัสอื่น: 1 รายการมีได้แค่ 1 รหัส จึงเป็นการ "แทนที่" รหัสเดิมด้วย toId (fromId ว่าง = รายการที่ยังไม่เชื่อม) · ถ้ามีคนย้ายไปก่อนแล้วเซิร์ฟเวอร์ตอบ 409
     // ให้เซิร์ฟเวอร์คำนวณจากลิงก์ล่าสุดเอง (move_to/move_from) — สองคนย้ายพร้อมกันลิงก์ของอีกคนจะไม่ถูกเขียนทับ
     async function moveAcctItem(key, fromId, toId) {
         try {
@@ -1062,6 +1062,45 @@
             renderAcctSummary();
         } catch (e) {
             root.innerHTML = `<div class="py-8 text-center text-state-danger">โหลดยอดไม่สำเร็จ: ${escapeHtml(e.message)}</div>`;
+        }
+        checkAcctSync(); // ตรวจเทียบกับเอกสารจริงแบบขนาน ไม่หน่วงการแสดงยอด
+    }
+
+    // แถบเตือนสีแดง: ยอดที่จดไว้ไม่ตรงกับเอกสารต้นทาง (อยู่นอก root เพราะ root ถูกวาดใหม่ทุกครั้งที่กางแฟ้ม/เปลี่ยนตัวกรอง)
+    const SYNC_SOURCE_LABELS = {
+        transaction: 'บิลขาย', deposit: 'ใบมัดจำ', deposit_refund: 'คืนเงินมัดจำ', claim: 'ใบเคลม', stock_issue: 'ใบจ่ายออกสินค้า',
+        stock_adjustment: 'ใบปรับสต็อก', purchase_order: 'ใบสั่งซื้อ', import_notification: 'ใบแจ้งสินค้าเข้า', expense: 'ค่าใช้จ่าย',
+        cash_movement: 'รายจ่ายเงินสด', voucher: 'ใบสำคัญจ่าย', other_entry: 'รายการอื่นๆ'
+    };
+    async function checkAcctSync() {
+        const root = document.getElementById('acct-summary-root');
+        if (!root || !root.parentNode) return;
+        let banner = document.getElementById('acct-sync-banner');
+        if (!banner) {
+            banner = document.createElement('div');
+            banner.id = 'acct-sync-banner';
+            banner.setAttribute('role', 'alert');
+            root.parentNode.insertBefore(banner, root);
+        }
+        banner.innerHTML = '';
+        try {
+            const res = await authFetch(`${API_BASE_URL}/acct/sync-check`);
+            const d = await res.json();
+            if (!d.success) throw new Error(d.message || 'ตรวจไม่สำเร็จ');
+            if (d.ok) return;
+            const lines = (d.mismatched || []).map(m => `${escapeHtml(SYNC_SOURCE_LABELS[m.type] || m.type)} ${m.documents} ใบ`).join(' · ');
+            banner.innerHTML = `
+                <div class="mb-4 rounded-xl border border-state-danger bg-state-danger/20 px-4 py-3 text-sm text-ink">
+                    <i class="fa-solid fa-triangle-exclamation text-state-danger mr-2"></i>
+                    <span class="font-medium">ยอดในหน้านี้อาจไม่ตรงกับเอกสารจริง</span> — ตรวจพบรายการที่จดยอดไว้ไม่ตรง: ${lines}
+                    <span class="text-ink/70"> · กดปุ่มคำนวณยอดใหม่เพื่อแก้ แล้วแจ้งผู้ดูแลระบบเพื่อหาสาเหตุ</span>
+                </div>`;
+        } catch (e) {
+            // ตรวจไม่ได้ ≠ ตรง: บอกผู้ใช้ตรง ๆ ไม่ปล่อยให้เข้าใจว่าปกติ
+            banner.innerHTML = `
+                <div class="mb-4 rounded-xl border border-state-danger/40 bg-state-danger/10 px-4 py-3 text-sm text-ink">
+                    <i class="fa-solid fa-triangle-exclamation text-state-danger mr-2"></i>ตรวจเทียบกับเอกสารจริงไม่สำเร็จ (${escapeHtml(e.message)}) — ยังยืนยันไม่ได้ว่ายอดตรงหรือไม่
+                </div>`;
         }
     }
 
@@ -1670,7 +1709,7 @@
     }
 
     // ---------- รายการที่เชื่อมกับรหัสบัญชี ----------
-    // แคตตาล็อกรายการมาจากเซิร์ฟเวอร์ (utils/accountItems.js) — พนักงานบัญชีเลือกเองว่ารายการไหนเชื่อมกับรหัสนี้ (รหัสละ 1 รายการ)
+    // แคตตาล็อกรายการมาจากเซิร์ฟเวอร์ (utils/accountItems.js) — พนักงานบัญชีเลือกเองว่ารายการไหนเชื่อมกับรหัสนี้ (1 รหัสหลายรายการได้ แต่ 1 รายการได้แค่ 1 รหัส)
     let _acctItemsCache = { groups: [], items: [], loaded: false, failed: false };
     let _acctItemNames = new Map();   // key → ชื่อรายการ (ไว้โชว์ในตารางผัง)
     let _acctItemSel = new Set();     // key ที่ติ๊กอยู่ในฟอร์ม
@@ -1693,7 +1732,7 @@
 
     function updateAcctItemsCount() {
         const el = document.getElementById('acct-account-items-count');
-        if (el) el.textContent = _acctItemsCache.loaded ? (_acctItemSel.size ? 'เลือกแล้ว 1 รายการ' : 'ยังไม่ได้เลือก') : '';
+        if (el) el.textContent = _acctItemsCache.loaded ? (_acctItemSel.size ? `เลือกแล้ว ${_acctItemSel.size} รายการ` : 'ยังไม่ได้เลือก') : '';
     }
 
     function renderAcctItems() {
@@ -1710,22 +1749,23 @@
             box.innerHTML = '<div class="px-2 py-3 text-sm text-ink/60 italic">ไม่พบรายการที่ตรงกับคำค้น</div>';
             return;
         }
-        const none = `<label class="flex items-center gap-2 px-2 py-1.5 rounded-sm hover:bg-surface-tile-2 cursor-pointer">
-                    <input type="radio" name="acct-item-pick" class="acct-item-cb shrink-0" style="accent-color:#FFE169" value=""${_acctItemSel.size ? '' : ' checked'}>
-                    <span class="text-ink text-sm">ไม่เชื่อมรายการใด</span>
-                </label>`;
-        box.innerHTML = none + _acctItemsCache.groups.map(g => {
+        // ติ๊กได้หลายรายการ — ไม่ติ๊กเลย = ไม่เชื่อมรายการใด
+        const clearBtn = _acctItemSel.size
+            ? '<div class="px-2 pt-1 pb-0.5"><button type="button" id="acct-items-clear" class="text-xs text-ink/70 hover:text-ink underline cursor-pointer">ล้างรายการที่เลือกทั้งหมด</button></div>'
+            : '';
+        box.innerHTML = clearBtn + _acctItemsCache.groups.map(g => {
             const rows = items.filter(i => i.group === g);
             if (!rows.length) return '';
             const head = `<div class="px-2 pt-2 pb-1 text-xs font-bold text-ink/70">${escapeHtml(g)} <span class="font-normal text-ink/60">(${rows.length})</span></div>`;
             return head + rows.map(i => {
-                // รายการเดียวเชื่อมได้หลายรหัส — แค่บอกให้รู้ว่ามีรหัสอื่นใช้อยู่ ไม่ห้ามเลือก
+                // 1 รายการเชื่อมได้แค่ 1 รหัส — รายการที่รหัสอื่นเชื่อมไปแล้วติ๊กไม่ได้ ต้องเอาออกจากรหัสนั้นก่อน (หน้าโน้นมีรหัสให้ดู)
                 const others = (i.linked_accounts || []).filter(a => a._id !== _acctItemsEditId);
-                const note = others.length
-                    ? `<span class="block text-[11px] text-ink/60">เชื่อมกับ ${others.slice(0, 2).map(a => escapeHtml(a.account_code)).join(', ')}${others.length > 2 ? ` และอีก ${others.length - 2} รหัส` : ''} อยู่แล้ว</span>`
+                const taken = others.length > 0;
+                const note = taken
+                    ? `<span class="block text-[11px] text-state-pending">เชื่อมกับรหัส ${escapeHtml(others[0].account_code)} อยู่แล้ว — ต้องเอาออกจากรหัสนั้นก่อนจึงจะเลือกที่นี่ได้</span>`
                     : '';
-                return `<label class="flex items-start gap-2 px-2 py-1.5 rounded-sm hover:bg-surface-tile-2 cursor-pointer">
-                    <input type="radio" name="acct-item-pick" class="acct-item-cb mt-0.5 shrink-0" style="accent-color:#FFE169" value="${escapeHtml(i.key)}"${_acctItemSel.has(i.key) ? ' checked' : ''}>
+                return `<label class="flex items-start gap-2 px-2 py-1.5 rounded-sm ${taken ? 'opacity-60 cursor-not-allowed' : 'hover:bg-surface-tile-2 cursor-pointer'}">
+                    <input type="checkbox" class="acct-item-cb mt-0.5 shrink-0" style="accent-color:#FFE169" value="${escapeHtml(i.key)}"${taken ? ' disabled' : (_acctItemSel.has(i.key) ? ' checked' : '')}>
                     <span class="min-w-0 flex-1">
                         <span class="block text-ink text-sm">${escapeHtml(i.name)} <span class="text-[10px] px-1.5 py-0.5 rounded bg-chip/60 text-ink">${escapeHtml(i.flow_label)}</span></span>
                         <span class="block text-xs text-body-muted">${escapeHtml(i.description)}</span>${note}
@@ -1742,9 +1782,18 @@
         document.getElementById('acct-account-items')?.addEventListener('change', (e) => {
             const cb = e.target.closest('.acct-item-cb');
             if (!cb) return;
-            // เลือกได้ครั้งละ 1 รายการ — เลือกอันใหม่ อันเดิมหลุดเอง · ค่าว่าง = ไม่เชื่อมรายการใด
-            _acctItemSel = cb.value ? new Set([cb.value]) : new Set();
-            updateAcctItemsCount();
+            // ติ๊กเพิ่ม/เอาออกทีละรายการ — รายการที่ติ๊กไว้แต่ถูกกรองด้วยช่องค้นหาไม่หาย
+            if (cb.checked) _acctItemSel.add(cb.value); else _acctItemSel.delete(cb.value);
+            // วาดใหม่เพื่อแสดง/ซ่อนปุ่ม "ล้างทั้งหมด" — จำตำแหน่งเลื่อนไว้ ไม่ให้รายการกระโดดกลับขึ้นบน
+            const listBox = document.getElementById('acct-account-items');
+            const top = listBox.scrollTop;
+            renderAcctItems();
+            listBox.scrollTop = top;
+        });
+        document.getElementById('acct-account-items')?.addEventListener('click', (e) => {
+            if (!e.target.closest('#acct-items-clear')) return;
+            _acctItemSel = new Set();
+            renderAcctItems();
         });
     }
 
@@ -1795,10 +1844,9 @@
         // รายการที่เชื่อม: แก้บัญชีเดิมที่ไม่มี item_keys ในข้อมูล = ไม่รู้ของเดิม จึงไม่ส่งกลับไปทับตอนบันทึก
         _acctItemsEditId = data._id || '';
         _acctItemsKnown = !data._id || Array.isArray(data.item_keys);
-        // กติกา 1 รหัส 1 รายการ — รหัสเก่าที่เคยเชื่อมหลายรายการเหลือไว้รายการแรก และเตือนว่าที่เหลือจะถูกเอาออกเมื่อบันทึก
+        // 1 รหัสเชื่อมได้หลายรายการ — โหลดรายการที่เชื่อมไว้ทั้งหมดมาติ๊กให้ (รายการที่รหัสอื่นเชื่อมไปแล้วจะติ๊กไม่ได้)
         const savedKeys = Array.isArray(data.item_keys) ? data.item_keys : [];
-        _acctItemSel = new Set(savedKeys.slice(0, 1));
-        if (savedKeys.length > 1) showToast(`รหัสนี้เคยเชื่อม ${savedKeys.length} รายการ ตอนนี้เชื่อมได้ 1 รายการ — ถ้ากดบันทึก รายการอื่นจะถูกเอาออก`, 'warning');
+        _acctItemSel = new Set(savedKeys);
         const itemSearch = document.getElementById('acct-account-items-search');
         if (itemSearch) itemSearch.value = '';
         bindAcctItemsOnce();
@@ -2046,7 +2094,7 @@
             const label = `${r.doc ? (r.doc.doc_code ? r.doc.doc_code + ' ' : '') + r.doc.doc_name : 'เอกสาร'} ↔ ${r.book ? r.book.book_code : 'สมุดบัญชี'}`;
             return `
                 <tr class="hover:bg-divider transition-colors">
-                    <td class="px-6 py-4 ${dim} font-medium">${escHtml(docName)}</td>
+                    <td class="px-6 py-4 ${dim} font-medium">${docName}</td>
                     <td class="px-6 py-4">${bookCell}</td>
                     <td class="px-6 py-4 text-center">${docLinkBadge(r.state)}</td>
                     <td class="px-6 py-4 text-right">${docLinkActionButtons('link', r.link._id, r.link.is_active, label)}</td>

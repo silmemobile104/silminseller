@@ -173,7 +173,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // โหลดสคริปต์เฉพาะหน้า (js/page-<name>.js) แบบ dynamic ครั้งเดียว แล้ว cache ไว้
     // PAGE_SCRIPT_VERSION: บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน js/ เพื่อไม่ให้เบราว์เซอร์ใช้ของเก่าที่ cache ไว้
-    const PAGE_SCRIPT_VERSION = 'apple_active_v401';
+    const PAGE_SCRIPT_VERSION = 'apple_active_v413';
     const __loadedPageScripts = {};
     function loadPageScript(name) {
         if (__loadedPageScripts[name]) return __loadedPageScripts[name];
@@ -279,7 +279,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
     // ไม่ได้รอ init function ถ้า HTML ยังไม่ถูกแทรกเข้า DOM ก่อน ตัวแปรที่ query ไว้จะเป็น null ถาวร
     // ชื่อ name ต้องตรงกับชื่อที่ใช้ใน loadPageScript — ไฟล์เดียวอาจมีหลาย <div id="view-XXX"> รวมกัน
     // ถ้าหน้านั้นถูก share โดยสคริปต์เดียวกันหลาย view (ดูตาราง mapping ในแผน)
-    const VIEW_FRAGMENT_VERSION = 'v294'; // บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน views/
+    const VIEW_FRAGMENT_VERSION = 'v301'; // บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน views/
     const __loadedPageViews = {};
     function loadPageView(name) {
         if (__loadedPageViews[name]) return __loadedPageViews[name];
@@ -518,6 +518,8 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
     const navOtherEntries = document.getElementById('nav-other-entries');
     const navAccountBooks = document.getElementById('nav-account-books');
     const navAccountSummary = document.getElementById('nav-account-summary');
+    const navAccountItems = document.getElementById('nav-account-items');
+    const navAccountMap = document.getElementById('nav-account-map');
     const navPnlReport = document.getElementById('nav-pnl-report');
 
     const viewDashboard = document.getElementById('view-dashboard');
@@ -563,6 +565,8 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
     const viewOtherEntries = document.getElementById('view-other-entries');
     const viewAccountBooks = document.getElementById('view-account-books');
     const viewAccountSummary = document.getElementById('view-account-summary');
+    const viewAccountItems = document.getElementById('view-account-items');
+    const viewAccountMap = document.getElementById('view-account-map');
     const viewPnlReport = document.getElementById('view-pnl-report');
 
     const settingsTabBtns = document.querySelectorAll('.settings-tab-btn');
@@ -1572,6 +1576,10 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
             const editIdInput = document.getElementById('edit-product-id');
             if (editIdInput) editIdInput.value = '';
 
+            // เพิ่มสินค้าใหม่: ปลดล็อกช่องราคาทุน (ตอนแก้ไขจะล็อกไว้)
+            const costInputAdd = document.getElementById('cost-price');
+            if (costInputAdd) { costInputAdd.readOnly = false; costInputAdd.removeAttribute('title'); }
+
             // Reset Title
             const modalTitle = document.getElementById('modal-title');
             if (modalTitle) modalTitle.innerHTML = `<i class="fa-solid fa-plus text-accent-ink"></i> เพิ่มสินค้าใหม่`;
@@ -2468,9 +2476,12 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
         setVisible(navOtherEntries, permissions.manage_finance);
         setVisible(navAccountBooks, permissions.manage_finance);
         setVisible(navAccountSummary, permissions.manage_finance);
+        setVisible(navAccountItems, permissions.manage_finance);
+        setVisible(navAccountMap, permissions.manage_finance);
         setVisible(navPnlReport, permissions.manage_finance);
-        setVisible(navPnlConfig, permissions.manage_finance);
-        setVisible(navBalanceSheetConfig, permissions.manage_finance);
+        // ซ่อนเมนู "ตั้งค่างบกำไรขาดทุน" และ "ตั้งค่างบดุล" — ใช้หน้า "หมวดหมู่บัญชี" (#account-tree) แทน (ข้อมูลชุดเดียวกัน)
+        // หน้า #pnl-config / #balance-sheet-config ยังอยู่ เข้าผ่าน URL ตรงได้ ถ้าจะเอาเมนูกลับมาให้ใส่ setVisible สองบรรทัดนี้คืน:
+        // setVisible(navPnlConfig, permissions.manage_finance); setVisible(navBalanceSheetConfig, permissions.manage_finance);
         setVisible(navAccountDocLinks, permissions.manage_finance);
         setVisible(navAccountTree, permissions.manage_finance);
         setVisible(navOrderVerification, permissions.verify_orders);
@@ -2986,7 +2997,11 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
             productBranch.value = getFieldId(product.branch_id);
         }
 
-        document.getElementById('cost-price').value = product.cost_price || 0;
+        const costInputEdit = document.getElementById('cost-price');
+        costInputEdit.value = product.cost_price || 0;
+        // ราคาทุนที่ซื้อมาแก้ไขไม่ได้ (เซิร์ฟเวอร์ก็ปฏิเสธเช่นกัน)
+        costInputEdit.readOnly = true;
+        costInputEdit.title = 'ราคาต้นทุนที่ซื้อมาแก้ไขไม่ได้';
         document.getElementById('selling-price').value = product.selling_price || 0;
 
         // IMEIs
@@ -3590,7 +3605,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
         'stock-request', 'stock-request-manage', 'stock-request-tech',
         'accessory-count', 'accessory-count-review',
         'accounting-settings', 'disbursement', 'pnl-config', 'balance-sheet-config', 'account-doc-links', 'account-tree', 'database',
-        'order-verification', 'finance-companies', 'partners', 'other-entries', 'account-books', 'account-summary', 'pnl-report'
+        'order-verification', 'finance-companies', 'partners', 'other-entries', 'account-books', 'account-summary', 'account-items', 'account-map', 'pnl-report'
     ]);
     // อ่านชื่อ view จาก URL hash (เช่น #deposits) — คืนค่า null ถ้าไม่มีหรือไม่ใช่ view ที่รู้จัก
     const getViewFromHash = () => {
@@ -3639,6 +3654,8 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
             'disbursement': 'manage_finance',
             'other-entries': 'manage_finance',
             'account-summary': 'manage_finance',
+            'account-items': 'manage_finance',
+            'account-map': 'manage_finance',
             'pnl-report': 'manage_finance',
             'account-books': 'manage_finance',
             'pnl-config': 'manage_finance',
@@ -3703,6 +3720,8 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
             'disbursement': 'manage_finance',
             'other-entries': 'manage_finance',
             'account-summary': 'manage_finance',
+            'account-items': 'manage_finance',
+            'account-map': 'manage_finance',
             'pnl-report': 'manage_finance',
             'account-books': 'manage_finance',
             'pnl-config': 'manage_finance',
@@ -3790,7 +3809,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
             viewAuditLogs, viewAccounting, viewDailySummary,
             viewStockAudit, viewStockAuditReview, viewDeposits, viewDepositHistory,
             viewAccountingSettings, viewDisbursement, viewPnlConfig, viewBalanceSheetConfig, viewAccountDocLinks, viewAccountTree, viewDatabase,
-            viewOrderVerification, viewFinanceCompanies, viewPartners, viewOtherEntries, viewAccountBooks, viewAccountSummary, viewPnlReport
+            viewOrderVerification, viewFinanceCompanies, viewPartners, viewOtherEntries, viewAccountBooks, viewAccountSummary, viewAccountItems, viewAccountMap, viewPnlReport
         ];
         views.forEach(view => {
             if (view) {
@@ -4078,6 +4097,18 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
                 await loadPageScript('accounting-settings');
                 if (typeof initAccountSummary === 'function') initAccountSummary();
             }
+            else if (viewName === 'account-items') {
+                activateView(viewAccountItems, navAccountItems);
+                await loadPageView('account-items');
+                await loadPageScript('account-items');
+                if (typeof initAccountItems === 'function') initAccountItems();
+            }
+            else if (viewName === 'account-map') {
+                activateView(viewAccountMap, navAccountMap);
+                await loadPageView('account-map');
+                await loadPageScript('account-map');
+                if (typeof initAccountMap === 'function') initAccountMap();
+            }
             else if (viewName === 'other-entries') {
                 activateView(viewOtherEntries, navOtherEntries);
                 await loadPageView('other-entries');
@@ -4169,6 +4200,10 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
     if (navAccountBooks) navAccountBooks.addEventListener('click', (e) => { e.preventDefault(); switchView('account-books'); });
     if (navAccountSummary) navAccountSummary.style.display = 'none'; // Will be managed by applyPermissions
     if (navAccountSummary) navAccountSummary.addEventListener('click', (e) => { e.preventDefault(); switchView('account-summary'); });
+    if (navAccountItems) navAccountItems.style.display = 'none'; // Will be managed by applyPermissions
+    if (navAccountMap) navAccountMap.style.display = 'none'; // Will be managed by applyPermissions
+    if (navAccountItems) navAccountItems.addEventListener('click', (e) => { e.preventDefault(); switchView('account-items'); });
+    if (navAccountMap) navAccountMap.addEventListener('click', (e) => { e.preventDefault(); switchView('account-map'); });
     if (navPnlReport) navPnlReport.style.display = 'none'; // Will be managed by applyPermissions
     if (navPnlReport) navPnlReport.addEventListener('click', (e) => { e.preventDefault(); switchView('pnl-report'); });
     if (navOtherEntries) navOtherEntries.style.display = 'none'; // Will be managed by applyPermissions
@@ -4825,6 +4860,44 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
     const inputIcloudFee = document.getElementById('input-icloud-fee');
     const wrapperIcloudFee = document.getElementById('wrapper-icloud-fee');
     const modalIcloudDisplay = document.getElementById('modal-icloud-display');
+
+    // ค่าธรรมเนียมแต่ละอย่างกรอกเป็น "เงินสด" และ "เงินโอน" แยกช่องกัน — ยอดของค่านั้น = สองช่องรวมกัน
+    // input-*-fee (ซ่อนไว้) เก็บยอดรวมให้โค้ดเดิมทั้งหมดอ่านจากที่เดียว เหมือนตอนที่ยังเป็นช่องเดียว
+    const feeParts = {
+        contract: { cash: document.getElementById('input-contract-fee-cash'), transfer: document.getElementById('input-contract-fee-transfer'), total: document.getElementById('input-contract-fee'), label: document.getElementById('label-contract-fee-total') },
+        icloud: { cash: document.getElementById('input-icloud-fee-cash'), transfer: document.getElementById('input-icloud-fee-transfer'), total: document.getElementById('input-icloud-fee'), label: document.getElementById('label-icloud-fee-total') }
+    };
+    const feeAmountOf = (fee, channel) => {
+        const cb = fee === 'contract' ? checkboxContractFee : checkboxIcloudFee;
+        const el = feeParts[fee] && feeParts[fee][channel];
+        return (cb && cb.checked && el) ? Math.max(0, parseFloat(el.value) || 0) : 0;
+    };
+    // รวมสองช่องเป็นยอดของค่านั้น แล้วอัปเดตยอดรวมบิล
+    const syncFeeTotal = (fee) => {
+        const p = feeParts[fee];
+        if (!p || !p.total) return;
+        const sum = Math.round(((parseFloat(p.cash && p.cash.value) || 0) + (parseFloat(p.transfer && p.transfer.value) || 0)) * 100) / 100;
+        p.total.value = String(sum);
+        if (p.label) p.label.textContent = `฿${sum.toLocaleString(undefined, { minimumFractionDigits: 2 })}`;
+    };
+    const resetFeePart = (fee) => {
+        const p = feeParts[fee];
+        if (p.cash) p.cash.value = '';
+        if (p.transfer) p.transfer.value = '';
+        syncFeeTotal(fee);
+    };
+    const resetFeeParts = () => Object.keys(feeParts).forEach(resetFeePart);
+    Object.keys(feeParts).forEach(fee => {
+        ['cash', 'transfer'].forEach(ch => {
+            const el = feeParts[fee][ch];
+            if (!el) return;
+            el.addEventListener('input', () => {
+                syncFeeTotal(fee);
+                clearPosInlineErrors();
+                updateModalTotals();
+            });
+        });
+    });
 
     const paymentVerifyPanel = document.getElementById('payment-verify-panel');
     const paymentStatusBadge = document.getElementById('payment-status-badge');
@@ -7008,14 +7081,13 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
         checkboxContractFee.addEventListener('change', (e) => {
             if (e.target.checked) {
                 if (wrapperContractFee) wrapperContractFee.classList.remove('hidden');
-                if (inputContractFee) {
-                    inputContractFee.value = '0';
-                    inputContractFee.focus();
-                    inputContractFee.select();
-                }
+                resetFeePart('contract');
+                if (feeParts.contract.cash) { feeParts.contract.cash.focus(); feeParts.contract.cash.select(); }
             } else {
                 if (wrapperContractFee) wrapperContractFee.classList.add('hidden');
-                if (inputContractFee) inputContractFee.value = '0';
+                if (feeParts.contract.cash) feeParts.contract.cash.value = '';
+                if (feeParts.contract.transfer) feeParts.contract.transfer.value = '';
+                syncFeeTotal('contract');
             }
             updateModalTotals();
         });
@@ -7028,14 +7100,13 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
         checkboxIcloudFee.addEventListener('change', (e) => {
             if (e.target.checked) {
                 if (wrapperIcloudFee) wrapperIcloudFee.classList.remove('hidden');
-                if (inputIcloudFee) {
-                    inputIcloudFee.value = '0';
-                    inputIcloudFee.focus();
-                    inputIcloudFee.select();
-                }
+                resetFeePart('icloud');
+                if (feeParts.icloud.cash) { feeParts.icloud.cash.focus(); feeParts.icloud.cash.select(); }
             } else {
                 if (wrapperIcloudFee) wrapperIcloudFee.classList.add('hidden');
-                if (inputIcloudFee) inputIcloudFee.value = '0';
+                if (feeParts.icloud.cash) feeParts.icloud.cash.value = '';
+                if (feeParts.icloud.transfer) feeParts.icloud.transfer.value = '';
+                syncFeeTotal('icloud');
             }
             updateModalTotals();
         });
@@ -7195,20 +7266,20 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
 
         // Reset ALL inputs in modal
         clearPosInlineErrors();
-        if (posDiscount) posDiscount.value = '0';
+        if (posDiscount) posDiscount.value = '';
         resetPosVat();
 
         // Buy Cash detail resets
-        if (modalCashAmount) modalCashAmount.value = '0';
-        if (modalTransferAmount) modalTransferAmount.value = '0';
+        if (modalCashAmount) modalCashAmount.value = '';
+        if (modalTransferAmount) modalTransferAmount.value = '';
 
         // Finance detail resets
         if (modalFinanceCompany) modalFinanceCompany.value = '';
         if (modalFinancePaymentDay) modalFinancePaymentDay.value = '0';
         if (modalFinanceMonths) modalFinanceMonths.value = '0';
-        if (modalFinanceDownTotal) modalFinanceDownTotal.value = '0';
-        if (modalFinanceDownCash) modalFinanceDownCash.value = '0';
-        if (modalFinanceDownTransfer) modalFinanceDownTransfer.value = '0';
+        if (modalFinanceDownTotal) modalFinanceDownTotal.value = '';
+        if (modalFinanceDownCash) modalFinanceDownCash.value = '';
+        if (modalFinanceDownTransfer) modalFinanceDownTransfer.value = '';
         updateFinanceDownPaymentLabel();
 
         // Reset Additional Fees
@@ -7219,6 +7290,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
         if (checkboxIcloudFee) checkboxIcloudFee.checked = false;
         if (wrapperIcloudFee) wrapperIcloudFee.classList.add('hidden');
         if (inputIcloudFee) inputIcloudFee.value = '0';
+        resetFeeParts();
 
         // Reset block visibilities
         if (blockBuyCashDetails) blockBuyCashDetails.classList.add('hidden');
@@ -7592,15 +7664,30 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
             const netCash = enteredCash - change;
             const netTransfer = enteredTrans;
 
-            // Split into down_payment cash vs transfer
-            downCash = Math.min(downTotal, Math.max(0, netCash));
-            downTrans = downTotal - downCash;
-
-            // ค่าใบสัญญา + ค่าระบบ: ใช้เงินสดที่เหลือจากดาวน์ก่อน ที่ขาดเป็นเงินโอน (หลักเดียวกับดาวน์)
+            // ค่าใบสัญญา + ค่าระบบ: ผู้ขายกรอกเป็นเงินสด/เงินโอนแยกช่องเองในฟอร์มค่าบริการเพิ่มเติม (ยอดค่านั้น = สองช่องรวมกัน)
             // หน้าตรวจสอบออเดอร์ใช้คู่นี้แสดง "รูปแบบการชำระเงินของลูกค้า" ให้เท่ากับเงินรับรวม
             const feeTotal = contractFeeChk + icloudFeeChk;
-            feeCash = Math.min(feeTotal, Math.max(0, netCash - downCash));
-            feeTrans = feeTotal - feeCash;
+            feeCash = feeAmountOf('contract', 'cash') + feeAmountOf('icloud', 'cash');
+            feeTrans = feeAmountOf('contract', 'transfer') + feeAmountOf('icloud', 'transfer');
+
+            // เงินที่รับจริงแต่ละช่องทางต้องครอบคลุมค่าธรรมเนียมที่เลือกรับทางนั้น (ถ้าไม่ครอบคลุม ยอดเงินสด/โอนในบิลจะไม่ตรงกับที่ลูกค้าจ่ายจริง)
+            const money2 = (n) => `฿${n.toLocaleString(undefined, { minimumFractionDigits: 2 })}`;
+            if (netCash + 0.004 < feeCash) {
+                showToast(`ค่าธรรมเนียมที่เลือกรับเป็นเงินสด ${money2(feeCash)} แต่รับเงินสดสุทธิเพียง ${money2(Math.max(0, netCash))} กรุณาแก้ช่องทางรับค่าธรรมเนียมหรือจำนวนเงินที่รับ`, 'error');
+                showPosInlineError(posFinanceDownAmountError);
+                if (modalFinanceDownCash) modalFinanceDownCash.focus();
+                return;
+            }
+            if (netTransfer + 0.004 < feeTrans) {
+                showToast(`ค่าธรรมเนียมที่เลือกรับเป็นเงินโอน ${money2(feeTrans)} แต่รับเงินโอนเพียง ${money2(netTransfer)} กรุณาแก้ช่องทางรับค่าธรรมเนียมหรือจำนวนเงินที่รับ`, 'error');
+                showPosInlineError(posFinanceDownAmountError);
+                if (modalFinanceDownTransfer) modalFinanceDownTransfer.focus();
+                return;
+            }
+
+            // Split into down_payment cash vs transfer: เงินสดสุทธิหลังหักค่าธรรมเนียมที่รับเป็นเงินสด เหลือเท่าไรนับเป็นดาวน์เงินสดก่อน ที่ขาดเป็นเงินโอน
+            downCash = Math.min(downTotal, Math.max(0, netCash - feeCash));
+            downTrans = downTotal - downCash;
         }
 
         // ทุกบิลต้องเลือกประเภทและแนบรูปหลักฐานอย่างน้อย 1 รูป (ฝั่งเซิร์ฟเวอร์ตรวจซ้ำอีกชั้น)
@@ -7690,16 +7777,16 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
                 // Reset state and layouts
                 if (paymentMethod) paymentMethod.value = 'ซื้อสด';
                 if (typeof syncPaymentToggleUI === 'function') syncPaymentToggleUI();
-                if (posDiscount) posDiscount.value = '0';
+                if (posDiscount) posDiscount.value = '';
                 resetPosVat();
-                if (modalCashAmount) modalCashAmount.value = '0';
-                if (modalTransferAmount) modalTransferAmount.value = '0';
+                if (modalCashAmount) modalCashAmount.value = '';
+                if (modalTransferAmount) modalTransferAmount.value = '';
                 if (modalFinanceCompany) modalFinanceCompany.value = '';
                 if (modalFinancePaymentDay) modalFinancePaymentDay.value = '0';
                 if (modalFinanceMonths) modalFinanceMonths.value = '0';
-                if (modalFinanceDownTotal) modalFinanceDownTotal.value = '0';
-                if (modalFinanceDownCash) modalFinanceDownCash.value = '0';
-                if (modalFinanceDownTransfer) modalFinanceDownTransfer.value = '0';
+                if (modalFinanceDownTotal) modalFinanceDownTotal.value = '';
+                if (modalFinanceDownCash) modalFinanceDownCash.value = '';
+                if (modalFinanceDownTransfer) modalFinanceDownTransfer.value = '';
 
                 // Reset Additional Fees
                 if (checkboxContractFee) checkboxContractFee.checked = false;
@@ -7709,6 +7796,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
                 if (checkboxIcloudFee) checkboxIcloudFee.checked = false;
                 if (wrapperIcloudFee) wrapperIcloudFee.classList.add('hidden');
                 if (inputIcloudFee) inputIcloudFee.value = '0';
+                resetFeeParts();
 
                 if (blockBuyCashDetails) blockBuyCashDetails.classList.add('hidden');
                 if (blockFinanceDetails) blockFinanceDetails.classList.add('hidden');
@@ -9800,11 +9888,112 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
     // ============================================================================
     // GLOBAL UX: ป้องกันการเลื่อนลูกกลิ้งเมาส์เปลี่ยนค่าในช่องกรอกตัวเลข (Number Inputs)
     // ============================================================================
+    // ห้ามใช้ preventDefault ที่นี่ — จะทำให้เลื่อนหน้า/popup ไม่ได้ขณะที่ช่องตัวเลขโฟกัสอยู่
+    // ใช้วิธีปลดโฟกัสช่องตัวเลข เพื่อให้ลูกกลิ้งไม่เปลี่ยนค่า แต่ยังเลื่อนหน้าต่อได้ตามปกติ
     document.addEventListener('wheel', function (e) {
-        if (document.activeElement && document.activeElement.type === 'number') {
-            e.preventDefault();
+        const el = document.activeElement;
+        if (el && el.type === 'number' && e.target === el) {
+            el.blur();
         }
-    }, { passive: false });
+    }, { passive: true });
+
+    // ============================================================================
+    // GLOBAL UX: คลิกพื้นหลังที่เบลอของ popup / drawer แล้วปิด (ทุกหน้า)
+    // ============================================================================
+    // วิธีปิด: กดปุ่มปิด (X) ของ popup นั้นแทนผู้ใช้ เพื่อให้ใช้ตรรกะปิดเดิมของแต่ละหน้า (ล้างฟอร์ม ฯลฯ)
+    // - ถ้าผู้ใช้พิมพ์/เลือกข้อมูลในกล่องนั้นไปแล้ว จะถามยืนยันก่อนปิด (ไม่ให้ข้อมูลหายโดยไม่ตั้งใจ)
+    // - ถ้าหาปุ่มปิดไม่เจอ (เช่น กล่องยืนยัน/ถามค่า ที่ต้องเลือกเอง) จะไม่ทำอะไร
+    // - ยกเว้นรายตัวได้ด้วย data-no-backdrop-close บน overlay
+    (function setupBackdropClose() {
+        let downTarget = null;
+        document.addEventListener('mousedown', (e) => { downTarget = e.target; }, true);
+        document.addEventListener('touchstart', (e) => { downTarget = e.target; }, { capture: true, passive: true });
+
+        const isUsable = (el) => {
+            const r = el.getBoundingClientRect();
+            const s = getComputedStyle(el);
+            return r.width > 0 && r.height > 0 && s.display !== 'none' && s.visibility !== 'hidden' && s.pointerEvents !== 'none';
+        };
+        const looksLikeClose = (el) => {
+            const label = (el.getAttribute('aria-label') || '').trim();
+            if (label === 'ปิด' || /^close$/i.test(label)) return true;
+            const idc = el.id || '';
+            if (/(^|[-_])(close|x)([-_]|$)/i.test(idc) && !/(count|session|accounting|period|submit|confirm|save|approve)/i.test(idc)) return true;
+            return /^\s*(if\s*\(typeof\s+)?close[A-Za-z]*(Modal|Detail|Drawer|Panel)/.test(el.getAttribute('onclick') || '');
+        };
+        const findCloseButton = (overlay) => {
+            const buttons = Array.from(overlay.querySelectorAll('button, [role="button"]')).filter(isUsable);
+            // 1) ปุ่มที่ประกาศตัวเองว่าเป็นปุ่มปิด
+            const explicit = buttons.find(looksLikeClose);
+            if (explicit) return explicit;
+            // 2) ปุ่มกากบาทล้วน ๆ ที่อยู่ส่วนหัวของกล่อง (กันไปโดนปุ่ม "ลบรายการ" ที่เป็นกากบาทเหมือนกัน)
+            return buttons.find((b) => {
+                if (b.textContent.trim() !== '' || !b.querySelector('.fa-xmark, .fa-times, .bi-x, .bi-x-lg')) return false;
+                if (b.closest('table, ul, ol, li, tr, [id$="-list"], [id$="-items"]')) return false;
+                let panel = b;
+                while (panel.parentElement && panel.parentElement !== overlay) panel = panel.parentElement;
+                return b.getBoundingClientRect().top - panel.getBoundingClientRect().top < 120;
+            }) || null;
+        };
+
+        // หา overlay ที่ครอบหน้าจอของ element นี้ (ใช้จับว่าผู้ใช้กรอกอะไรใน popup ไหน)
+        const overlayOf = (el) => {
+            for (let n = el; n && n !== document.body; n = n.parentElement) {
+                if (getComputedStyle(n).position !== 'fixed') continue;
+                const r = n.getBoundingClientRect();
+                if (r.width >= document.documentElement.clientWidth * 0.9 && r.height >= document.documentElement.clientHeight * 0.9) return n;
+            }
+            return null;
+        };
+
+        // overlay ที่ผู้ใช้ "พิมพ์/เลือกเอง" แล้ว — นับเฉพาะเหตุการณ์จากผู้ใช้จริง (isTrusted)
+        // ค่าที่โค้ดเติมให้ตอนเปิดฟอร์มแก้ไขไม่นับ จึงไม่ถามโดยไม่จำเป็น
+        // ไม่นับช่องค้นหา/ตัวกรอง เพราะไม่ใช่ข้อมูลที่ต้องเก็บ
+        const dirtyOverlays = new Set();
+        const markDirty = (e) => {
+            if (!e.isTrusted) return;
+            const t = e.target;
+            if (!(t instanceof HTMLElement) || !t.matches('input, textarea, select')) return;
+            if (t.matches('[type="search"], [type="button"], [type="submit"]')) return;
+            if (/search|filter|ค้นหา/i.test(`${t.id} ${t.name || ''} ${t.className}`)) return;
+            const ov = overlayOf(t);
+            if (ov && !/filter|adv-panel/i.test(ov.id)) dirtyOverlays.add(ov);
+        };
+        document.addEventListener('input', markDirty, true);
+        document.addEventListener('change', markDirty, true);
+
+        // ทุกครั้งที่คลิก ล้างสถานะ "กรอกแล้ว" ของ popup ที่ปิดไปแล้ว (บันทึก/ปิดเอง) ก่อนจะถูกเปิดรอบใหม่
+        document.addEventListener('click', () => {
+            dirtyOverlays.forEach((ov) => { if (!ov.isConnected || !isUsable(ov)) dirtyOverlays.delete(ov); });
+        }, true);
+
+        document.addEventListener('click', (e) => {
+            const overlay = e.target;
+            // ต้องกดและปล่อยที่พื้นหลังเอง (กันลากเลือกข้อความในช่องแล้วปล่อยนอกกล่อง)
+            if (!(overlay instanceof HTMLElement) || downTarget !== overlay) return;
+            if (overlay.hasAttribute('data-no-backdrop-close')) return;
+            const cs = getComputedStyle(overlay);
+            if (cs.position !== 'fixed' || cs.display === 'none' || cs.pointerEvents === 'none') return;
+            // ใช้ clientWidth/clientHeight (ไม่รวมแถบเลื่อน) — innerWidth รวมแถบเลื่อน ทำให้ overlay ที่ครอบเต็มจอดูเล็กกว่าจอไปนิดแล้วถูกข้าม
+            const r = overlay.getBoundingClientRect();
+            const vw = document.documentElement.clientWidth;
+            const vh = document.documentElement.clientHeight;
+            if (r.width < vw * 0.9 || r.height < vh * 0.9) return;
+            const btn = findCloseButton(overlay);
+            if (!btn) return;
+            if (dirtyOverlays.has(overlay) && typeof window.showConfirm === 'function') {
+                window.showConfirm(
+                    'ปิดหน้าต่างนี้ใช่ไหม?',
+                    'ข้อมูลที่กรอกไว้ยังไม่ได้บันทึก ถ้าปิดตอนนี้ข้อมูลอาจหายไป',
+                    () => { dirtyOverlays.delete(overlay); btn.click(); },
+                    'ปิดหน้าต่าง',
+                    'warning'
+                );
+                return;
+            }
+            btn.click();
+        });
+    })();
 
     // STOCK AUDIT MODULE — ระบบตรวจนับสต็อกประจำวัน + ตรวจสอบผลสต็อก
     // แยกออกไปที่ js/page-stock-audit.js แล้ว โหลดแบบ dynamic ผ่าน loadPageScript('stock-audit')

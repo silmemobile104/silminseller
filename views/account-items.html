@@ -1,0 +1,76 @@
+
+<div id="view-account-items">
+    <!-- หน้า "รายการบัญชี" — ยอดเข้า/ออกต่อ "รายการ" (ขายเครื่อง, รับเงินสด, ค่าคอม ฯลฯ) พร้อมสถานะการเชื่อมและรหัสบัญชีที่เชื่อม
+         ข้อมูลมาจาก GET /acct/account-item-summary ซึ่งคำนวณในการเรียกเดียวกับหน้า #account-summary (ตัวเลขเดียวกัน) และตรวจเทียบย้อนกลับให้
+         โค้ดอยู่ใน js/page-account-items.js · สไตล์ iOS เหมือนหน้า #pnl-report: ตัวกรองเป็นแถวกลุ่มมุมมน, การ์ดสรุป, รายการแบบ inset grouped -->
+    <style>
+        /* แถวรายการ: จอเล็ก = ชื่อ/สถานะเต็มแถว ตัวเลขเรียง 2 ช่อง · จอกว้าง = คอลัมน์ตรงกันทุกแถว (ความกว้างคอลัมน์ส่งมาจาก JS ทางตัวแปร --aci-cols) */
+        #view-account-items .aci-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem .75rem; align-items: start; }
+        #view-account-items .aci-row > .aci-name,
+        #view-account-items .aci-row > .aci-status,
+        #view-account-items .aci-row > .aci-accounts { grid-column: 1 / -1; }
+        #view-account-items .aci-row > .aci-name { order: 0; }
+        #view-account-items .aci-row > .aci-status { order: 1; }
+        #view-account-items .aci-row > .aci-num { order: 2; }
+        #view-account-items .aci-row > .aci-accounts { order: 3; }
+        @media (min-width: 1024px) {
+            #view-account-items .aci-row { grid-template-columns: var(--aci-cols); align-items: center; column-gap: 1rem; }
+            #view-account-items .aci-row > .aci-name,
+            #view-account-items .aci-row > .aci-status,
+            #view-account-items .aci-row > .aci-accounts { grid-column: auto; }
+            #view-account-items .aci-row > * { order: 0 !important; }
+        }
+    </style>
+    <div class="space-y-5 w-full">
+        <div class="flex items-center gap-4">
+            <i class="hidden md:block fa-solid fa-file-lines text-ink w-5 text-2xl text-center"></i>
+            <h3 class="hidden md:block text-2xl text-ink">รายการบัญชี</h3>
+        </div>
+        <p class="text-sm text-body-muted px-1">ยอดทุกตัวเลขในหน้านี้เป็นชุดเดียวกับหน้า "ยอดเข้า-ออกต่อรหัสบัญชี" · รายการหนึ่งที่เชื่อมหลายรหัส ยอดจะลงทุกรหัสเต็มจำนวน · ยอด "ค้างรับ/ค้างจ่าย" ไม่นับรวมในเข้า-ออก</p>
+
+        <!-- ตัวกรอง — แถวเดียวกะทัดรัด ทุกช่องสูง 44px (อยู่กับที่ ไม่ลอยตามเมื่อเลื่อนหน้า) -->
+        <div class="py-1">
+            <div class="flex flex-wrap items-center gap-2">
+                <div class="flex items-center gap-2 h-11 bg-field rounded-2xl px-3">
+                    <label for="acct-items-start" class="text-sm text-body-muted whitespace-nowrap">ตั้งแต่</label>
+                    <input type="date" id="acct-items-start"
+                        class="bg-transparent text-sm text-ink focus:outline-none focus:ring-1 focus:ring-accent-ink rounded-lg px-1 py-1">
+                    <label for="acct-items-end" class="text-sm text-body-muted whitespace-nowrap">ถึง</label>
+                    <input type="date" id="acct-items-end"
+                        class="bg-transparent text-sm text-ink focus:outline-none focus:ring-1 focus:ring-accent-ink rounded-lg px-1 py-1">
+                </div>
+
+                <div class="flex items-center gap-2 h-11 bg-field rounded-2xl pl-3 pr-2">
+                    <label for="acct-items-branch" class="text-sm text-body-muted whitespace-nowrap">สาขา</label>
+                    <select id="acct-items-branch"
+                        class="bg-transparent text-sm text-ink cursor-pointer focus:outline-none focus:ring-1 focus:ring-accent-ink rounded-lg px-1 py-1 [&>option]:bg-panel">
+                        <option value="ALL">ทุกสาขา</option>
+                    </select>
+                </div>
+
+                <div class="flex items-center gap-2 h-11 bg-field rounded-2xl pl-3 pr-2">
+                    <label for="acct-items-status" class="text-sm text-body-muted whitespace-nowrap">สถานะ</label>
+                    <select id="acct-items-status" aria-label="สถานะการเชื่อม"
+                        class="bg-transparent text-sm text-ink cursor-pointer focus:outline-none focus:ring-1 focus:ring-accent-ink rounded-lg px-1 py-1 [&>option]:bg-panel">
+                        <option value="">ทุกสถานะ</option>
+                        <option value="linked">เชื่อมแล้ว</option>
+                        <option value="problem">ยังไม่เชื่อม / เชื่อมหลายรหัส</option>
+                        <option value="has_amount">เฉพาะรายการที่มียอด</option>
+                    </select>
+                </div>
+
+                <button type="button" id="btn-acct-items-load"
+                    class="h-11 px-5 bg-primary hover:bg-[#E2B93C] text-on-primary font-semibold rounded-2xl transition-all flex items-center justify-center gap-2 cursor-pointer text-sm active:scale-95">
+                    <i class="fa-solid fa-filter"></i>
+                    <span>แสดงยอด</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- ผลตรวจเทียบกับหน้ายอดต่อรหัสบัญชี -->
+        <div id="acct-items-check" role="status"></div>
+
+        <!-- การ์ดสรุป + รายการ (วาดโดย js/page-account-items.js) -->
+        <div id="acct-items-root" class="space-y-5" aria-live="polite"></div>
+    </div>
+</div>

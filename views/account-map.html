@@ -1,0 +1,89 @@
+
+<div id="view-account-map">
+    <!-- หน้า "แผนผังการเชื่อม" — แผนผังแบบ ERD ว่ารายการบัญชีแต่ละรายการเชื่อมกับรหัสบัญชีไหน (ดูอย่างเดียว ไม่แก้การเชื่อมที่นี่)
+         ซ้าย = รายการ (48) · ขวา = รหัสบัญชี · เส้น = การเชื่อม · กติกา: 1 รหัสบัญชีมีได้หลายรายการ แต่ 1 รายการมีได้แค่ 1 รหัสบัญชี
+         ข้อมูลมาจาก GET /acct/account-item-summary (ชุดเดียวกับหน้า #account-items และ #account-summary — ไม่คำนวณยอดแยก) + GET /acct/chart-of-accounts
+         โค้ดอยู่ใน js/page-account-map.js · สไตล์ iOS เหมือนหน้า #account-items -->
+    <div class="space-y-5 w-full">
+        <div class="flex items-center gap-4">
+            <i class="hidden md:block bi bi-diagram-3 text-ink w-5 text-2xl text-center"></i>
+            <h3 class="hidden md:block text-2xl text-ink">แผนผังการเชื่อม</h3>
+        </div>
+        <p class="text-sm text-body-muted px-1">แผนผังว่ารายการบัญชีแต่ละรายการเชื่อมกับรหัสบัญชีไหน · 1 รหัสบัญชีมีได้หลายรายการ แต่ 1 รายการมีได้แค่ 1 รหัสบัญชี · ชี้หรือกดที่กล่องเพื่อดูเส้นที่เชื่อมกัน · ตัวเลขเป็นชุดเดียวกับหน้า "ยอดเข้า-ออกต่อรหัสบัญชี" และ "รายการบัญชี"</p>
+
+        <!-- ตัวกรอง — แถวเดียวกะทัดรัด ทุกช่องสูง 44px -->
+        <div class="py-1">
+            <div class="flex flex-wrap items-center gap-2">
+                <div class="flex items-center gap-2 h-11 bg-field rounded-2xl px-3">
+                    <label for="acct-map-start" class="text-sm text-body-muted whitespace-nowrap">ตั้งแต่</label>
+                    <input type="date" id="acct-map-start"
+                        class="bg-transparent text-sm text-ink focus:outline-none focus:ring-1 focus:ring-accent-ink rounded-lg px-1 py-1">
+                    <label for="acct-map-end" class="text-sm text-body-muted whitespace-nowrap">ถึง</label>
+                    <input type="date" id="acct-map-end"
+                        class="bg-transparent text-sm text-ink focus:outline-none focus:ring-1 focus:ring-accent-ink rounded-lg px-1 py-1">
+                </div>
+
+                <div class="flex items-center gap-2 h-11 bg-field rounded-2xl pl-3 pr-2">
+                    <label for="acct-map-branch" class="text-sm text-body-muted whitespace-nowrap">สาขา</label>
+                    <select id="acct-map-branch"
+                        class="bg-transparent text-sm text-ink cursor-pointer focus:outline-none focus:ring-1 focus:ring-accent-ink rounded-lg px-1 py-1 [&>option]:bg-panel">
+                        <option value="ALL">ทุกสาขา</option>
+                    </select>
+                </div>
+
+                <button type="button" id="btn-acct-map-load"
+                    class="h-11 px-5 bg-primary hover:bg-[#E2B93C] text-on-primary font-semibold rounded-2xl transition-all flex items-center justify-center gap-2 cursor-pointer text-sm active:scale-95">
+                    <i class="fa-solid fa-filter"></i>
+                    <span>แสดงยอด</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- ค้นหา + ตัวเลือกการแสดงผล -->
+        <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center gap-2 h-11 bg-field rounded-2xl px-3 flex-1 min-w-[14rem] max-w-md">
+                <i class="fa-solid fa-magnifying-glass text-body-muted text-sm" aria-hidden="true"></i>
+                <input type="search" id="acct-map-search" placeholder="ค้นหารายการ หรือรหัส/ชื่อบัญชี" autocomplete="off"
+                    aria-label="ค้นหารายการหรือรหัสบัญชีในแผนผัง"
+                    class="bg-transparent text-sm text-ink placeholder:text-body-muted w-full focus:outline-none">
+            </div>
+            <label for="acct-map-hide-empty" class="flex items-center gap-2 h-11 bg-field rounded-2xl px-3 cursor-pointer text-sm text-ink select-none">
+                <input type="checkbox" id="acct-map-hide-empty" checked style="accent-color:#FFE169">
+                <span>ซ่อนรหัสที่ยังไม่เชื่อมรายการ</span>
+            </label>
+            <button type="button" id="btn-acct-map-collapse"
+                class="h-11 px-4 bg-field hover:bg-panel text-ink rounded-2xl transition-all cursor-pointer text-sm">พับทั้งหมด</button>
+            <button type="button" id="btn-acct-map-expand"
+                class="h-11 px-4 bg-field hover:bg-panel text-ink rounded-2xl transition-all cursor-pointer text-sm">กางทั้งหมด</button>
+        </div>
+
+        <!-- ผลตรวจเทียบกับหน้ายอดต่อรหัสบัญชี -->
+        <div id="acct-map-check" role="status"></div>
+
+        <!-- สรุปสิ่งที่เลือก (กดที่กล่องเพื่อล็อก) -->
+        <div id="acct-map-info" class="text-sm text-ink bg-field rounded-2xl px-4 py-3" aria-live="polite">กดที่กล่องรายการหรือรหัสบัญชี เพื่อดูว่าเชื่อมกับอะไรบ้าง (กดซ้ำเพื่อปลดล็อก)</div>
+
+        <!-- คำอธิบายสัญลักษณ์ -->
+        <ul class="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-body-muted px-1" aria-label="คำอธิบายสัญลักษณ์">
+            <li class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-state-ok inline-block"></span>เชื่อมแล้ว / ลงรหัสตามเอกสาร</li>
+            <li class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-state-danger inline-block"></span>ยังไม่เชื่อมแต่มียอด / เชื่อมหลายรหัส</li>
+            <li class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-skeleton inline-block"></span>ยังไม่เชื่อม (ยังไม่มียอด)</li>
+            <li class="flex items-center gap-1.5">
+                <svg width="46" height="14" viewBox="0 0 46 14" aria-hidden="true" class="text-body-muted"><path d="M2 7 H44" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M12 7 L2 2 M12 7 L2 7 M12 7 L2 12" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M37 2 V12 M41 2 V12" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
+                รายการ (หลายรายการ) → รหัสบัญชี (1 รหัส)
+            </li>
+            <li class="flex items-center gap-1.5">
+                <svg width="30" height="6" viewBox="0 0 30 6" aria-hidden="true" class="text-body-muted"><path d="M1 3 H29" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" fill="none"/></svg>
+                เส้นประ = ลงรหัสตามที่เอกสารระบุเอง
+            </li>
+        </ul>
+
+        <!-- แผนผัง (วาดโดย js/page-account-map.js) — จอแคบเลื่อนซ้าย-ขวาได้ -->
+        <div class="overflow-x-auto rounded-2xl" tabindex="0" role="region" aria-label="แผนผังการเชื่อมรายการกับรหัสบัญชี (เลื่อนซ้าย-ขวาได้)">
+            <div id="acct-map-canvas" class="relative" style="min-width:860px">
+                <svg id="acct-map-svg" class="absolute inset-0 pointer-events-none" aria-hidden="true" style="z-index:0"></svg>
+                <div id="acct-map-root" class="relative" style="z-index:1" aria-live="polite"></div>
+            </div>
+        </div>
+    </div>
+</div>

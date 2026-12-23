@@ -91,10 +91,11 @@ mongoose.connect(MONGODB_URI, { maxPoolSize: 20 })
     .then(async () => {
         console.log('เชื่อมต่อฐานข้อมูล MongoDB Atlas สำเร็จ');
         // Seed default roles ถ้ายังไม่มีข้อมูล
-        const { seedDefaultRoles, migrateProductsToERP, seedDefaultCOA } = require('./models');
+        const { seedDefaultRoles, migrateProductsToERP, seedDefaultCOA, ensureAccountItemLinkUnique } = require('./models');
         await seedDefaultRoles();
         await migrateProductsToERP();
         await seedDefaultCOA();
+        await ensureAccountItemLinkUnique();
 
         // Start Daily Stock Audit scheduler
         const { initDailyStockAuditScheduler, initAccountReconcileScheduler } = require('./utils/cronTasks');
