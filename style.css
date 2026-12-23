@@ -1580,3 +1580,419 @@ html {
 }
 #modal-acct-doc button[type="button"]:active,
 #modal-acct-doclink button[type="button"]:active { transform: scale(0.98); }
+
+/* ===== รอบที่ 1: ภาพรวมและการขาย — สไตล์ iOS (ชุดกลาง) =====
+   ครอบ: แดชบอร์ด · ประวัติการขาย · สรุปยอดขายรายวัน · สมาชิก · เช็คประกัน · การมัดจำ · ประวัติมัดจำ
+   ใช้ตัวแปรธีม (สลับสว่าง/มืดได้) ไม่แตะโค้ดการทำงาน · ย้อนกลับ: ลบทั้งบล็อกนี้ */
+:is(#view-dashboard, #view-sales-history, #view-daily-summary, #view-members,
+    #view-warranty-check, #view-deposits, #view-deposit-history) {
+    /* หัวหน้า */
+    & h3.text-2xl { font-weight: 700; letter-spacing: -0.01em; }
+    /* ปุ่มหลักในหัวหน้า/แถบควบคุม: แคปซูล */
+    & button.bg-primary {
+        border-radius: 9999px;
+        font-weight: 600;
+        transition: transform 0.15s, background-color 0.15s;
+    }
+    & button.bg-primary:active { transform: scale(0.97); }
+    /* การ์ด */
+    & div.bg-panel\/40.rounded-2xl {
+        background: var(--color-canvas-elevated);
+        border-radius: 22px;
+        box-shadow: none;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+    & div.bg-panel\/40.rounded-2xl h3.text-lg {
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+    }
+    /* ช่องกรอง/ค้นหา/ปุ่มกรอง: แคปซูลเรียบไม่มีกรอบ */
+    & .page-filter-control {
+        background: var(--color-field);
+        border: 0;
+        box-shadow: none;
+        border-radius: 12px;
+        min-height: 38px;
+    }
+    & button.page-filter-control:active { transform: scale(0.97); }
+    /* ปุ่มสลับมุมมอง รายการ/การ์ด: segmented */
+    & div:has(> [id$="-view-list"]) {
+        gap: 2px;
+        padding: 2px;
+        border-radius: 10px;
+        background: var(--color-field);
+    }
+    & [id$="-view-list"], & [id$="-view-card"], & [id$="-view-cards"].w-9 {
+        width: 38px;
+        height: 30px;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--color-body-muted);
+        transition: background-color 0.2s, color 0.2s;
+    }
+    & [id$="-view-list"][aria-pressed="true"], & [id$="-view-card"][aria-pressed="true"] {
+        background: var(--color-canvas-elevated);
+        color: var(--color-ink);
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    }
+    /* ตาราง: หัวเล็กเรียบ เส้นคั่นบาง */
+    & thead { background: transparent; }
+    & thead th {
+        padding: 10px 24px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--color-body-muted);
+        border-bottom: 0.5px solid var(--color-hairline);
+    }
+    & tbody tr { transition: background-color 0.15s; }
+    & tbody tr:hover { background: color-mix(in srgb, var(--color-ink) 6%, transparent); }
+    & tbody td { border-bottom: 0.5px solid var(--color-hairline); }
+    & tbody tr:last-child td { border-bottom: 0; }
+    & tbody [class*="rounded-[0.375rem]"] { border-radius: 9999px; }
+    & tbody td:last-child button {
+        border-radius: 9999px;
+        transition: transform 0.15s, background-color 0.15s, color 0.15s;
+    }
+    & tbody td:last-child button:hover { background: color-mix(in srgb, var(--color-ink) 12%, transparent); }
+    & tbody td:last-child button:active { transform: scale(0.9); }
+    /* พาเนลกรองละเอียดเลื่อนจากขวา: มุมโค้งด้านซ้าย */
+    & [id$="-filter-panel-content"] {
+        border-left: 0;
+        border-radius: 26px 0 0 26px;
+    }
+    & [id$="-filter-panel-content"] input:not([type="checkbox"]):not([type="radio"]),
+    & [id$="-filter-panel-content"] select {
+        border: 0;
+        border-radius: 12px;
+        background: var(--color-field);
+    }
+}
+/* การ์ดตัวเลขหลักของแดชบอร์ด (สร้างจาก JS) */
+#dash-kpi-grid > div.bg-panel\/40 {
+    background: var(--color-canvas-elevated);
+    border-radius: 22px;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+/* popup สมาชิก (เพิ่ม/แก้ไข + ดูรายละเอียด) */
+#member-modal .modal-content,
+#modal-member-view > div {
+    border-radius: 26px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+#member-modal input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+#member-modal select,
+#member-modal textarea {
+    border: 0;
+    border-radius: 12px;
+    background: var(--color-field);
+}
+#member-modal button[type="button"]:not(.modal-close-btn),
+#member-modal button[type="submit"] {
+    border-radius: 14px;
+    transition: transform 0.15s, background-color 0.15s;
+}
+#member-modal button[type="button"]:active,
+#member-modal button[type="submit"]:active { transform: scale(0.98); }
+
+/* ===== รอบที่ 2: สต็อกและคลัง — สไตล์ iOS (ชุดกลาง) =====
+   ครอบ: สินค้าในสาขา · จัดการสต็อก · จ่ายออกสินค้า · โอนสินค้า · ขอเบิก (3 มุมมอง) · ความเคลื่อนไหว · นับอุปกรณ์เสริม (2 มุมมอง)
+   และ popup ของหน้าเหล่านี้ · ใช้ตัวแปรธีม ไม่แตะโค้ดการทำงาน · ย้อนกลับ: ลบทั้งบล็อกนี้ */
+:is(#view-branch-inventory, #view-stock, #view-stock-issue, #view-transfers,
+    #view-stock-request, #view-stock-request-manage, #view-stock-request-tech,
+    #view-movements, #view-accessory-count, #view-accessory-count-review) {
+    & h3.text-2xl { font-weight: 700; letter-spacing: -0.01em; }
+    & button.bg-primary {
+        border-radius: 9999px;
+        font-weight: 600;
+        transition: transform 0.15s, background-color 0.15s;
+    }
+    & button.bg-primary:active { transform: scale(0.97); }
+    & div.bg-panel\/40.rounded-2xl {
+        background: var(--color-canvas-elevated);
+        border-radius: 22px;
+        box-shadow: none;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+    & div.bg-panel\/40.rounded-2xl h3.text-lg {
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+    }
+    & .page-filter-control {
+        background: var(--color-field);
+        border: 0;
+        box-shadow: none;
+        border-radius: 12px;
+        min-height: 38px;
+    }
+    & button.page-filter-control:active { transform: scale(0.97); }
+    & div:has(> [id$="-view-list"]) {
+        gap: 2px;
+        padding: 2px;
+        border-radius: 10px;
+        background: var(--color-field);
+    }
+    & [id$="-view-list"], & [id$="-view-card"], & [id$="-view-grid"] {
+        width: 38px;
+        height: 30px;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--color-body-muted);
+        transition: background-color 0.2s, color 0.2s;
+    }
+    & [id$="-view-list"][aria-pressed="true"], & [id$="-view-card"][aria-pressed="true"],
+    & [id$="-view-grid"][aria-pressed="true"] {
+        background: var(--color-canvas-elevated);
+        color: var(--color-ink);
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    }
+    & thead { background: transparent; }
+    & thead th {
+        padding: 10px 24px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--color-body-muted);
+        border-bottom: 0.5px solid var(--color-hairline);
+    }
+    & tbody tr { transition: background-color 0.15s; }
+    & tbody tr:hover { background: color-mix(in srgb, var(--color-ink) 6%, transparent); }
+    & tbody td { border-bottom: 0.5px solid var(--color-hairline); }
+    & tbody tr:last-child td { border-bottom: 0; }
+    & tbody [class*="rounded-[0.375rem]"] { border-radius: 9999px; }
+    & tbody td:last-child button {
+        border-radius: 9999px;
+        transition: transform 0.15s, background-color 0.15s, color 0.15s;
+    }
+    & tbody td:last-child button:hover { background: color-mix(in srgb, var(--color-ink) 12%, transparent); }
+    & tbody td:last-child button:active { transform: scale(0.9); }
+    /* พาเนลกรองละเอียดเลื่อนจากขวา */
+    & [id$="-panel-content"] {
+        border-left: 0;
+        border-radius: 26px 0 0 26px;
+    }
+    & [id$="-panel-content"] input:not([type="checkbox"]):not([type="radio"]),
+    & [id$="-panel-content"] select {
+        border: 0;
+        border-radius: 12px;
+        background: var(--color-field);
+    }
+}
+/* popup ของหน้าสต็อก */
+:is(#sr-modal, #srm-modal, #srt-modal, #ac-modal, #acr-modal, #acr-close-modal, #acr-open-modal,
+    #stock-issue-detail-modal, #modal-create-transfer, #add-product-modal, #modal-product-view) {
+    & .modal-content,
+    & > div:not(.absolute) {
+        border-radius: 26px;
+        border: 0;
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+    }
+    & .modal-content > div.bg-panel\/40 { background: transparent; }
+    & input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+    & select,
+    & textarea {
+        border: 0;
+        border-radius: 12px;
+        background: var(--color-field);
+    }
+    & button[type="button"].bg-primary,
+    & button[type="submit"].bg-primary {
+        border-radius: 14px;
+        font-weight: 600;
+        transition: transform 0.15s, background-color 0.15s;
+    }
+    & button.bg-primary:active { transform: scale(0.98); }
+}
+
+/* ===== รอบที่ 3: บัญชีและการเงิน — สไตล์ iOS (ชุดกลาง) =====
+   ครอบ: ตรวจสอบออเดอร์ · รายได้รายจ่ายอื่น ๆ · ยอดเข้า-ออกต่อรหัสบัญชี · PO/จัดซื้อ (4 มุมมอง) · บริษัทไฟแนนซ์ · พันธมิตร
+   (รายการบัญชี และ แผนผังการเชื่อม เป็นสไตล์ iOS อยู่แล้ว จึงไม่แตะ)
+   ใช้ตัวแปรธีม ไม่แตะโค้ดการทำงาน · ย้อนกลับ: ลบทั้งบล็อกนี้ */
+:is(#view-order-verification, #view-other-entries, #view-account-summary,
+    #view-report-arrival, #view-approve-import, #view-accounting-po, #view-accounting,
+    #view-finance-companies, #view-partners) {
+    & h3.text-2xl { font-weight: 700; letter-spacing: -0.01em; }
+    & button.bg-primary {
+        border-radius: 9999px;
+        font-weight: 600;
+        transition: transform 0.15s, background-color 0.15s;
+    }
+    & button.bg-primary:active { transform: scale(0.97); }
+    & div.bg-panel\/40.rounded-2xl {
+        background: var(--color-canvas-elevated);
+        border-radius: 22px;
+        box-shadow: none;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+    & div.bg-panel\/40.rounded-2xl h3.text-lg {
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+    }
+    & .page-filter-control {
+        background: var(--color-field);
+        border: 0;
+        box-shadow: none;
+        border-radius: 12px;
+        min-height: 38px;
+    }
+    & button.page-filter-control:active { transform: scale(0.97); }
+    & div:has(> [id$="-view-list"]) {
+        gap: 2px;
+        padding: 2px;
+        border-radius: 10px;
+        background: var(--color-field);
+    }
+    & [id$="-view-list"], & [id$="-view-card"] {
+        width: 38px;
+        height: 30px;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--color-body-muted);
+        transition: background-color 0.2s, color 0.2s;
+    }
+    & [id$="-view-list"][aria-pressed="true"], & [id$="-view-card"][aria-pressed="true"] {
+        background: var(--color-canvas-elevated);
+        color: var(--color-ink);
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    }
+    & thead { background: transparent; }
+    & thead th {
+        padding: 10px 24px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--color-body-muted);
+        border-bottom: 0.5px solid var(--color-hairline);
+    }
+    & tbody tr { transition: background-color 0.15s; }
+    & tbody tr:hover { background: color-mix(in srgb, var(--color-ink) 6%, transparent); }
+    & tbody td { border-bottom: 0.5px solid var(--color-hairline); }
+    & tbody tr:last-child td { border-bottom: 0; }
+    & tbody [class*="rounded-[0.375rem]"] { border-radius: 9999px; }
+    & tbody td:last-child button {
+        border-radius: 9999px;
+        transition: transform 0.15s, background-color 0.15s, color 0.15s;
+    }
+    & tbody td:last-child button:hover { background: color-mix(in srgb, var(--color-ink) 12%, transparent); }
+    & tbody td:last-child button:active { transform: scale(0.9); }
+    & [id$="-panel-content"] {
+        border-left: 0;
+        border-radius: 26px 0 0 26px;
+    }
+    & [id$="-panel-content"] input:not([type="checkbox"]):not([type="radio"]),
+    & [id$="-panel-content"] select {
+        border: 0;
+        border-radius: 12px;
+        background: var(--color-field);
+    }
+}
+/* popup ของหน้าบัญชี/การเงิน */
+:is(#modal-ov-report, #modal-order-verification-detail, #modal-finance-company, #modal-partner,
+    #modal-partner-import, #modal-nonpo-arrival, #po-pending-modal) {
+    & .modal-content,
+    & > div:not(.absolute) {
+        border-radius: 26px;
+        border: 0;
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+    }
+    & .modal-content > div.bg-panel\/40 { background: transparent; }
+    & input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+    & select,
+    & textarea {
+        border: 0;
+        border-radius: 12px;
+        background: var(--color-field);
+    }
+    & button[type="button"].bg-primary,
+    & button[type="submit"].bg-primary {
+        border-radius: 14px;
+        font-weight: 600;
+        transition: transform 0.15s, background-color 0.15s;
+    }
+    & button.bg-primary:active { transform: scale(0.98); }
+}
+
+/* ===== รอบที่ 4: ตั้งค่า — สไตล์ iOS (ชุดกลาง) =====
+   ครอบ: พนักงาน · สาขา · สิทธิ์ · ตั้งค่าข้อมูลพื้นฐาน · ฐานข้อมูล · บันทึกกิจกรรม
+   และที่ค้างจากรอบ 3: ใบสำคัญจ่าย · ตั้งค่างบกำไรขาดทุน · ตั้งค่างบดุล · ตั้งค่าบัญชี
+   ใช้ตัวแปรธีม ไม่แตะโค้ดการทำงาน · ย้อนกลับ: ลบทั้งบล็อกนี้ */
+:is(#view-personnel, #view-branches, #view-roles, #view-settings, #view-database, #view-audit-logs,
+    #view-disbursement, #view-pnl-config, #view-balance-sheet-config, #view-accounting-settings) {
+    & h3.text-2xl { font-weight: 700; letter-spacing: -0.01em; }
+    & button.bg-primary {
+        border-radius: 9999px;
+        font-weight: 600;
+        transition: transform 0.15s, background-color 0.15s;
+    }
+    & button.bg-primary:active { transform: scale(0.97); }
+    & div.bg-panel\/40.rounded-2xl {
+        background: var(--color-canvas-elevated);
+        border-radius: 22px;
+        box-shadow: none;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+    & div.bg-panel\/40.rounded-2xl h3.text-lg {
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+    }
+    & .page-filter-control,
+    & input.bg-panel\/40,
+    & select.bg-panel\/40 {
+        background: var(--color-field);
+        border: 0;
+        box-shadow: none;
+        border-radius: 12px;
+        min-height: 38px;
+    }
+    & button.page-filter-control:active { transform: scale(0.97); }
+    & thead { background: transparent; }
+    & thead th {
+        padding: 10px 24px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--color-body-muted);
+        border-bottom: 0.5px solid var(--color-hairline);
+    }
+    & tbody tr { transition: background-color 0.15s; }
+    & tbody tr:hover { background: color-mix(in srgb, var(--color-ink) 6%, transparent); }
+    & tbody td { border-bottom: 0.5px solid var(--color-hairline); }
+    & tbody tr:last-child td { border-bottom: 0; }
+    & tbody [class*="rounded-[0.375rem]"] { border-radius: 9999px; }
+    & tbody td:last-child button {
+        border-radius: 9999px;
+        transition: transform 0.15s, background-color 0.15s, color 0.15s;
+    }
+    & tbody td:last-child button:hover { background: color-mix(in srgb, var(--color-ink) 12%, transparent); }
+    & tbody td:last-child button:active { transform: scale(0.9); }
+}
+/* popup พนักงาน/สาขา/สิทธิ์ (เพิ่ม-แก้ไข และดูรายละเอียด) + เอกสารฐานข้อมูล */
+:is(#branch-modal, #employee-modal, #role-modal, #modal-employee-view, #modal-branch-view,
+    #modal-role-view, #db-docs-modal) {
+    & .modal-content,
+    & > div:not(.absolute) {
+        border-radius: 26px;
+        border: 0;
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+    }
+    & input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+    & select,
+    & textarea {
+        border: 0;
+        border-radius: 12px;
+        background: var(--color-field);
+    }
+    & button[type="button"].bg-primary,
+    & button[type="submit"].bg-primary {
+        border-radius: 14px;
+        font-weight: 600;
+        transition: transform 0.15s, background-color 0.15s;
+    }
+    & button.bg-primary:active { transform: scale(0.98); }
+}
