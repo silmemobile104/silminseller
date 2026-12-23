@@ -52,7 +52,7 @@
          ที่เหลือปล่อยให้โหลดตามที่ CSS สั่ง เพื่อไม่ให้แย่ง bandwidth ตอนเปิดหน้าแรก -->
     <link rel="preload" as="font" type="font/woff2" crossorigin href="vendor/fonts/sarabun-thai-400.woff2">
     <link rel="preload" as="font" type="font/woff2" crossorigin href="vendor/fonts/sarabun-thai-700.woff2">
-    <link rel="stylesheet" href="style.css?v=28">
+    <link rel="stylesheet" href="style.css?v=42">
 
 </head>
 
@@ -1247,7 +1247,12 @@
                         </div>
                         <div>
                             <div class="flex items-center justify-between mb-1">
-                                <span id="acct-account-items-label" class="block text-body-muted text-xs">รายการที่เชื่อมกับรหัสบัญชีนี้ (ติ๊กได้หลายรายการ · 1 รายการเชื่อมได้รหัสเดียว)</span>
+                                <span class="flex items-center gap-1.5 min-w-0">
+                                    <span id="acct-account-items-label" class="text-body-muted text-xs">รายการที่เชื่อมกับรหัสบัญชีนี้</span>
+                                    <button type="button" class="help-tip" aria-label="คำอธิบายการเชื่อมรายการ" aria-describedby="acct-account-items-help">?
+                                        <span id="acct-account-items-help" role="tooltip" class="help-tip-body">ติ๊กได้หลายรายการ · 1 รายการเชื่อมได้รหัสเดียว</span>
+                                    </button>
+                                </span>
                                 <span id="acct-account-items-count" class="text-xs text-ink/60" aria-live="polite"></span>
                             </div>
                             <input type="search" id="acct-account-items-search" placeholder="ค้นหารายการ" autocomplete="off" aria-label="ค้นหารายการที่เชื่อม"
@@ -1851,12 +1856,12 @@
     <div id="add-product-modal"
         class="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-sm opacity-0 pointer-events-none transition-opacity duration-300 p-4">
         <div
-            class="elev-modal modal-content relative w-[95%] md:w-[700px] max-h-[90vh] flex flex-col overflow-hidden bg-elevated rounded-2xl">
+            class="elev-modal modal-content relative w-[95%] md:w-[780px] max-h-[90vh] flex flex-col overflow-hidden bg-elevated rounded-2xl">
             <!-- Modal Header -->
             <div class="flex items-center justify-between gap-4 px-8 py-5 border-b border-hairline bg-panel/40 shrink-0">
                 <!-- ข้อความเริ่มต้นตรงกับที่ script.js ตั้งตอนเปิดโมดัลแบบ "เพิ่มสินค้า"
                      ต้องมีข้อความจริงไว้ ไม่ปล่อยว่าง ไม่งั้นเป็นหัวข้อเปล่าที่โปรแกรมอ่านหน้าจออ่านไม่ได้ -->
-                <h3 id="modal-title" class="text-lg font-medium text-ink flex items-center gap-2">เพิ่มสินค้าใหม่</h3>
+                <h3 id="modal-title" class="text-lg font-medium text-ink flex items-center gap-2"><i class="fa-solid fa-plus text-accent-ink text-sm"></i> เพิ่มสินค้าใหม่</h3>
                 <div class="flex items-center gap-4">
                     <button id="btn-add-product-excel" type="button"
                         class="px-4 py-2 bg-state-ok hover:bg-state-ok text-on-state-ok text-[13px] font-semibold rounded-[0.5rem] transition-all flex items-center gap-2">
@@ -1870,21 +1875,36 @@
             <!-- Form -->
             <form id="add-product-form" novalidate class="flex flex-col flex-1 min-h-0 text-sm">
                 <input type="hidden" id="edit-product-id">
-                <div tabindex="0" class="flex-1 overflow-y-auto px-8 py-6 space-y-5 custom-scrollbar">
+                <div tabindex="0" class="flex-1 overflow-y-auto px-8 py-6 space-y-7 custom-scrollbar">
+                <!-- ขั้น 1: เลือกชนิดสินค้า (มือถือ/แท็บเล็ต หรือ อุปกรณ์เสริม) — ใช้โหมดเดียวกับตอนแก้ไขอุปกรณ์เสริม (setAccessoryFormMode) -->
                 <div class="flex items-center gap-3 pt-1">
                     <span class="w-6 h-6 rounded-full bg-primary text-on-primary text-xs font-bold flex items-center justify-center shrink-0" aria-hidden="true">1</span>
+                    <h4 class="text-ink font-medium">ชนิดสินค้า <span class="font-normal text-body-muted text-xs">เลือกแบบฟอร์มที่ต้องการ</span></h4>
+                </div>
+                <div id="product-kind-picker" role="group" aria-label="ชนิดสินค้า" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button type="button" id="btn-product-kind-device" data-kind="device" aria-pressed="true"
+                        class="product-kind-btn w-full py-3 rounded-xl border border-dashed border-line text-sm font-semibold text-body-muted hover:text-ink hover:border-primary transition-colors flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-mobile-screen"></i> เพิ่มมือถือ / แท็บเล็ต
+                    </button>
+                    <button type="button" id="btn-product-kind-accessory" data-kind="accessory" aria-pressed="false"
+                        class="product-kind-btn w-full py-3 rounded-xl border border-dashed border-line text-sm font-semibold text-body-muted hover:text-ink hover:border-primary transition-colors flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-headphones"></i> เพิ่มอุปกรณ์เสริม
+                    </button>
+                </div>
+                <div class="flex items-center gap-3 pt-1">
+                    <span class="w-6 h-6 rounded-full bg-primary text-on-primary text-xs font-bold flex items-center justify-center shrink-0" aria-hidden="true">2</span>
                     <h4 class="text-ink font-medium">เลือกสินค้า <span class="font-normal text-body-muted text-xs">ชื่อและรหัสสินค้า</span></h4>
                 </div>
                 <!-- Basic Info Grid -->
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                     <div class="space-y-2">
-                        <label for="product-name" class="text-ink font-medium flex items-center gap-2 text-xs">
+                        <label for="product-name" class="text-ink text-xs flex items-center gap-2">
                             <i class="fa-solid fa-mobile-screen text-ink"></i> ชื่อสินค้า <span
                                 class="text-red-500">*</span>
                         </label>
                         <div class="relative">
                             <select id="product-name" required
-                                class="elev-field w-full px-4 py-2.5 rounded-xl bg-field text-ink focus:ring-2 focus:ring-accent-ink focus:outline-none transition-all text-sm appearance-none">
+                                class="elev-field w-full px-4 py-3 rounded-xl bg-field text-ink focus:ring-2 focus:ring-accent-ink focus:outline-none transition-all text-sm appearance-none">
                                 <option value="">-- เลือกชื่อสินค้า --</option>
                             </select>
                             <div class="absolute right-4 top-[14px] pointer-events-none text-body-muted">
@@ -1893,21 +1913,21 @@
                         </div>
                     </div>
                     <div class="space-y-2">
-                        <label for="product-code" class="text-ink font-medium flex items-center gap-2 text-xs">
+                        <label for="product-code" class="text-ink text-xs flex items-center gap-2">
                             <i class="fa-solid fa-barcode text-ink"></i> รหัสสินค้า <span class="text-red-500">*</span>
                         </label>
                         <input type="text" id="product-code" required
-                            class="elev-field w-full px-4 py-2.5 rounded-xl bg-field text-ink focus:ring-2 focus:ring-accent-ink focus:outline-none transition-all placeholder-ink-muted-48 text-sm"
+                            class="elev-field w-full px-4 py-3 rounded-xl bg-field text-ink focus:ring-2 focus:ring-accent-ink focus:outline-none transition-all placeholder-ink-muted-48 text-sm"
                             placeholder="ระบุรหัสสินค้า">
                     </div>
                 </div>
                 <div class="flex items-center gap-3 pt-1">
-                    <span class="w-6 h-6 rounded-full bg-primary text-on-primary text-xs font-bold flex items-center justify-center shrink-0" aria-hidden="true">2</span>
+                    <span class="w-6 h-6 rounded-full bg-primary text-on-primary text-xs font-bold flex items-center justify-center shrink-0" aria-hidden="true">3</span>
                     <h4 class="text-ink font-medium">เลือกรายละเอียดสินค้า <span id="product-detail-hint" class="font-normal text-body-muted text-xs">ประเภท สี ความจุ</span></h4>
                 </div>
                 <!-- Types (Pills) -->
                 <div class="space-y-2">
-                    <label class="text-ink font-medium flex items-center gap-2 text-xs">
+                    <label class="text-ink text-xs flex items-center gap-2">
                         <i class="fa-solid fa-tag text-ink"></i> ประเภทสินค้า <span class="text-red-500">*</span>
                     </label>
                     <input type="hidden" id="product-category" required>
@@ -1918,7 +1938,7 @@
                 </div>
                 <!-- Colors (Swatches) -->
                 <div class="space-y-2 relative group">
-                    <label class="text-ink font-medium flex items-center gap-2 text-xs">
+                    <label class="text-ink text-xs flex items-center gap-2">
                         <i class="fa-solid fa-palette text-ink"></i> สี <span class="text-red-500">*</span>
                     </label>
                     <input type="hidden" id="product-color" required>
@@ -1946,7 +1966,7 @@
 
                 <!-- Capacities (Pills) -->
                 <div class="space-y-2">
-                    <label class="text-ink font-medium flex items-center gap-2 text-xs">
+                    <label class="text-ink text-xs flex items-center gap-2">
                         <i class="fa-solid fa-microchip text-ink"></i> ความจุ <span class="text-red-500">*</span>
                     </label>
                     <input type="hidden" id="product-capacity" required>
@@ -1959,29 +1979,29 @@
                 <input type="hidden" id="product-condition" value="">
 
                 <div class="flex items-center gap-3 pt-1">
-                    <span class="w-6 h-6 rounded-full bg-primary text-on-primary text-xs font-bold flex items-center justify-center shrink-0" aria-hidden="true">3</span>
+                    <span class="w-6 h-6 rounded-full bg-primary text-on-primary text-xs font-bold flex items-center justify-center shrink-0" aria-hidden="true">4</span>
                     <h4 class="text-ink font-medium">ตั้งราคา <span class="font-normal text-body-muted text-xs">มีปุ่มราคาลัดใต้ช่อง</span></h4>
                 </div>
                 <!-- Prices -->
                 <div class="grid grid-cols-2 gap-5 pt-2">
                     <div class="space-y-2">
-                        <label for="cost-price" class="text-ink font-medium flex items-center gap-2 text-xs">
+                        <label for="cost-price" class="text-ink text-xs flex items-center gap-2">
                             <i class="fa-solid fa-money-bill text-ink"></i> ราคาต้นทุน <span
                                 class="text-red-500">*</span>
                         </label>
                         <input type="number" id="cost-price" required min="0" step="any"
-                            class="elev-field w-full px-4 py-2.5 rounded-xl bg-field text-ink focus:ring-2 focus:ring-accent-ink focus:outline-none transition-all placeholder-ink-muted-48 text-sm"
+                            class="elev-field w-full px-4 py-3 rounded-xl bg-field text-ink focus:ring-2 focus:ring-accent-ink focus:outline-none transition-all placeholder-ink-muted-48 text-sm"
                             placeholder="0">
                         <div id="quick-price-cost-container" class="flex gap-1.5 flex-wrap pt-1">
                             <!-- Quick price buttons injected by JS -->
                         </div>
                     </div>
                     <div class="space-y-2">
-                        <label for="selling-price" class="text-ink font-medium flex items-center gap-2 text-xs">
+                        <label for="selling-price" class="text-ink text-xs flex items-center gap-2">
                             <i class="fa-solid fa-tag text-ink"></i> ราคาขาย <span class="text-red-500">*</span>
                         </label>
                         <input type="number" id="selling-price" required min="0" step="any"
-                            class="elev-field w-full px-4 py-2.5 rounded-xl bg-field text-ink focus:ring-2 focus:ring-accent-ink focus:outline-none transition-all placeholder-ink-muted-48 text-sm"
+                            class="elev-field w-full px-4 py-3 rounded-xl bg-field text-ink focus:ring-2 focus:ring-accent-ink focus:outline-none transition-all placeholder-ink-muted-48 text-sm"
                             placeholder="0">
                         <div id="quick-price-selling-container" class="flex gap-1.5 flex-wrap pt-1">
                             <!-- Quick price buttons injected by JS -->
@@ -1990,27 +2010,27 @@
                 </div>
 
                 <div class="flex items-center gap-3 pt-1">
-                    <span class="w-6 h-6 rounded-full bg-primary text-on-primary text-xs font-bold flex items-center justify-center shrink-0" aria-hidden="true">4</span>
+                    <span class="w-6 h-6 rounded-full bg-primary text-on-primary text-xs font-bold flex items-center justify-center shrink-0" aria-hidden="true">5</span>
                     <h4 class="text-ink font-medium">จำนวน ที่จัดเก็บ และแหล่งที่มา</h4>
                 </div>
                 <!-- Quantity & Branch -->
                 <div class="grid grid-cols-2 gap-5">
                     <div class="space-y-2">
-                        <label for="product-quantity" class="text-ink font-medium flex items-center gap-2 text-xs">
+                        <label for="product-quantity" class="text-ink text-xs flex items-center gap-2">
                             <i class="fa-solid fa-boxes-stacked text-ink"></i> จำนวน <span class="text-red-500">*</span>
                         </label>
                         <input type="number" id="product-quantity" required min="0" value="0"
-                            class="elev-field w-full px-4 py-2.5 rounded-xl bg-field text-ink focus:ring-2 focus:ring-accent-ink focus:outline-none transition-all placeholder-ink-muted-48 text-sm"
+                            class="elev-field w-full px-4 py-3 rounded-xl bg-field text-ink focus:ring-2 focus:ring-accent-ink focus:outline-none transition-all placeholder-ink-muted-48 text-sm"
                             placeholder="ต่ำสุด">
                     </div>
                     <div class="space-y-2">
-                        <label for="product-branch" class="text-ink font-medium flex items-center gap-2 text-xs">
+                        <label for="product-branch" class="text-ink text-xs flex items-center gap-2">
                             <i class="fa-solid fa-location-dot text-ink"></i> ที่จัดเก็บ <span
                                 class="text-red-500">*</span>
                         </label>
                         <div class="relative">
                             <select id="product-branch" required
-                                class="elev-field w-full px-4 py-2.5 rounded-xl bg-field text-ink focus:ring-2 focus:ring-accent-ink focus:outline-none transition-all placeholder-ink-muted-48 text-sm appearance-none cursor-pointer pr-10">
+                                class="elev-field w-full px-4 py-3 rounded-xl bg-field text-ink focus:ring-2 focus:ring-accent-ink focus:outline-none transition-all placeholder-ink-muted-48 text-sm appearance-none cursor-pointer pr-10">
                                 <option value="" disabled selected>กำลังโหลดข้อมูลสาขา...</option>
                             </select>
                             <div class="absolute inset-y-0 right-0 flex items-center px-4 pointer-events-none text-ink">
@@ -2023,7 +2043,7 @@
                 <!-- Supplier & Unit -->
                 <div class="grid grid-cols-2 gap-5">
                     <div class="space-y-2 relative">
-                        <label for="product-supplier" class="text-ink font-medium flex items-center gap-2 text-xs">
+                        <label for="product-supplier" class="text-ink text-xs flex items-center gap-2">
                             <i class="fa-solid fa-truck text-ink"></i> Supplier / แหล่งที่มา <span
                                 class="text-red-500">*</span>
                         </label>
@@ -2036,7 +2056,7 @@
                         </div>
                     </div>
                     <div class="space-y-2">
-                        <label class="text-ink font-medium flex items-center gap-2 text-xs">
+                        <label class="text-ink text-xs flex items-center gap-2">
                             <i class="fa-solid fa-box text-body-muted"></i> หน่วยนับ <span class="text-red-500">*</span>
                         </label>
                         <input type="hidden" id="product-unit" required>
@@ -6074,7 +6094,7 @@
     <!-- defer: ปล่อยให้ parse HTML จบก่อนค่อย execute
          ปลอดภัยเพราะทั้งไฟล์ห่ออยู่ใน DOMContentLoaded listener อยู่แล้ว
          และสคริปต์ defer จะ execute ก่อน event DOMContentLoaded ยิงเสมอ -->
-    <script defer src="script.js?v=apple_active_v398"></script>
+    <script defer src="script.js?v=apple_active_v403"></script>
     <script>
         // ลงทะเบียน Service Worker เพื่อแคช asset คงที่ (css/js/font/icon/รูป) ไว้ฝั่งเครื่อง
         // เข้าเว็บครั้งถัดไปเร็วขึ้นมาก โดยเฉพาะตอนเน็ตช้าหรือหลุดชั่วคราว — ดูรายละเอียดที่ sw.js

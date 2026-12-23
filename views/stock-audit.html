@@ -256,11 +256,12 @@
     <!-- ============================================================ -->
     <!-- [2] หน้าจอ B — รายละเอียดรอบที่เลือก (ไวยากรณ์เฉพาะหน้านี้ ไม่ใช่รายการ+ตัวกรอง จึงไม่บังคับตามข้อ 11.1) -->
     <!-- ============================================================ -->
-    <div id="audit-review-detail-panel" class="hidden space-y-8">
+    <div id="audit-review-detail-panel" role="dialog" aria-modal="true" aria-labelledby="audit-review-detail-title" class="hidden">
+      <div class="audit-detail-sheet space-y-6">
         <div class="flex items-center gap-3">
-            <button type="button" aria-label="ย้อนกลับไปหน้ารายการรอบตรวจนับ" id="btn-audit-review-back"
+            <button type="button" aria-label="ปิดหน้าต่างรายละเอียดรอบตรวจนับ" id="btn-audit-review-back"
                 class="page-filter-control p-2.5 rounded-[0.5rem] bg-panel/40 hover:bg-skeleton text-ink transition-colors cursor-pointer">
-                <i class="fa-solid fa-arrow-left"></i>
+                <i class="fa-solid fa-xmark"></i>
             </button>
             <!-- ข้อความจริงต้องมีมาตั้งแต่แรก ห้ามปล่อยหัวข้อว่างให้ JS เติม (ข้อ 11.10) -->
             <h3 id="audit-review-detail-title" class="text-lg text-ink">รายละเอียดการตรวจนับ</h3>
@@ -338,5 +339,6 @@
                 </button>
             </div>
         </div>
+      </div>
     </div>
 </div>

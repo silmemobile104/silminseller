@@ -173,7 +173,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // โหลดสคริปต์เฉพาะหน้า (js/page-<name>.js) แบบ dynamic ครั้งเดียว แล้ว cache ไว้
     // PAGE_SCRIPT_VERSION: บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน js/ เพื่อไม่ให้เบราว์เซอร์ใช้ของเก่าที่ cache ไว้
-    const PAGE_SCRIPT_VERSION = 'apple_active_v413';
+    const PAGE_SCRIPT_VERSION = 'apple_active_v418';
     const __loadedPageScripts = {};
     function loadPageScript(name) {
         if (__loadedPageScripts[name]) return __loadedPageScripts[name];
@@ -279,7 +279,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
     // ไม่ได้รอ init function ถ้า HTML ยังไม่ถูกแทรกเข้า DOM ก่อน ตัวแปรที่ query ไว้จะเป็น null ถาวร
     // ชื่อ name ต้องตรงกับชื่อที่ใช้ใน loadPageScript — ไฟล์เดียวอาจมีหลาย <div id="view-XXX"> รวมกัน
     // ถ้าหน้านั้นถูก share โดยสคริปต์เดียวกันหลาย view (ดูตาราง mapping ในแผน)
-    const VIEW_FRAGMENT_VERSION = 'v301'; // บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน views/
+    const VIEW_FRAGMENT_VERSION = 'v302'; // บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน views/
     const __loadedPageViews = {};
     function loadPageView(name) {
         if (__loadedPageViews[name]) return __loadedPageViews[name];
@@ -1543,7 +1543,38 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
         });
         const hint = document.getElementById('product-detail-hint');
         if (hint) hint.textContent = on ? 'ประเภท' : 'ประเภท สี ความจุ';
+        syncProductKindPicker();
     };
+
+    // ปุ่มเลือกชนิดสินค้า (มือถือ/แท็บเล็ต กับ อุปกรณ์เสริม) — แสดงสถานะตาม accessoryFormMode
+    // ตอนแก้ไขสินค้าเดิมล็อกปุ่มไว้ ไม่ให้สลับชนิด (กันค่าสี/ความจุของเครื่องเดิมถูกล้าง)
+    function syncProductKindPicker() {
+        const picker = document.getElementById('product-kind-picker');
+        if (!picker) return;
+        const editId = document.getElementById('edit-product-id');
+        const locked = !!(editId && editId.value && editId.value.trim() !== '');
+        picker.querySelectorAll('.product-kind-btn').forEach(btn => {
+            const active = (btn.dataset.kind === 'accessory') === accessoryFormMode;
+            btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+            btn.disabled = locked && !active;
+            btn.classList.toggle('border-primary', active);
+            btn.classList.toggle('text-ink', active);
+            btn.classList.toggle('bg-field', active);
+            btn.classList.toggle('border-line', !active);
+            btn.classList.toggle('text-body-muted', !active);
+            btn.classList.toggle('opacity-40', btn.disabled);
+            btn.classList.toggle('cursor-not-allowed', btn.disabled);
+        });
+    }
+
+    const productKindPicker = document.getElementById('product-kind-picker');
+    if (productKindPicker) {
+        productKindPicker.addEventListener('click', (e) => {
+            const btn = e.target.closest('.product-kind-btn');
+            if (!btn || btn.disabled) return;
+            setAccessoryFormMode(btn.dataset.kind === 'accessory');
+        });
+    }
 
     const openModal = () => {
         if (addProductModal) {
@@ -2723,7 +2754,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
             <td class="px-6 py-4 text-right">
                 <div class="flex items-center justify-end gap-1">
                     <button class="print-barcode-btn text-ink hover:text-amber-400 transition-colors p-2" data-id="${product._id}" title="พิมพ์บาร์โค้ด"><i class="fa-solid fa-print"></i></button>
-                    <button class="view-product-btn text-ink hover:text-indigo-400 transition-colors p-2" data-id="${product._id}" title="ดูรายละเอียด"><i class="fa-solid fa-eye"></i></button>
+                    <button class="view-product-btn text-ink hover:text-indigo-400 transition-colors p-2" data-id="${product._id}" title="ดูรายละเอียด"><i class="fa-solid fa-pen"></i></button>
                     ${canDeleteStock() ? `<button class="delete-product-btn text-ink hover:text-red-400 transition-colors p-2" data-id="${product._id}"><i class="fa-solid fa-trash"></i></button>` : ''}
                 </div>
             </td>
@@ -2775,7 +2806,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
                 <span class="text-ink font-medium text-sm">${d.stockDisplay}</span>
                 <div class="flex items-center gap-1">
                     <button class="print-barcode-btn text-ink hover:text-amber-400 transition-colors p-2" data-id="${product._id}" title="พิมพ์บาร์โค้ด"><i class="fa-solid fa-print"></i></button>
-                    <button class="view-product-btn text-ink hover:text-indigo-400 transition-colors p-2" data-id="${product._id}" title="ดูรายละเอียด"><i class="fa-solid fa-eye"></i></button>
+                    <button class="view-product-btn text-ink hover:text-indigo-400 transition-colors p-2" data-id="${product._id}" title="ดูรายละเอียด"><i class="fa-solid fa-pen"></i></button>
                     ${canDeleteStock() ? `<button class="delete-product-btn text-ink hover:text-red-400 transition-colors p-2" data-id="${product._id}"><i class="fa-solid fa-trash"></i></button>` : ''}
                 </div>
             </div>

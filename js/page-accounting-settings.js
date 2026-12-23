@@ -1730,6 +1730,51 @@
         }
     }
 
+    // วางกรอบคำอธิบายของไอคอน ? แบบ fixed ให้พ้นกรอบรายการที่เลื่อนได้ (ไม่ถูกตัด) — ผูกครั้งเดียวทั้งหน้า
+    if (!window.__helpTipBound) {
+        window.__helpTipBound = true;
+        const placeHelpTip = (e) => {
+            const tip = e.target.closest && e.target.closest('.help-tip');
+            const body = tip && tip.querySelector('.help-tip-body');
+            if (!body) return;
+            const r = tip.getBoundingClientRect();
+            body.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 250)) + 'px';
+            body.style.top = (r.bottom + 6) + 'px';
+            requestAnimationFrame(() => {
+                if (r.bottom + 6 + body.offsetHeight > window.innerHeight - 8) {
+                    body.style.top = Math.max(8, r.top - 6 - body.offsetHeight) + 'px';
+                }
+            });
+        };
+        document.addEventListener('mouseover', placeHelpTip);
+        document.addEventListener('focusin', placeHelpTip);
+    }
+
+    // รายการที่กางคำอธิบายอยู่ (จำไว้ข้ามการวาดใหม่ตอนพิมพ์ค้นหา) — กด ? สลับกางหรือพับ เหมือนหน้ารายการเชื่อมบัญชี
+    const _acctItemHelpOpen = new Set();
+    {
+        const itemsBox = document.getElementById('acct-account-items');
+        if (itemsBox && !itemsBox.dataset.helpBound) {
+            itemsBox.dataset.helpBound = '1';
+            itemsBox.addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-acct-item-help]');
+                if (!btn) return;
+                e.preventDefault(); // ปุ่มอยู่ใน label — ไม่ให้ไปติ๊กช่องเลือกโดยไม่ตั้งใจ
+                const key = btn.dataset.acctItemHelp;
+                const open = !_acctItemHelpOpen.has(key);
+                if (open) _acctItemHelpOpen.add(key); else _acctItemHelpOpen.delete(key);
+                btn.setAttribute('aria-expanded', String(open));
+                const d = document.getElementById(btn.getAttribute('aria-controls'));
+                if (d) { d.classList.toggle('hidden', !open); d.classList.toggle('block', open); }
+                btn.classList.toggle('bg-primary', open);
+                btn.classList.toggle('text-on-primary', open);
+                btn.classList.toggle('border-transparent', open);
+                btn.classList.toggle('text-ink/70', !open);
+                btn.classList.toggle('hover:bg-panel', !open);
+            });
+        }
+    }
+
     function updateAcctItemsCount() {
         const el = document.getElementById('acct-account-items-count');
         if (el) el.textContent = _acctItemsCache.loaded ? (_acctItemSel.size ? `เลือกแล้ว ${_acctItemSel.size} รายการ` : 'ยังไม่ได้เลือก') : '';
@@ -1761,14 +1806,17 @@
                 // 1 รายการเชื่อมได้แค่ 1 รหัส — รายการที่รหัสอื่นเชื่อมไปแล้วติ๊กไม่ได้ ต้องเอาออกจากรหัสนั้นก่อน (หน้าโน้นมีรหัสให้ดู)
                 const others = (i.linked_accounts || []).filter(a => a._id !== _acctItemsEditId);
                 const taken = others.length > 0;
+                const hasDesc = !!(i.description && String(i.description).trim());
+                const helpOpen = _acctItemHelpOpen.has(i.key);
+                const descId = 'acct-pop-item-desc-' + String(i.key).replace(/[^a-zA-Z0-9_-]/g, '_');
                 const note = taken
                     ? `<span class="block text-[11px] text-state-pending">เชื่อมกับรหัส ${escapeHtml(others[0].account_code)} อยู่แล้ว — ต้องเอาออกจากรหัสนั้นก่อนจึงจะเลือกที่นี่ได้</span>`
                     : '';
                 return `<label class="flex items-start gap-2 px-2 py-1.5 rounded-sm ${taken ? 'opacity-60 cursor-not-allowed' : 'hover:bg-surface-tile-2 cursor-pointer'}">
                     <input type="checkbox" class="acct-item-cb mt-0.5 shrink-0" style="accent-color:#FFE169" value="${escapeHtml(i.key)}"${taken ? ' disabled' : (_acctItemSel.has(i.key) ? ' checked' : '')}>
                     <span class="min-w-0 flex-1">
-                        <span class="block text-ink text-sm">${escapeHtml(i.name)} <span class="text-[10px] px-1.5 py-0.5 rounded bg-chip/60 text-ink">${escapeHtml(i.flow_label)}</span></span>
-                        <span class="block text-xs text-body-muted">${escapeHtml(i.description)}</span>${note}
+                        <span class="flex items-start gap-2 text-ink text-sm"><span>${escapeHtml(i.name)} <span class="text-[10px] px-1.5 py-0.5 rounded bg-chip/60 text-ink">${escapeHtml(i.flow_label)}</span></span>${hasDesc ? `<button type="button" data-acct-item-help="${escapeHtml(i.key)}" aria-expanded="${helpOpen}" aria-controls="${descId}" aria-label="ดูคำอธิบายของ ${escapeHtml(i.name)}" title="ดูคำอธิบาย" class="shrink-0 w-5 h-5 rounded-full border border-hairline text-xs leading-none font-bold flex items-center justify-center cursor-pointer transition-colors active:scale-95 ${helpOpen ? 'bg-primary text-on-primary border-transparent' : 'text-ink/70 hover:text-ink hover:bg-panel'}">?</button>` : ''}</span>
+                        ${hasDesc ? `<span id="${descId}" class="${helpOpen ? 'block' : 'hidden'} text-xs text-body-muted mt-1">${escapeHtml(i.description)}</span>` : ''}${note}
                     </span>
                 </label>`;
             }).join('');

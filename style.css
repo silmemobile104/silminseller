@@ -468,8 +468,8 @@ html {
     --ip-green: #30d158;
     --ip-on-green: #04260d;
     background-color: rgba(0, 0, 0, 0.45);
-    -webkit-backdrop-filter: blur(18px) saturate(1.6);
-    backdrop-filter: blur(18px) saturate(1.6);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
 }
 
 :root[data-theme="light"] #confirm-price-modal {
@@ -833,3 +833,750 @@ html {
     min-height: 150px;
     align-self: stretch;
 }
+
+/* ===== ประสิทธิภาพการเลื่อน (เป้าหมาย 60fps) =====
+   1) ปิดเบลอพื้นหลัง: backdrop-filter ทำให้ GPU วาดซ้ำทุกเฟรมที่เลื่อน
+      พื้นหลังโปร่งแสงเดิม (bg-black/xx) ยังอยู่ จึงหน้าตาใกล้เคียงเดิม
+   2) transition-all -> จำกัดเฉพาะสี/ความโปร่งใส/เงา/transform
+      ไม่ให้เบราว์เซอร์คำนวณ layout ใหม่ทุกเฟรม
+   ย้อนกลับ: ลบทั้งบล็อกนี้ */
+[class*="backdrop-blur"] {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+}
+
+.transition-all {
+    transition-property: color, background-color, border-color, opacity, box-shadow, transform !important;
+}
+
+/* ฉากหลัง popup ที่ "เปิดอยู่": ใช้สีดำโปร่งแสงแทนเบลอ (เบลอทำให้หน่วงตอนเปิด)
+   - ใส่เฉพาะฉากหลังที่ไม่มีคลาสสี bg-* ของตัวเอง ตัวที่กำหนดสีไว้แล้วคงเดิม
+   - popup ปิดแบบ .hidden หรือ .opacity-0 ไม่ถูกแตะ
+   ย้อนกลับ: ลบบล็อกนี้ (ถ้าอยากได้เบลอกลับมา ให้ใช้ backdrop-filter: blur(6px) ในกฎเดียวกัน) */
+.fixed.inset-0[class*="backdrop-blur"]:not(.hidden):not(.opacity-0):not([class*="bg-"]) {
+    background-color: rgba(0, 0, 0, 0.6);
+}
+
+/* ไอคอน ? อธิบายสั้น ๆ: เอาเมาส์ชี้หรือโฟกัสด้วยคีย์บอร์ดเพื่อดูคำอธิบาย (ใช้ซ้ำได้ที่อื่น) */
+.help-tip {
+    position: relative;
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    border-radius: 9999px;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 16px;
+    text-align: center;
+    color: inherit;
+    background: rgba(255, 255, 255, 0.14);
+    cursor: help;
+}
+.help-tip:hover,
+.help-tip:focus-visible { background: #FFE169; color: #1a1a1a; outline: none; }
+.help-tip-body {
+    display: none;
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 200;
+    width: max-content;
+    max-width: 15rem;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: #2a2a2e;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #f2f2f2;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.4;
+    text-align: left;
+    white-space: normal;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+.help-tip:hover .help-tip-body,
+.help-tip:focus .help-tip-body,
+.help-tip:focus-visible .help-tip-body { display: block; }
+
+/* ===== หน้า "ตรวจสอบผลการตรวจนับสต็อก" (รายการรอบ) — สไตล์ iOS =====
+   ลิสต์การ์ดมุมโค้ง · หัวตารางเรียบ · เส้นคั่นบาง · ปุ่มวงกลม · แถบสลับมุมมองแบบ segmented
+   ครอบเฉพาะ #audit-review-list-screen และใช้สีจากตัวแปรธีม (สลับสว่าง/มืดได้) ไม่แตะโค้ดการทำงาน
+   ย้อนกลับ: ลบทั้งบล็อกนี้ */
+#audit-review-list-screen > div {
+    background: var(--color-canvas-elevated);
+    border-radius: 22px;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+#audit-review-list-screen > div > div:first-child > h3 {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+/* ตัวกรอง/ปุ่มรีเฟรช: แคปซูลเรียบ ไม่มีกรอบ */
+#audit-review-list-screen .page-filter-control {
+    background: var(--color-field);
+    border: 0;
+    box-shadow: none;
+    border-radius: 12px;
+    min-height: 38px;
+}
+#audit-review-list-screen button.page-filter-control:active { transform: scale(0.97); }
+/* แถบสลับมุมมองแบบ segmented control */
+#audit-review-list-screen div:has(> #audit-review-sessions-view-list) {
+    gap: 2px;
+    padding: 2px;
+    border-radius: 10px;
+    background: var(--color-field);
+}
+#audit-review-list-screen #audit-review-sessions-view-list,
+#audit-review-list-screen #audit-review-sessions-view-card {
+    width: 38px;
+    height: 30px;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--color-body-muted);
+    transition: background-color 0.2s, color 0.2s;
+}
+#audit-review-list-screen #audit-review-sessions-view-list[aria-pressed="true"],
+#audit-review-list-screen #audit-review-sessions-view-card[aria-pressed="true"] {
+    background: var(--color-canvas-elevated);
+    color: var(--color-ink);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+/* ตาราง: หัวตารางเล็กเรียบ แถวสูง เส้นคั่นบาง */
+#audit-review-list-screen thead {
+    background: transparent;
+}
+#audit-review-list-screen thead th {
+    padding: 10px 24px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--color-body-muted);
+    border-bottom: 0.5px solid var(--color-hairline);
+}
+#audit-review-list-screen tbody tr {
+    transition: background-color 0.15s;
+}
+#audit-review-list-screen tbody tr:hover {
+    background: var(--color-field);
+}
+#audit-review-list-screen tbody td {
+    padding-top: 14px;
+    padding-bottom: 14px;
+    border-bottom: 0.5px solid var(--color-hairline);
+}
+#audit-review-list-screen tbody tr:last-child td { border-bottom: 0; }
+#audit-review-list-screen tbody td .font-medium.text-ink { font-size: 15px; font-weight: 600; }
+/* ป้ายสถานะ: แคปซูลกลม */
+#audit-review-list-screen tbody [class*="rounded-[0.375rem]"] {
+    border-radius: 9999px;
+    padding: 3px 10px;
+}
+/* ปุ่มในแถว: วงกลมสีอ่อน ไอคอนสีเน้น */
+#audit-review-list-screen tbody button[title="ดูรายละเอียด"] {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 9999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--color-accent-ink, #FFE169);
+    background: color-mix(in srgb, var(--color-accent-ink, #FFE169) 14%, transparent);
+    transition: transform 0.15s, background-color 0.15s;
+}
+#audit-review-list-screen tbody button[title="ดูรายละเอียด"]:hover {
+    background: color-mix(in srgb, var(--color-accent-ink, #FFE169) 24%, transparent);
+}
+#audit-review-list-screen tbody button[title="ดูรายละเอียด"]:active { transform: scale(0.92); }
+/* มุมมองการ์ด: การ์ดมุมโค้งแบบเดียวกัน */
+#audit-review-sessions-view-cards > * {
+    border-radius: 18px;
+}
+
+/* ===== หน้ารายละเอียดรอบตรวจนับ (#audit-review-detail-panel) — สไตล์ iOS =====
+   ใช้ภาษาเดียวกับหน้ารายการรอบด้านบน: การ์ดมุมโค้ง · ชิปแคปซูล · ปุ่มวงกลม · segmented
+   ครอบเฉพาะแผงนี้ ใช้สีจากตัวแปรธีม ไม่แตะโค้ดการทำงาน · ย้อนกลับ: ลบทั้งบล็อกนี้ */
+#audit-review-detail-panel .audit-detail-sheet > div.bg-panel\/40,
+#audit-review-detail-panel #audit-review-reopen-area > div,
+#audit-review-detail-panel #audit-review-close-area > div {
+    background: var(--color-field);
+    border-radius: 22px;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+/* หัวเรื่อง + ปุ่มย้อนกลับเป็นวงกลม */
+#audit-review-detail-panel #audit-review-detail-title {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+#audit-review-detail-panel #btn-audit-review-back {
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border-radius: 9999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    background: var(--color-field);
+    transition: transform 0.15s, background-color 0.15s;
+}
+#audit-review-detail-panel #btn-audit-review-back:active { transform: scale(0.92); }
+/* ชิปสถานะ: แคปซูลเรียบ */
+#audit-review-detail-panel #audit-review-summary-bar .tab-toggle-btn {
+    border-radius: 9999px;
+    padding: 8px 16px;
+    font-size: 13px;
+    box-shadow: none;
+    border: 0;
+}
+#audit-review-detail-panel #audit-review-summary-bar .tab-toggle-btn:active { transform: scale(0.96); }
+/* แถบสลับมุมมองแบบ segmented */
+#audit-review-detail-panel div:has(> #audit-review-items-view-list) {
+    gap: 2px;
+    padding: 2px;
+    border-radius: 10px;
+    background: var(--color-field);
+}
+#audit-review-detail-panel #audit-review-items-view-list,
+#audit-review-detail-panel #audit-review-items-view-card {
+    width: 38px;
+    height: 30px;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--color-body-muted);
+    transition: background-color 0.2s, color 0.2s;
+}
+#audit-review-detail-panel #audit-review-items-view-list[aria-pressed="true"],
+#audit-review-detail-panel #audit-review-items-view-card[aria-pressed="true"] {
+    background: var(--color-canvas-elevated);
+    color: var(--color-ink);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+/* ตารางรายการที่สแกน */
+#audit-review-detail-panel thead { background: transparent; }
+#audit-review-detail-panel thead th {
+    padding: 10px 24px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--color-body-muted);
+    border-bottom: 0.5px solid var(--color-hairline);
+}
+#audit-review-detail-panel #audit-review-items-tbody tr { transition: background-color 0.15s; }
+#audit-review-detail-panel #audit-review-items-tbody tr:hover { background: color-mix(in srgb, var(--color-ink) 6%, transparent); }
+#audit-review-detail-panel #audit-review-items-tbody td {
+    padding-top: 12px;
+    padding-bottom: 12px;
+    border-bottom: 0.5px solid var(--color-hairline);
+}
+#audit-review-detail-panel #audit-review-items-tbody tr:last-child td { border-bottom: 0; }
+#audit-review-detail-panel #audit-review-items-tbody [class*="rounded-[0.375rem]"] {
+    border-radius: 9999px;
+    padding: 3px 10px;
+}
+#audit-review-detail-panel #audit-review-items-tbody td:last-child button {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 9999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--color-accent-ink, #FFE169);
+    background: color-mix(in srgb, var(--color-accent-ink, #FFE169) 14%, transparent);
+    transition: transform 0.15s, background-color 0.15s;
+}
+#audit-review-detail-panel #audit-review-items-tbody td:last-child button:hover {
+    background: color-mix(in srgb, var(--color-accent-ink, #FFE169) 24%, transparent);
+}
+#audit-review-detail-panel #audit-review-items-tbody td:last-child button:active { transform: scale(0.92); }
+/* มุมมองการ์ด */
+#audit-review-items-view-cards > * { border-radius: 18px; }
+/* ส่วนปิดรอบ / ตีกลับ: ช่องกรอกและปุ่มใหญ่มุมโค้งแบบ iOS */
+#audit-review-detail-panel #audit-close-notes {
+    border: 0;
+    border-radius: 12px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+}
+#audit-review-detail-panel #btn-audit-close-session,
+#audit-review-detail-panel #btn-audit-reopen-session {
+    border-radius: 14px;
+    padding-top: 14px;
+    padding-bottom: 14px;
+    font-weight: 600;
+    transition: transform 0.15s, background-color 0.15s;
+}
+#audit-review-detail-panel #btn-audit-close-session:active,
+#audit-review-detail-panel #btn-audit-reopen-session:active { transform: scale(0.98); }
+
+/* ===== รายละเอียดรอบตรวจนับ แสดงเป็น popup (แทนการสลับทั้งหน้า) =====
+   ฉากหลังดำโปร่งแสง + แผ่นมุมโค้งกลางจอ เลื่อนได้เฉพาะในแผ่น · z-index 49 ต่ำกว่า popup ตรวจสอบรายการ (z-50) ที่เปิดซ้อนได้
+   ย้อนกลับ: ลบบล็อกนี้ แล้วเอา wrapper .audit-detail-sheet ออกจาก views/stock-audit.html */
+#audit-review-detail-panel:not(.hidden) {
+    position: fixed;
+    inset: 0;
+    z-index: 49;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 4vh 16px;
+    overflow-y: auto;
+    background: rgba(0, 0, 0, 0.6);
+}
+#audit-review-detail-panel .audit-detail-sheet {
+    width: 100%;
+    max-width: 1100px;
+    margin: auto 0;
+    padding: 24px;
+    border-radius: 26px;
+    background: var(--color-canvas-elevated);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+@media (max-width: 640px) {
+    #audit-review-detail-panel:not(.hidden) { padding: 0; }
+    #audit-review-detail-panel .audit-detail-sheet { min-height: 100%; border-radius: 0; padding: 16px; }
+}
+/* หัวแผ่น: ชื่อรอบชิดซ้าย ปุ่มปิดชิดขวา */
+#audit-review-detail-panel #btn-audit-review-back { order: 2; margin-left: auto; }
+#audit-review-detail-panel #audit-review-detail-title { order: 1; }
+
+/* ===== หน้า "ตรวจนับสต็อกประจำวัน" (#audit-session-panel) — สไตล์ iOS =====
+   ภาษาเดียวกับหน้าตรวจสอบผลสต็อก: การ์ดมุมโค้ง · ช่องกรอกเรียบ · แท็บแคปซูล · เส้นคั่นบาง · ปุ่มวงกลม
+   ครอบเฉพาะแผงนี้ ใช้สีจากตัวแปรธีม ไม่แตะโค้ดการทำงาน · ย้อนกลับ: ลบทั้งบล็อกนี้ */
+#audit-session-panel h3.text-2xl {
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+#audit-session-panel > div.bg-panel\/40 {
+    background: var(--color-canvas-elevated);
+    border-radius: 22px;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+#audit-session-panel #audit-load-error { border-radius: 18px; }
+/* ช่องสแกน + ปุ่มตรวจนับ */
+#audit-session-panel #audit-imei-input {
+    border: 0;
+    border-radius: 14px;
+    background: var(--color-field);
+}
+#audit-session-panel #btn-audit-imei-verify {
+    border: 0;
+    border-radius: 14px;
+    background: var(--color-field);
+    font-weight: 600;
+    transition: transform 0.15s, background-color 0.15s;
+}
+#audit-session-panel #btn-audit-imei-verify:active { transform: scale(0.97); }
+/* ความคืบหน้า: แถบหนาขึ้นนิด ปลายมน */
+#audit-session-panel #audit-progress-card .h-1 { height: 6px; border-radius: 9999px; }
+#audit-session-panel #audit-scanned-count { font-weight: 700; }
+/* เส้นคั่นแบบ hairline ครึ่งพิกเซล */
+#audit-session-panel .border-t.border-divider,
+#audit-session-panel .xl\:border-l.xl\:border-divider {
+    border-color: var(--color-hairline);
+}
+#audit-session-panel .border-t.border-divider { border-top-width: 0.5px; }
+@media (min-width: 1280px) {
+    #audit-session-panel .xl\:border-l.xl\:border-divider { border-left-width: 0.5px; }
+}
+/* แท็บกรอง: แคปซูลเรียบ (ตัวที่เลือกยังเป็นสีเหลืองเหมือนเดิม) */
+#audit-session-panel #audit-item-tabs .audit-item-tab {
+    border-radius: 9999px;
+    padding: 8px 16px;
+    font-size: 13px;
+    border: 0;
+    box-shadow: none;
+}
+#audit-session-panel #audit-item-tabs .audit-item-tab:active { transform: scale(0.96); }
+/* ช่องค้นหา */
+#audit-session-panel #audit-item-search {
+    background: var(--color-field);
+    border: 0;
+    box-shadow: none;
+    border-radius: 12px;
+    padding-top: 9px;
+    padding-bottom: 9px;
+}
+/* ตาราง */
+#audit-session-panel thead { background: transparent; }
+#audit-session-panel thead th {
+    padding: 10px 24px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--color-body-muted);
+    border-bottom: 0.5px solid var(--color-hairline);
+}
+#audit-session-panel #audit-items-tbody tr { transition: background-color 0.15s; }
+#audit-session-panel #audit-items-tbody tr:hover {
+    background: color-mix(in srgb, var(--color-ink) 6%, transparent);
+}
+#audit-session-panel #audit-items-tbody td {
+    border-bottom: 0.5px solid var(--color-hairline);
+}
+#audit-session-panel #audit-items-tbody tr:last-child td { border-bottom: 0; }
+#audit-session-panel #audit-items-tbody [class*="rounded-[0.375rem]"],
+#audit-session-panel #audit-items-cards [class*="rounded-[0.375rem]"] {
+    border-radius: 9999px;
+    padding-left: 10px;
+    padding-right: 10px;
+}
+/* ปุ่มท้ายแถว (ใส่ IMEI ลงช่องสแกน ฯลฯ): วงกลมสีอ่อน */
+#audit-session-panel #audit-items-tbody td:last-child button {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 9999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--color-ink) 8%, transparent);
+    transition: transform 0.15s, background-color 0.15s;
+}
+#audit-session-panel #audit-items-tbody td:last-child button:hover {
+    background: color-mix(in srgb, var(--color-ink) 16%, transparent);
+}
+#audit-session-panel #audit-items-tbody td:last-child button:active { transform: scale(0.92); }
+#audit-session-panel #audit-items-cards { border-top-width: 0.5px; }
+
+/* ===== popup "ตรวจสอบรายการสแกน" (#modal-audit-review-item) — สไตล์ iOS =====
+   แผ่นมุมโค้ง · ปุ่มปิดวงกลม · รูปมุมโค้ง · การ์ดข้อมูลแบบกลุ่ม · ปุ่มผล ผ่าน/ตรวจใหม่/ไม่ผ่าน ใหญ่มุมโค้ง
+   ครอบเฉพาะ popup นี้ ไม่แตะโค้ดการทำงาน · ย้อนกลับ: ลบทั้งบล็อกนี้ */
+#modal-audit-review-item .modal-content {
+    border-radius: 26px;
+    background: var(--color-canvas-elevated);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+#modal-audit-review-item .modal-content > div:first-child {
+    border-bottom-width: 0.5px;
+    border-color: var(--color-hairline);
+}
+#modal-audit-review-item .modal-content > div:first-child h3 {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+/* ปุ่มปิด: วงกลมสีอ่อน */
+#modal-audit-review-item .modal-content > div:first-child button {
+    width: 34px;
+    height: 34px;
+    border-radius: 9999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--color-ink) 10%, transparent);
+    color: var(--color-body-muted);
+    transition: transform 0.15s, background-color 0.15s;
+}
+#modal-audit-review-item .modal-content > div:first-child button:hover {
+    background: color-mix(in srgb, var(--color-ink) 18%, transparent);
+    color: var(--color-ink);
+}
+#modal-audit-review-item .modal-content > div:first-child button:active { transform: scale(0.92); }
+/* รูปหลักฐาน */
+#audit-review-modal-photo-container > *,
+#audit-review-modal-photo-container img {
+    border-radius: 18px;
+}
+/* การ์ดข้อมูลแบบกลุ่ม */
+#modal-audit-review-item .elev-field.divide-y {
+    border: 0;
+    border-radius: 16px;
+    background: var(--color-field);
+}
+#modal-audit-review-item .elev-field.divide-y > * { border-color: var(--color-hairline); }
+#modal-audit-review-item .divide-line > :not([hidden]) ~ :not([hidden]) {
+    border-top-width: 0.5px;
+    border-color: var(--color-hairline);
+}
+/* ช่องหมายเหตุ */
+#audit-review-modal-notes-area input,
+#audit-review-modal-notes-area textarea {
+    border: 0;
+    border-radius: 12px;
+    background: var(--color-field);
+}
+/* ป้ายสถานะ */
+#audit-review-modal-indicator [class*="rounded-[0.375rem]"] {
+    border-radius: 9999px;
+    padding-left: 12px;
+    padding-right: 12px;
+}
+/* ปุ่มการกระทำ: ใหญ่ มุมโค้ง กดแล้วย่อเล็กน้อย (สีเดิมของแต่ละปุ่มคงไว้) */
+#audit-review-modal-actions-area {
+    border-top-width: 0.5px;
+    border-color: var(--color-hairline);
+}
+#audit-review-modal-actions-area button {
+    min-height: 50px;
+    border-radius: 14px;
+    font-weight: 600;
+    transition: transform 0.15s, filter 0.15s;
+}
+#audit-review-modal-actions-area button:active { transform: scale(0.98); }
+
+/* ===== หน้า "หมวดหมู่บัญชี" (#view-account-tree) — สไตล์ iOS =====
+   ลิสต์การ์ดซ้อนมุมโค้ง · แถวกดได้ · ปุ่มวงกลม · ป้ายแคปซูล · ช่องค้นหา/กรองเรียบ
+   ครอบเฉพาะหน้านี้ ใช้สีจากตัวแปรธีม ไม่แตะโค้ดการทำงาน · ย้อนกลับ: ลบทั้งบล็อกนี้ */
+#view-account-tree h3.text-2xl { font-weight: 700; letter-spacing: -0.01em; }
+#view-account-tree #acct-tree-main > div.bg-panel\/40 {
+    background: var(--color-canvas-elevated);
+    border-radius: 22px;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+#view-account-tree #acct-tree-main > div.bg-panel\/40 h3.text-lg {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+/* ปุ่มขยายทั้งหมด / ช่องค้นหา / ตัวกรองสถานะ: แคปซูลเรียบไม่มีกรอบ */
+#view-account-tree #btn-acct-tree-toggle-all,
+#view-account-tree #acct-tree-search,
+#view-account-tree #acct-tree-status {
+    background: var(--color-field);
+    border: 0;
+    box-shadow: none;
+    border-radius: 12px;
+}
+#view-account-tree #btn-acct-tree-toggle-all { font-weight: 600; }
+#view-account-tree #btn-acct-tree-toggle-all:active { transform: scale(0.97); }
+/* การ์ดหมวด (ชั้นนอก) */
+#view-account-tree #acct-tree-root > .elev-card {
+    border: 0;
+    box-shadow: none;
+    border-radius: 18px;
+    background: var(--color-field);
+}
+/* แถวในลิสต์: มุมโค้ง ชี้แล้วพื้นสว่างขึ้นอ่อน ๆ */
+#view-account-tree #acct-tree-root .hover\:bg-divider { border-radius: 12px; transition: background-color 0.15s; }
+#view-account-tree #acct-tree-root .hover\:bg-divider:hover {
+    background: color-mix(in srgb, var(--color-ink) 6%, transparent);
+}
+/* ปุ่มแอ็กชันท้ายแถว: วงกลม ชี้แล้วมีพื้นอ่อน */
+#view-account-tree #acct-tree-root .acct-tree-act:not(.elev-field) {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 9999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    transition: transform 0.15s, background-color 0.15s, color 0.15s;
+}
+#view-account-tree #acct-tree-root .acct-tree-act:not(.elev-field):hover {
+    background: color-mix(in srgb, var(--color-ink) 12%, transparent);
+}
+#view-account-tree #acct-tree-root .acct-tree-act:not(.elev-field):active { transform: scale(0.9); }
+/* ป้ายสถานะ/ระบบ: แคปซูล */
+#view-account-tree #acct-tree-root [class*="rounded-[0.375rem]"],
+#view-account-tree #acct-tree-root .rounded.bg-chip\/60 {
+    border-radius: 9999px;
+}
+/* ปุ่ม "เพิ่มกลุ่ม" ในแถวหมวด: แคปซูลมีข้อความ (ไม่ใช่ปุ่มวงกลมไอคอน) */
+#view-account-tree #acct-tree-root .acct-tree-act.elev-field {
+    border-radius: 9999px;
+    border: 0;
+    box-shadow: none;
+    background: color-mix(in srgb, var(--color-ink) 8%, transparent);
+    padding: 6px 14px;
+}
+#view-account-tree #acct-tree-root .acct-tree-act.elev-field:hover {
+    background: color-mix(in srgb, var(--color-ink) 14%, transparent);
+}
+
+/* ===== หน้า "สมุดบัญชี" (#view-account-books) — สไตล์ iOS =====
+   การ์ดมุมโค้ง · ช่องค้นหาเรียบ · ตารางหัวเล็ก เส้นคั่นบาง · ปุ่มวงกลม · popup เพิ่ม/แก้ไขมุมโค้ง
+   ครอบเฉพาะหน้านี้ ใช้สีจากตัวแปรธีม ไม่แตะโค้ดการทำงาน · ย้อนกลับ: ลบทั้งบล็อกนี้ */
+#view-account-books h3.text-2xl { font-weight: 700; letter-spacing: -0.01em; }
+#view-account-books #btn-add-account-book {
+    border-radius: 9999px;
+    font-weight: 600;
+    transition: transform 0.15s, background-color 0.15s;
+}
+#view-account-books #btn-add-account-book:active { transform: scale(0.97); }
+#view-account-books > div.bg-panel\/40 {
+    background: var(--color-canvas-elevated);
+    border-radius: 22px;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+#view-account-books > div.bg-panel\/40 h3.text-lg {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+#view-account-books #account-book-search {
+    background: var(--color-field);
+    border: 0;
+    box-shadow: none;
+    border-radius: 12px;
+}
+/* ตาราง */
+#view-account-books thead { background: transparent; }
+#view-account-books thead th {
+    padding: 10px 24px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--color-body-muted);
+    border-bottom: 0.5px solid var(--color-hairline);
+}
+#view-account-books #account-book-table-body tr { transition: background-color 0.15s; }
+#view-account-books #account-book-table-body tr:hover {
+    background: color-mix(in srgb, var(--color-ink) 6%, transparent);
+}
+#view-account-books #account-book-table-body td { border-bottom: 0.5px solid var(--color-hairline); }
+#view-account-books #account-book-table-body tr:last-child td { border-bottom: 0; }
+/* ปุ่มแก้ไข/ลบ: วงกลม ชี้แล้วมีพื้นอ่อน */
+#view-account-books #account-book-table-body button {
+    border-radius: 9999px;
+    transition: transform 0.15s, background-color 0.15s, color 0.15s;
+}
+#view-account-books #account-book-table-body button:hover {
+    background: color-mix(in srgb, var(--color-ink) 12%, transparent);
+}
+#view-account-books #account-book-table-body button:active { transform: scale(0.9); }
+/* popup เพิ่ม/แก้ไขสมุดบัญชี */
+#view-account-books #modal-account-book .modal-content {
+    border-radius: 26px;
+    padding: 28px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+#view-account-books #modal-account-book .modal-content h3 { font-size: 20px; letter-spacing: -0.01em; }
+#view-account-books #modal-account-book input,
+#view-account-books #modal-account-book select {
+    border: 0;
+    border-radius: 12px;
+    background: var(--color-field);
+    padding-top: 12px;
+    padding-bottom: 12px;
+}
+#view-account-books #modal-account-book button[type="button"] {
+    border-radius: 14px;
+    min-height: 46px;
+    font-weight: 600;
+    transition: transform 0.15s, background-color 0.15s;
+}
+#view-account-books #modal-account-book button[type="button"]:active { transform: scale(0.98); }
+
+/* ===== หน้า "เชื่อมสมุดบัญชีกับเอกสาร" (#view-account-doc-links + popup 2 ตัว) — สไตล์ iOS =====
+   ปุ่มหัวแคปซูล · แท็บสลับแบบ segmented · การ์ดมุมโค้ง · ตารางเรียบเส้นคั่นบาง · ปุ่มวงกลม
+   ครอบเฉพาะหน้านี้ ใช้สีจากตัวแปรธีม ไม่แตะโค้ดการทำงาน · ย้อนกลับ: ลบทั้งบล็อกนี้ */
+#view-account-doc-links h3.text-2xl { font-weight: 700; letter-spacing: -0.01em; }
+#view-account-doc-links #btn-add-acct-doc,
+#view-account-doc-links #btn-add-acct-doclink {
+    border-radius: 9999px;
+    font-weight: 600;
+    border: 0;
+    transition: transform 0.15s, background-color 0.15s;
+}
+#view-account-doc-links #btn-add-acct-doc { background: var(--color-field); box-shadow: none; }
+#view-account-doc-links #btn-add-acct-doc:active,
+#view-account-doc-links #btn-add-acct-doclink:active { transform: scale(0.97); }
+/* แท็บ เชื่อมบัญชี / รายการเอกสาร: segmented control */
+#view-account-doc-links div[role="group"][aria-label="เลือกหน้า"] {
+    width: fit-content;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 12px;
+    background: var(--color-field);
+}
+#view-account-doc-links #tab-acct-doclinks,
+#view-account-doc-links #tab-acct-docs {
+    border: 0;
+    box-shadow: none;
+    border-radius: 9px;
+    padding: 8px 16px;
+    font-size: 13px;
+    background: transparent;
+    color: var(--color-body-muted);
+    --tw-ring-shadow: 0 0 #0000;
+    transition: background-color 0.2s, color 0.2s;
+}
+#view-account-doc-links #tab-acct-doclinks[aria-pressed="true"],
+#view-account-doc-links #tab-acct-docs[aria-pressed="true"] {
+    background: var(--color-canvas-elevated);
+    color: var(--color-ink);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+/* การ์ดตาราง */
+#view-account-doc-links > div.bg-panel\/40 {
+    background: var(--color-canvas-elevated);
+    border-radius: 22px;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+#view-account-doc-links > div.bg-panel\/40 h3.text-lg {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+#view-account-doc-links #acct-doclink-search,
+#view-account-doc-links #acct-doclink-status {
+    background: var(--color-field);
+    border: 0;
+    box-shadow: none;
+    border-radius: 12px;
+}
+#view-account-doc-links thead { background: transparent; }
+#view-account-doc-links thead th {
+    padding: 10px 24px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--color-body-muted);
+    border-bottom: 0.5px solid var(--color-hairline);
+}
+#view-account-doc-links tbody tr { transition: background-color 0.15s; }
+#view-account-doc-links tbody tr:hover {
+    background: color-mix(in srgb, var(--color-ink) 6%, transparent);
+}
+#view-account-doc-links tbody td { border-bottom: 0.5px solid var(--color-hairline); }
+#view-account-doc-links tbody tr:last-child td { border-bottom: 0; }
+#view-account-doc-links tbody [class*="rounded-[0.375rem]"] { border-radius: 9999px; }
+#view-account-doc-links tbody td:last-child button {
+    width: 34px;
+    height: 34px;
+    border-radius: 9999px;
+    transition: transform 0.15s, background-color 0.15s, color 0.15s;
+}
+#view-account-doc-links tbody td:last-child button:hover {
+    background: color-mix(in srgb, var(--color-ink) 12%, transparent);
+}
+#view-account-doc-links tbody td:last-child button:active { transform: scale(0.9); }
+/* popup เพิ่ม/แก้ไขเอกสาร และ เพิ่ม/แก้ไขการเชื่อม */
+#modal-acct-doc > div,
+#modal-acct-doclink > div {
+    border-radius: 26px;
+    padding: 28px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+#modal-acct-doc h3.text-lg,
+#modal-acct-doclink h3.text-lg { font-size: 20px; letter-spacing: -0.01em; }
+#modal-acct-doc input, #modal-acct-doc select,
+#modal-acct-doclink input, #modal-acct-doclink select {
+    border: 0;
+    border-radius: 12px;
+    background: var(--color-field);
+    padding-top: 12px;
+    padding-bottom: 12px;
+}
+#modal-acct-doc button[type="button"],
+#modal-acct-doclink button[type="button"] {
+    border-radius: 14px;
+    min-height: 46px;
+    font-weight: 600;
+    transition: transform 0.15s, background-color 0.15s;
+}
+#modal-acct-doc button[type="button"]:active,
+#modal-acct-doclink button[type="button"]:active { transform: scale(0.98); }

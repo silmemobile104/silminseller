@@ -979,7 +979,7 @@
             <td class="px-6 py-4 text-right">
                 <button type="button" onclick="openAuditReviewDetail('${session._id}')" title="ดูรายละเอียด"
                     class="text-ink hover:text-accent-ink transition-colors p-2">
-                    <i class="fa-solid fa-circle-info"></i>
+                    <i class="fa-solid fa-pen"></i>
                 </button>
             </td>
         </tr>`;
@@ -1116,12 +1116,13 @@
         _reviewCurrentSessionId = sessionId;
         const listScreen = document.getElementById('audit-review-list-screen');
         const detailPanel = document.getElementById('audit-review-detail-panel');
-        if (listScreen) listScreen.classList.add('hidden');
+        // รายละเอียดเป็น popup ซ้อนบนหน้ารายการ — ไม่ซ่อนรายการด้านหลัง
         if (detailPanel) detailPanel.classList.remove('hidden');
 
-        // back button
+        // ปุ่มปิด / คลิกฉากหลัง = ปิด popup (โหลดรายการรอบใหม่เหมือนปุ่มย้อนกลับเดิม)
         const btnBack = document.getElementById('btn-audit-review-back');
         if (btnBack) btnBack.onclick = loadAuditReviewSessions;
+        if (detailPanel) detailPanel.onclick = (e) => { if (e.target === detailPanel) loadAuditReviewSessions(); };
 
         const token = localStorage.getItem('silmin_token');
         try {
