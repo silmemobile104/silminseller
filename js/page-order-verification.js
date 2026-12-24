@@ -53,7 +53,20 @@
     const ovDetailPaymentStatus = document.getElementById('order-detail-payment-status');
     const ovDetailVerifyStatus = document.getElementById('order-detail-verify-status');
     const ovDetailDevicePrice = document.getElementById('order-detail-device-price');
-    const ovDetailDownInput = document.getElementById('order-detail-down-input');
+    // เงินดาวน์แก้เป็นสองช่อง (สด/โอน) — ระบบต้องรู้ว่าเงินเข้าลิ้นชักหรือบัญชี จึงไม่ให้แก้แค่ยอดรวม
+    const ovDetailDownCash = document.getElementById('order-detail-down-cash-input');
+    const ovDetailDownTransfer = document.getElementById('order-detail-down-transfer-input');
+    const ovRenderDownSum = () => {
+        const sum = (Number(ovDetailDownCash && ovDetailDownCash.value) || 0) + (Number(ovDetailDownTransfer && ovDetailDownTransfer.value) || 0);
+        ovSetText('order-detail-down-sum', ovBaht(sum));
+    };
+    [ovDetailDownCash, ovDetailDownTransfer].forEach(el => { if (el) el.addEventListener('input', ovRenderDownSum); });
+    // เงินรับหน้าร้านเพิ่ม (เช่น ค่าอุปกรณ์เสริม) แยกสด/โอน — ฝ่ายบัญชีกรอกเอง
+    const ovDetailExtraCash = document.getElementById('order-detail-extra-cash-input');
+    const ovDetailExtraTransfer = document.getElementById('order-detail-extra-transfer-input');
+    // ค่าธรรมเนียม (ค่าใบสัญญา + ค่าระบบ) แยกสด/โอน — ฝ่ายบัญชีกรอกเอง
+    const ovDetailFeeCash = document.getElementById('order-detail-fee-cash-input');
+    const ovDetailFeeTransfer = document.getElementById('order-detail-fee-transfer-input');
 
     // แท็บรายการมัดจำ — อ่านอย่างเดียว ใช้ /deposits ตัวเดียวกับหน้า "การมัดจำ"
     // ปุ่มแท็บ "รายการตรวจสอบออเดอร์" / "รายการมัดจำ" (เดิมเป็น dropdown)
@@ -1055,7 +1068,8 @@
             : vatType === 'VAT_0' ? 'VAT 0%' : 'ไม่มี VAT';
         ovSetText('order-detail-vat', vatText);
         ovSetText('order-detail-down', ovBaht(f.down_payment));
-        ovSetText('order-detail-received-total', ovBaht(f.received_total));
+        // เงินรับรวม = ดาวน์ + ค่าธรรมเนียม + เงินที่รับหน้าร้านเพิ่ม (เช่น ค่าอุปกรณ์เสริม) ให้เท่ากับเงินสด + เงินโอนที่โชว์ด้านล่าง
+        ovSetText('order-detail-received-total', ovBaht((Number(f.received_total) || 0) + (Number(row.finance_extra_amount) || 0)));
 
         // แยกยอดเงินสด / เงินโอน — แสดงเฉพาะช่องทางที่มีเงินเข้าจริง
         const cashAmt = Number(row.cash_amount) || 0;
@@ -1106,7 +1120,8 @@
             ovSetText('order-detail-paid-at', row.finance_paid_at ? ovDateTimeText(row.finance_paid_at) : 'ยังไม่ชำระ');
         }
 
-        ovSetText('order-detail-revenue', ovBaht(f.silmin_revenue));
+        // รายได้ร้านรวมเงินที่รับหน้าร้านเพิ่ม (เช่น ค่าอุปกรณ์เสริม) ให้ตรงกับเงินรับรวมด้านบน
+        ovSetText('order-detail-revenue', ovBaht((Number(f.silmin_revenue) || 0) + (Number(row.finance_extra_amount) || 0)));
 
         if (ovDetailNote) ovDetailNote.value = row.verify_note || '';
         // checkbox: ติ๊ก = ชำระแล้ว / ว่าง = ยังไม่ชำระ (บิลที่ยังไม่ชำระจึงเปิดมาเป็นช่องว่างเสมอ)
@@ -1132,14 +1147,25 @@
 
         // บิลที่ถูกยกเลิกแล้วห้ามแก้อะไรทั้งนั้น (เซิร์ฟเวอร์ก็ปฏิเสธซ้ำอีกชั้น)
         const cancelled = row.status === 'ยกเลิกแล้ว';
-        [ovDetailPaymentStatus, ovDetailVerifyStatus, ovDetailNote, ovDetailDownInput, btnOvDetailSave].forEach(el => {
+        [ovDetailPaymentStatus, ovDetailVerifyStatus, ovDetailNote, ovDetailDownCash, ovDetailDownTransfer, ovDetailExtraCash, ovDetailExtraTransfer, ovDetailFeeCash, ovDetailFeeTransfer, btnOvDetailSave].forEach(el => {
             if (el) el.disabled = cancelled;
         });
 
         // ราคาดาวน์มีความหมายเฉพาะบิลผ่อน บิลซื้อสดจึงซ่อนช่องนี้ไปเลย
         const downWrap = document.getElementById('order-detail-down-input-wrap');
         if (downWrap) downWrap.classList.toggle('hidden', !row.is_financing);
-        if (ovDetailDownInput) ovDetailDownInput.value = Number(f.down_payment) || 0;
+        if (ovDetailDownCash) ovDetailDownCash.value = Number(row.down_payment_cash) || 0;
+        if (ovDetailDownTransfer) ovDetailDownTransfer.value = Number(row.down_payment_transfer) || 0;
+        ovRenderDownSum();
+        if (ovDetailFeeCash) ovDetailFeeCash.value = Number(row.fee_cash) || 0;
+        if (ovDetailFeeTransfer) ovDetailFeeTransfer.value = Number(row.fee_transfer) || 0;
+        ovSetText('order-detail-fee-total', ovBaht((Number(f.contract_fee) || 0) + (Number(f.icloud_fee) || 0)));
+        // บิลเก่าที่ไม่มียอดรับหน้าร้านเพิ่ม (null) ซ่อนช่องนี้
+        const hasExtra = row.finance_extra_cash !== null && row.finance_extra_cash !== undefined;
+        const extraWrap = document.getElementById('order-detail-extra-input-wrap');
+        if (extraWrap) extraWrap.classList.toggle('hidden', !hasExtra);
+        if (ovDetailExtraCash) ovDetailExtraCash.value = Number(row.finance_extra_cash) || 0;
+        if (ovDetailExtraTransfer) ovDetailExtraTransfer.value = Number(row.finance_extra_transfer) || 0;
 
         // ราคาเครื่องแก้ได้เฉพาะบิลที่มีเครื่องรายการเดียว (เซิร์ฟเวอร์เป็นคนบอกมา)
         const priceEditable = !cancelled && row.device_item_count === 1;
@@ -1198,13 +1224,47 @@
             }
             if (price !== Number(ovCurrentOrder.device_unit_price)) payload.device_price = price;
         }
-        if (ovDetailDownInput && ovCurrentOrder.is_financing && !ovDetailDownInput.disabled) {
-            const down = Number(ovDetailDownInput.value);
-            if (!Number.isFinite(down) || down < 0) {
-                showToast('ราคาดาวน์ต้องเป็นตัวเลขไม่ติดลบ', 'error');
+        if (ovDetailDownCash && ovDetailDownTransfer && ovCurrentOrder.is_financing && !ovDetailDownCash.disabled) {
+            const downCash = Number(ovDetailDownCash.value || 0);
+            const downTransfer = Number(ovDetailDownTransfer.value || 0);
+            if (!Number.isFinite(downCash) || downCash < 0 || !Number.isFinite(downTransfer) || downTransfer < 0) {
+                showToast('เงินดาวน์ (สด/โอน) ต้องเป็นตัวเลขไม่ติดลบ', 'error');
                 return;
             }
-            if (down !== Number(f.down_payment)) payload.down_payment = down;
+            const feeCash = Number((ovDetailFeeCash && ovDetailFeeCash.value) || 0);
+            const feeTransfer = Number((ovDetailFeeTransfer && ovDetailFeeTransfer.value) || 0);
+            if (!Number.isFinite(feeCash) || feeCash < 0 || !Number.isFinite(feeTransfer) || feeTransfer < 0) {
+                showToast('ค่าธรรมเนียม (สด/โอน) ต้องเป็นตัวเลขไม่ติดลบ', 'error');
+                return;
+            }
+            if (feeCash !== Number(ovCurrentOrder.fee_cash || 0) || feeTransfer !== Number(ovCurrentOrder.fee_transfer || 0)) {
+                payload.fee_cash = feeCash;
+                payload.fee_transfer = feeTransfer;
+            }
+            const extraCash = Number((ovDetailExtraCash && ovDetailExtraCash.value) || 0);
+            const extraTransfer = Number((ovDetailExtraTransfer && ovDetailExtraTransfer.value) || 0);
+            const hasExtra = ovCurrentOrder.finance_extra_cash !== null && ovCurrentOrder.finance_extra_cash !== undefined;
+            if (hasExtra) {
+                if (!Number.isFinite(extraCash) || extraCash < 0 || !Number.isFinite(extraTransfer) || extraTransfer < 0) {
+                    showToast('เงินรับหน้าร้านเพิ่ม (สด/โอน) ต้องเป็นตัวเลขไม่ติดลบ', 'error');
+                    return;
+                }
+                // ส่งเสมอ — แก้ราคา/ดาวน์แล้วเซิร์ฟเวอร์ต้องใช้ยอดที่ฝ่ายบัญชีกรอก ไม่เดาเอง
+                if (extraCash !== Number(ovCurrentOrder.finance_extra_cash || 0) || extraTransfer !== Number(ovCurrentOrder.finance_extra_transfer || 0)
+                    || payload.device_price !== undefined) {
+                    payload.finance_extra_cash = extraCash;
+                    payload.finance_extra_transfer = extraTransfer;
+                }
+            }
+            // ส่งทั้งคู่เมื่อมีช่องใดเปลี่ยน — เซิร์ฟเวอร์คิดยอดดาวน์รวมจากสองช่องนี้เอง
+            if (downCash !== Number(ovCurrentOrder.down_payment_cash || 0) || downTransfer !== Number(ovCurrentOrder.down_payment_transfer || 0)) {
+                payload.down_payment_cash = downCash;
+                payload.down_payment_transfer = downTransfer;
+                if (hasExtra) {
+                    payload.finance_extra_cash = extraCash;
+                    payload.finance_extra_transfer = extraTransfer;
+                }
+            }
         }
 
         if (Object.keys(payload).length === 0) {

@@ -346,13 +346,53 @@ const resolveCommissionRate = (fcDoc, typeId) => {
 const splitFinanceReceived = (txn, receivedTotal) => {
     const downCash = Number(txn.finance_down_payment_cash) || 0;
     const downTrans = Number(txn.finance_down_payment_transfer) || 0;
+    // บิลเก่าที่ไม่ได้บันทึกว่าดาวน์จ่ายด้วยอะไรเลย (ไม่มีทั้งสดและโอน) แต่มียอดดาวน์ = ถือเป็นเงินสดทั้งก้อน
+    // กติกาเดียวกับหน้าสรุปรายวัน — อยู่ที่นี่ที่เดียวเพื่อให้บัญชี/สรุปรายวัน/ตรวจสอบออเดอร์/ประวัติการขายแยกสด-โอนตรงกัน
+    // (ถ้าบิลบันทึกการแยกค่าธรรมเนียมไว้แล้ว ให้ใช้ข้อมูลนั้นต่อ ไม่ข้าม)
     const feeTotal = (Number(txn.contract_fee) || 0) + (Number(txn.icloud_fee) || 0);
     const hasFeeSplit = txn.finance_fee_cash != null || txn.finance_fee_transfer != null;
+    // "มีข้อมูลแยกค่าธรรมเนียม" ต่อเมื่อมียอดมากกว่า 0 จริง — การแก้บิลจะเขียน 0/0 ลงทุกครั้ง ซึ่งไม่ใช่ข้อมูลที่บันทึกไว้
+    const feeSplitHasAmount = (Number(txn.finance_fee_cash) || 0) > 0 || (Number(txn.finance_fee_transfer) || 0) > 0;
+    // บิลเก่าที่ดาวน์ไม่ได้แยกสด/โอน → ดาวน์เป็นเงินสด (กติกาเดิมของหน้าสรุปรายวัน)
+    // ส่วนค่าธรรมเนียมใช้การแยกที่บันทึกไว้ถ้ามี ไม่งั้นเป็นเงินสดด้วย
+    const legacyDown = Number(txn.down_payment) || 0;
+    if (downCash === 0 && downTrans === 0 && legacyDown > 0) {
+        const legacyFeeCash = feeSplitHasAmount ? (Number(txn.finance_fee_cash) || 0) : feeTotal;
+        const cash = Math.min(receivedTotal, Math.max(0, legacyDown + legacyFeeCash));
+        return { cash, transfer: Math.max(0, receivedTotal - cash) };
+    }
     const feeCash = hasFeeSplit
         ? (Number(txn.finance_fee_cash) || 0)
         : ((downCash === 0 && downTrans > 0) ? 0 : feeTotal);
     const cash = Math.min(receivedTotal, Math.max(0, downCash + feeCash));
     return { cash, transfer: Math.max(0, receivedTotal - cash) };
+};
+
+// การแยกเงินดาวน์เป็นสด/โอนที่ใช้อยู่จริงของบิล — บิลเก่าที่ไม่ได้แยก (0/0 แต่มีดาวน์) = เงินสดทั้งก้อน (ตรงกับ splitFinanceReceived)
+const resolveDownSplit = (txn) => {
+    const cash = Number(txn.finance_down_payment_cash) || 0;
+    const transfer = Number(txn.finance_down_payment_transfer) || 0;
+    const down = Number(txn.down_payment) || 0;
+    if (cash === 0 && transfer === 0 && down > 0) return { cash: down, transfer: 0 };
+    return { cash, transfer };
+};
+
+// การแยกค่าธรรมเนียม (ค่าใบสัญญา + ค่าระบบ) เป็นสด/โอนที่ใช้อยู่จริงของบิล — กติกาเดียวกับ splitFinanceReceived
+// (บิลที่ไม่ได้บันทึกไว้ใช้การประมาณตามวิธีจ่ายดาวน์) ใช้เติมค่าเริ่มต้นให้ช่องกรอกในหน้าตรวจสอบออเดอร์
+const resolveFeeSplit = (txn) => {
+    const feeTotal = (Number(txn.contract_fee) || 0) + (Number(txn.icloud_fee) || 0);
+    const downCash = Number(txn.finance_down_payment_cash) || 0;
+    const downTrans = Number(txn.finance_down_payment_transfer) || 0;
+    const hasFeeSplit = txn.finance_fee_cash != null || txn.finance_fee_transfer != null;
+    const feeSplitHasAmount = (Number(txn.finance_fee_cash) || 0) > 0 || (Number(txn.finance_fee_transfer) || 0) > 0;
+    let cash;
+    if (downCash === 0 && downTrans === 0 && (Number(txn.down_payment) || 0) > 0) {
+        cash = feeSplitHasAmount ? (Number(txn.finance_fee_cash) || 0) : feeTotal;
+    } else {
+        cash = hasFeeSplit ? (Number(txn.finance_fee_cash) || 0) : ((downCash === 0 && downTrans > 0) ? 0 : feeTotal);
+    }
+    cash = Math.min(feeTotal, Math.max(0, cash));
+    return { cash, transfer: Math.max(0, Math.round((feeTotal - cash) * 100) / 100) };
 };
 
 // ภาพเรตค่าคอมของไฟแนนซ์ ณ ตอนนี้ — เก็บลงบิลตอนขาย
@@ -3736,6 +3776,37 @@ router.put('/transfers/:id/cancel', async (req, res) => {
 // เพราะจะเขียนทับการขาย/โอนที่แทรกเข้ามาระหว่างอ่านกับบันทึก · คืน true เมื่อตัดได้จริง
 // จำนวนต้องเป็นจำนวนเต็มบวกเสมอ — ถ้าหลุดค่าติดลบมา $inc: -(-5) จะกลายเป็น "เพิ่ม" สต็อกแทน
 const isPositiveIntQty = (q) => Number.isInteger(q) && q >= 1;
+// รายการในบิลนี้เป็น "เครื่อง" ไหม — ใช้ตัวเดียวทั้งตอนสร้างบิลและแก้บิลไฟแนนซ์ (ของแถมไม่นับ · ไม่มีหน่วยแต่มี IMEI นับเป็นเครื่อง เหมือน utils/accountEntries.js)
+const isDeviceItem = (it, unitName) => !!it && !it.is_gift && (unitName === 'เครื่อง' || (!unitName && !!(it.imei_sold || it.imei)));
+// ค่าเครื่องที่ไฟแนนซ์จ่ายแทนลูกค้า — ใช้ทั้งตอนขาย (POST) และแก้บิล (PUT) ให้ได้ยอดเดียวกันเสมอ
+// หน้าขายนับเฉพาะหน่วย "เครื่อง" ส่วน isDeviceItem นับสินค้าไม่มีหน่วยแต่มี IMEI ด้วย → ใช้ค่าที่น้อยกว่า
+// ให้ตรงกับเงินที่หน้าขายเก็บจากลูกค้าจริง (ยอดที่เหลือถือเป็นเงินรับหน้าร้าน ไม่ใช่ยอดไฟแนนซ์)
+// unitNameOf คืน null = หาสินค้าไม่เจอ (ไม่มี product_id / สินค้าถูกลบ) → ไม่รู้หน่วยจริง ใช้กฎ IMEI ของ isDeviceItem
+// คืน '' = สินค้ามีอยู่แต่ไม่มีหน่วย → หน้าขายคิดเป็นอุปกรณ์เสริม จึงไม่นับเป็นเครื่อง
+const financeDevicesTotal = (items, unitNameOf) => {
+    const line = (it) => (Number(it.price) || 0) * (Number(it.quantity) || 1);
+    let total = 0;
+    for (const it of items || []) {
+        if (!it || it.is_gift) continue;
+        // บิลที่บันทึกไว้ตอนขายว่าเป็นเครื่องไหม (is_device) ใช้ค่านั้นเลย — ไม่ต้องเดา
+        if (typeof it.is_device === 'boolean') { if (it.is_device) total += line(it); continue; }
+        const unitName = unitNameOf(it);
+        const isDevice = unitName === null ? isDeviceItem(it, '') : unitName === 'เครื่อง';
+        if (isDevice) total += line(it);
+    }
+    return total;
+};
+// ส่วนที่หักออกจากค่าเครื่อง = ส่วนลดที่ย้อนคำนวณ (ส่วนลด + มัดจำ) − ส่วนลดที่พนักงานระบุว่าหักจากอุปกรณ์เสริม
+// discountDevice ไม่มี = ส่วนลดทั้งก้อนเป็นของเครื่อง (บิลเก่า/บิลไม่มีอุปกรณ์เสริม) — สูตรเดียวกับหน้าขาย
+const deviceDeduction = (inferredDiscount, discountAmount, discountDevice) => {
+    if (discountDevice === undefined || discountDevice === null || discountDevice === '') return inferredDiscount;
+    const accessoryDiscount = Math.max(0, (Number(discountAmount) || 0) - (Number(discountDevice) || 0));
+    return Math.max(0, inferredDiscount - accessoryDiscount);
+};
+// ทางแก้บิล: สินค้าที่หาไม่เจอในแมป (ถูกลบไปแล้ว) = null เพื่อให้ยังนับเครื่องที่มี IMEI ได้
+const unitLookup = (unitOf) => (it) => (it.product_id && unitOf.has(String(it.product_id)) ? unitOf.get(String(it.product_id)) : null);
+// จัดรูปตัวเลขเงินบาทในข้อความแจ้งเตือน
+const fmtBaht = (n) => `฿${(Number(n) || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 // เพดานกันค่าผิดปกติ (พิมพ์เลขเกิน / ยิง API ตรง): เงินต่อรายการ ≤ 100 ล้านบาท, จำนวนต่อรายการ ≤ 9,999
 const MAX_MONEY = 100000000;
 const MAX_QTY = 9999;
@@ -3826,8 +3897,8 @@ router.post('/transactions', async (req, res) => {
             items, total_amount, payment_method, down_payment, branch_id, member_id,
             payment_type, cash_amount, transfer_amount, finance_company,
             finance_payment_day, finance_months, finance_down_payment_cash, finance_down_payment_transfer,
-            finance_fee_cash, finance_fee_transfer,
-            contract_fee, icloud_fee, applied_deposit_id, applied_deposit_amount, discount_amount,
+            finance_fee_cash, finance_fee_transfer, finance_extra_cash, finance_extra_transfer,
+            contract_fee, icloud_fee, applied_deposit_id, applied_deposit_amount, discount_amount, discount_device,
             vat_type,
             payment_proof_photos, payment_proof_kind: chosenProofKind
         } = req.body;
@@ -3874,7 +3945,7 @@ router.post('/transactions', async (req, res) => {
         }
 
         // ยอดเงินส่วนอื่นของบิลต้องไม่ติดลบ — ค่าธรรมเนียมหรือยอดหักมัดจำติดลบจะทำให้ยอดบิลเพี้ยน
-        const moneyFields = { contract_fee: 'ค่าใบสัญญา', icloud_fee: 'ค่าบริการ iCloud', applied_deposit_amount: 'ยอดหักมัดจำ', discount_amount: 'ส่วนลด' };
+        const moneyFields = { contract_fee: 'ค่าใบสัญญา', icloud_fee: 'ค่าบริการ iCloud', applied_deposit_amount: 'ยอดหักมัดจำ', discount_amount: 'ส่วนลด', discount_device: 'ส่วนลดที่หักจากค่าเครื่อง' };
         for (const [field, label] of Object.entries(moneyFields)) {
             const raw = req.body[field];
             if (raw === undefined || raw === null || raw === '') continue;
@@ -3914,6 +3985,63 @@ router.post('/transactions', async (req, res) => {
             }
         }
 
+        // บิลจัดไฟแนนซ์: finance_extra_cash / finance_extra_transfer = เงินที่รับหน้าร้านเกินดาวน์ + ค่าธรรมเนียม (เช่น ค่าอุปกรณ์เสริม)
+        // ต้องไม่เกินที่ควรเก็บจริง = ยอดบิล − ยอดที่ไฟแนนซ์จ่าย − ดาวน์ − ค่าธรรมเนียม (สูตรเดียวกับหน้าขายและตัวสร้างลูกหนี้ด้านล่าง)
+        // ตรวจก่อนหักสต็อก/อัปโหลดรูป เพื่อไม่ต้องย้อนคืนอะไร · client เก่าไม่ส่งมา = 0
+        let financeExtraCash = 0;
+        let financeExtraTransfer = 0;
+        if ((payment_type || payment_method) === 'จัดไฟแนนซ์') {
+            financeExtraCash = Math.max(0, Math.round((Number(finance_extra_cash) || 0) * 100) / 100);
+            financeExtraTransfer = Math.max(0, Math.round((Number(finance_extra_transfer) || 0) * 100) / 100);
+            {
+                const mdExtra = await mdCache.get();
+                const productIds = [...new Set(items.map(it => it && it.product_id).filter(Boolean).map(String))];
+                const unitDocs = productIds.length ? await Product.find({ _id: { $in: productIds } }).select('unit_id').lean() : [];
+                const unitNameOf = new Map(unitDocs.map(p => {
+                    const u = p.unit_id ? mdExtra.maps.productUnits.get(String(p.unit_id)) : null;
+                    return [String(p._id), u ? u.name : ''];
+                }));
+                const gross = (list) => list.reduce((s, it) => s + (Number(it.price) || 0) * ((it.quantity === undefined || it.quantity === null || it.quantity === '') ? 1 : Number(it.quantity)), 0);
+                const itemsGrossExtra = gross(items);
+                // หน้าขายนับเฉพาะหน่วย "เครื่อง" ส่วนเซิร์ฟเวอร์ (isDeviceItem) นับสินค้าไม่มีหน่วยแต่มี IMEI ด้วย
+                // ใช้ค่าเครื่องที่น้อยกว่า = เพดานยอดเพิ่มที่ผ่อนกว่า กันปฏิเสธบิลที่หน้าขายคิดถูกไปแล้วหลังรับเงินลูกค้า
+                const unitOfItem = (it) => (it && it.product_id ? (unitNameOf.get(String(it.product_id)) || '') : '');
+                // บิลจัดไฟแนนซ์ 1 บิล = 1 เครื่อง = 1 สัญญา (หน้าขายกันไว้แล้ว ตรวจซ้ำก่อนอัปโหลดรูป/ตัดสต็อก)
+                // นับแบบเดียวกับหน้าขาย: หน่วย "เครื่อง" ที่ไม่ใช่ของแถม (สินค้าไม่มีหน่วยคิดเป็นอุปกรณ์เสริมในยอดจัด จึงไม่นับ)
+                const financeDeviceCount = items.reduce((n, it) => n + ((it && !it.is_gift && unitOfItem(it) === 'เครื่อง')
+                    ? ((it.quantity === undefined || it.quantity === null || it.quantity === '') ? 1 : Number(it.quantity)) : 0), 0);
+                if (financeDeviceCount > 1) {
+                    return res.status(400).json({ success: false, message: `จัดไฟแนนซ์ได้ครั้งละ 1 เครื่องต่อบิล (บิลนี้มี ${financeDeviceCount} เครื่อง) กรุณาแยกขายทีละบิล (ยังไม่ได้บันทึกการขาย)` });
+                }
+                // ค่าเครื่องกฎเดียวกับตัวสร้างลูกหนี้ด้านล่าง (financeDevicesTotal) — ไม่เชื่อ is_device ที่ client ส่งมา
+                const devicesGrossExtra = financeDevicesTotal(items.filter(Boolean).map(it => ({ ...it, is_device: undefined })), unitOfItem);
+                const feesExtra = (Number(contract_fee) || 0) + (Number(icloud_fee) || 0);
+                const totalExtra = Number(total_amount) || 0;
+                const inferred = Math.max(0, itemsGrossExtra + feesExtra - totalExtra);
+                // ส่วนลดที่หักจากค่าเครื่องต้องไม่เกินส่วนลดทั้งบิล
+                if (discount_device !== undefined && discount_device !== null && discount_device !== ''
+                    && Number(discount_device) > (Number(discount_amount) || 0) + 0.005) {
+                    return res.status(400).json({ success: false, message: 'ส่วนลดที่หักจากค่าเครื่องมากกว่าส่วนลดทั้งบิล (ยังไม่ได้บันทึกการขาย)' });
+                }
+                const financedExtra = Math.max(0, Math.max(0, devicesGrossExtra - deviceDeduction(inferred, discount_amount, discount_device)) - (Number(down_payment) || 0));
+                const maxExtra = Math.max(0, totalExtra - financedExtra - (Number(down_payment) || 0) - feesExtra);
+                if (!Number.isFinite(maxExtra)) {
+                    return res.status(400).json({ success: false, message: 'คำนวณยอดเงินที่รับหน้าร้านเพิ่มไม่ได้ (ข้อมูลรายการหรือยอดเงินไม่ถูกต้อง) ยังไม่ได้บันทึกการขาย' });
+                }
+                // หน้าขายเวอร์ชันเก่า (ค้างแคช) ไม่ส่งฟิลด์นี้มาเลย — ถ้าบิลควรมียอดเก็บเพิ่ม (เช่น มีอุปกรณ์เสริม) บันทึกเป็น 0 แล้วเงินจะหายเงียบๆ จึงให้รีเฟรชก่อน
+                const extraNotSent = (finance_extra_cash === undefined || finance_extra_cash === null) && (finance_extra_transfer === undefined || finance_extra_transfer === null);
+                if (extraNotSent && maxExtra > 0.01) {
+                    return res.status(400).json({ success: false, message: 'หน้าขายเป็นเวอร์ชันเก่า ยังไม่ได้ส่งยอดเงินที่รับหน้าร้านเพิ่ม กรุณารีเฟรชหน้า (Ctrl+Shift+R) แล้วทำรายการใหม่ (ยังไม่ได้บันทึกการขาย)' });
+                }
+                // หน้าขายเก็บเงินหน้าร้าน = ดาวน์ + ค่าธรรมเนียม + ส่วนที่เหลือ (หลังทอนเงิน) ซึ่งเท่ากับเพดานนี้พอดีเสมอ
+                // จึงต้องเท่ากัน ไม่ใช่แค่ไม่เกิน — ส่งน้อยกว่า (เช่น 0 ทั้งที่มีอุปกรณ์เสริม) = เงินที่รับจริงหายจากบัญชี
+                // เผื่อปัดเศษได้ 2 สตางค์ (หน้าขายปัดเงินสดกับเงินโอนแยกกันช่องละ 1 สตางค์)
+                if (!extraNotSent && Math.abs(financeExtraCash + financeExtraTransfer - maxExtra) > 0.02) {
+                    return res.status(400).json({ success: false, message: `ยอดเงินที่รับหน้าร้านเพิ่ม (฿${(financeExtraCash + financeExtraTransfer).toLocaleString('th-TH')}) ไม่ตรงกับที่ต้องเก็บ (฿${maxExtra.toLocaleString('th-TH')}) กรุณารีเฟรชหน้าแล้วทำรายการใหม่ (ยังไม่ได้บันทึกการขาย)` });
+                }
+            }
+        }
+
         // สร้างเลขที่ใบเสร็จอัตโนมัติ: INV-วันที่-สุ่ม
         const now = new Date();
         const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
@@ -3934,6 +4062,9 @@ router.post('/transactions', async (req, res) => {
             financeFeeTransfer: finance_fee_transfer
         });
         // ทุกบิลต้องมีหลักฐาน: ประเภทให้พนักงานเลือกเอง (client เก่าที่ไม่ส่งมาใช้ประเภทตามยอดที่รับ)
+        // เงินที่รับเพิ่มหน้าร้าน (บิลไฟแนนซ์) นับเป็นเงินที่รับจริงด้วย — ใช้ตัดสินประเภทหลักฐานที่ต้องแนบ
+        receivedMoney.cash = Math.round((receivedMoney.cash + financeExtraCash) * 100) / 100;
+        receivedMoney.transfer = Math.round((receivedMoney.transfer + financeExtraTransfer) * 100) / 100;
         const proofKind = chosenProofKind || paymentProof.proofKindFor(receivedMoney.cash, receivedMoney.transfer);
         if (!proofKind) {
             return res.status(400).json({ success: false, message: 'กรุณาเลือกประเภทหลักฐานการชำระเงิน (เงินสด / เงินโอน / เงินสด+เงินโอน)' });
@@ -4043,6 +4174,7 @@ router.post('/transactions', async (req, res) => {
         // CRITICAL: Stock Deduction Logic (หักสต็อกแยกตามสาขา)
         // ==========================================
         const targetBranchId = userBranchId; // ตรวจไว้แล้วตอนต้น: สาขาจาก token เท่านั้น
+        const mdItems = await mdCache.get(); // ชื่อหน่วยสินค้า (RAM) สำหรับบันทึก is_device
         for (const item of normalizedItems) {
             const product = await Product.findById(item.product_id).lean();
             if (!product) {
@@ -4105,6 +4237,11 @@ router.post('/transactions', async (req, res) => {
             // จำว่าตอนขายตัดสต็อกแบบไหน — ยกเลิกบิลต้องคืนแบบเดียวกัน
             // (หน้าขายใส่รหัสสินค้าไว้ใน imei_sold ให้เครื่องที่ไม่มี IMEI ด้วย ถ้าเดาจาก imei_sold จะคืนรหัสสินค้าเข้า imeis กลายเป็น IMEI ปลอม)
             item.stock_mode = deductOpts.imei ? 'imei' : 'qty';
+            // เป็นเครื่องไหม ณ วันขาย — นับแบบเดียวกับหน้าขาย (หน่วย "เครื่อง" ที่ไม่ใช่ของแถม)
+            {
+                const unitDoc = product.unit_id ? mdItems.maps.productUnits.get(String(product.unit_id)) : null;
+                item.is_device = !item.is_gift && !!unitDoc && unitDoc.name === 'เครื่อง';
+            }
 
             // Movement: ขายออก — บันทึก IMEI เฉพาะที่ตัดออกจาก imeis จริง
             const imeiList = deductOpts.imei ? [deductOpts.imei] : [];
@@ -4161,6 +4298,10 @@ router.post('/transactions', async (req, res) => {
             finance_down_payment_transfer: Number(finance_down_payment_transfer) || 0,
             finance_fee_cash: Number(finance_fee_cash) || 0,
             finance_fee_transfer: Number(finance_fee_transfer) || 0,
+            // เงินที่รับหน้าร้านเกินดาวน์ + ค่าธรรมเนียม (บิลไฟแนนซ์เท่านั้น) — บิลซื้อสดไม่ตั้งฟิลด์
+            ...((payment_type || payment_method) === 'จัดไฟแนนซ์'
+                ? { finance_extra_cash: financeExtraCash, finance_extra_transfer: financeExtraTransfer }
+                : {}),
             contract_fee: Number(contract_fee) || 0,
             icloud_fee: Number(icloud_fee) || 0,
             member_id: member_id || null,
@@ -4170,6 +4311,10 @@ router.post('/transactions', async (req, res) => {
             // ไม่ส่งมา (client เก่า) = ไม่ตั้งฟิลด์ ให้ตัวบันทึกยอดย้อนคำนวณจากยอดบิลเหมือนบิลเก่า
             ...(discount_amount !== undefined && discount_amount !== null && discount_amount !== ''
                 ? { discount_amount: Math.max(0, Number(discount_amount) || 0) }
+                : {}),
+            // ส่วนลดที่หักจากค่าเครื่อง (บิลไฟแนนซ์ที่มีอุปกรณ์เสริม) — ไม่ส่งมา = ทั้งก้อนเป็นของเครื่อง
+            ...((payment_type || payment_method) === 'จัดไฟแนนซ์' && discount_device !== undefined && discount_device !== null && discount_device !== ''
+                ? { discount_device: Math.max(0, Number(discount_device) || 0) }
                 : {}),
             // VAT: ราคาในบิลรวม VAT แล้ว — เซิร์ฟเวอร์คำนวณยอดภาษีเอง (ยอดสุทธิ × 7/107) ไม่เชื่อค่าที่ client ส่งมา
             // ไม่ส่งมา/ค่าแปลก = ไม่มี VAT
@@ -4207,19 +4352,18 @@ router.post('/transactions', async (req, res) => {
         // Split-Accounting for Financing (การแยกบัญชีจัดไฟแนนซ์)
         // ===================================================================
         if (payment_method === 'จัดไฟแนนซ์' || payment_type === 'จัดไฟแนนซ์') {
-            let devicesTotal = 0;
             const itemsSubtotal = normalizedItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-
-            for (const item of normalizedItems) {
-                const product = await Product.findById(item.product_id).populate('unit_id');
-                const unitName = product && product.unit_id ? product.unit_id.name : 'ชิ้น';
-                if (unitName === 'เครื่อง') {
-                    devicesTotal += item.price * item.quantity;
-                }
-            }
+            // ค่าเครื่องคิดด้วยกฎเดียวกับตอนแก้บิล (financeDevicesTotal) — ไม่งั้นแก้บิลแล้วยอดเงินสดรับ/ยอดไฟแนนซ์เปลี่ยนเอง
+            const mdFin = await mdCache.get();
+            const finProducts = await Product.find({ _id: { $in: normalizedItems.map(i => i.product_id).filter(Boolean) } }).select('unit_id').lean();
+            const finUnitOf = new Map(finProducts.map(p => {
+                const u = p.unit_id ? mdFin.maps.productUnits.get(String(p.unit_id)) : null;
+                return [String(p._id), u ? u.name : ''];
+            }));
+            const devicesTotal = financeDevicesTotal(normalizedItems, it => (it.product_id ? (finUnitOf.get(String(it.product_id)) || '') : ''));
 
             const inferredDiscount = Math.max(0, itemsSubtotal + (Number(contract_fee) || 0) + (Number(icloud_fee) || 0) - (Number(total_amount) || 0));
-            const netDevicesTotal = Math.max(0, devicesTotal - inferredDiscount);
+            const netDevicesTotal = Math.max(0, devicesTotal - deviceDeduction(inferredDiscount, discount_amount, discount_device));
             const finalFinancedAmount = Math.max(0, netDevicesTotal - (Number(down_payment) || 0));
             const immediateCash = Math.max(0, (Number(total_amount) || 0) - finalFinancedAmount);
 
@@ -4314,6 +4458,21 @@ const attachDepositCustomer = async (bills) => {
         // หาชื่อไม่ได้ก็ส่งบิลตามปกติ
         console.error('[attachDepositCustomer] ดึงชื่อผู้มัดจำไม่สำเร็จ:', e.message);
     }
+};
+
+// เงินสด/เงินโอนที่ร้านรับจริงต่อบิล (แหล่งเดียวให้หน้าจอใช้ ไม่ต้องคำนวณซ้ำฝั่งเบราว์เซอร์)
+// บิลไฟแนนซ์ = ดาวน์ + ค่าธรรมเนียม (splitFinanceReceived) + เงินที่รับหน้าร้านเพิ่ม · บิลซื้อสด = cash_amount / transfer_amount ตามเดิม
+const attachReceivedSplit = (t) => {
+    if ((t.payment_type || t.payment_method) === 'จัดไฟแนนซ์') {
+        const fees = (Number(t.contract_fee) || 0) + (Number(t.icloud_fee) || 0);
+        const s = splitFinanceReceived(t, (Number(t.down_payment) || 0) + fees);
+        t.received_cash = Math.round((s.cash + (Number(t.finance_extra_cash) || 0)) * 100) / 100;
+        t.received_transfer = Math.round((s.transfer + (Number(t.finance_extra_transfer) || 0)) * 100) / 100;
+    } else {
+        t.received_cash = Number(t.cash_amount) || 0;
+        t.received_transfer = Number(t.transfer_amount) || 0;
+    }
+    return t;
 };
 
 // GET /api/transactions
@@ -4442,7 +4601,7 @@ router.get('/transactions', async (req, res) => {
             if (companyMap[doc.finance_company]) {
                 doc.finance_company = companyMap[doc.finance_company];
             }
-            return doc;
+            return attachReceivedSplit(doc);
         });
         await attachDepositCustomer(resolvedTransactions);
 
@@ -4503,6 +4662,7 @@ router.get('/transactions/:id', async (req, res) => {
         } catch (e) {
             console.error('[transactions/:id] คำนวณมัดจำ/ส่วนลดสำหรับแสดงผลไม่สำเร็จ:', e.message);
         }
+        attachReceivedSplit(doc);
         await attachDepositCustomer([doc]);
 
         res.status(200).json({ success: true, data: doc });
@@ -4659,6 +4819,7 @@ router.get('/order-verifications', async (req, res) => {
                     price: Number(it.price) || 0,
                     cost_price: p ? (Number(p.cost_price) || 0) : 0,
                     is_gift: it.is_gift === true,
+                    is_device: typeof it.is_device === 'boolean' ? it.is_device : null,
                     type_name: typeDoc ? typeDoc.name : '',
                     color_name: colorDoc ? colorDoc.name : '',
                     unit_name: unitDoc ? unitDoc.name : ''
@@ -4669,7 +4830,9 @@ router.get('/order-verifications', async (req, res) => {
             // (สินค้าที่ product ถูกลบไปแล้วจะไม่มี unit_name จึงถอยไปดูว่ามี IMEI ไหมแทน)
             const deviceItems = items
                 .map((it, i) => ({ ...it, type_id: itemTypeIds[i] }))
-                .filter(it => !it.is_gift && (it.unit_name === 'เครื่อง' || (!it.unit_name && !!it.imei_sold)));
+                .filter(it => (it.is_device !== null
+                    ? it.is_device
+                    : (!it.is_gift && (it.unit_name === 'เครื่อง' || (!it.unit_name && !!it.imei_sold)))));
 
             // finance_company เก็บได้ทั้ง _id และชื่อที่พนักงานพิมพ์เอง จึงหาแบบ id ก่อนแล้วค่อยเทียบชื่อ
             const fcDoc = t.finance_company
@@ -4718,8 +4881,20 @@ router.get('/order-verifications', async (req, res) => {
                 vat_type: t.vat_type || 'NO_VAT',
                 vat_amount: Number(t.vat_amount) || 0,
                 // รูปแบบการชำระเงินของลูกค้า — บิลผ่อนแยกเงินรับรวมเป็นสด/โอน ส่วนบิลซื้อสดใช้ยอดหลัก
-                cash_amount: financeSplit ? financeSplit.cash : (Number(t.cash_amount) || 0),
-                transfer_amount: financeSplit ? financeSplit.transfer : (Number(t.transfer_amount) || 0),
+                // บิลผ่อนรวมเงินที่รับหน้าร้านเพิ่ม (เช่น ค่าอุปกรณ์เสริม) ด้วย ให้ตรงกับหน้าสรุปรายวันและยอดในบัญชี
+                cash_amount: financeSplit ? financeSplit.cash + (Number(t.finance_extra_cash) || 0) : (Number(t.cash_amount) || 0),
+                transfer_amount: financeSplit ? financeSplit.transfer + (Number(t.finance_extra_transfer) || 0) : (Number(t.transfer_amount) || 0),
+                // ยอดรวมของเงินที่รับหน้าร้านเพิ่ม (บิลผ่อน) — หน้าจอบวกกับ "เงินรับรวม" ให้เท่ากับเงินสด + เงินโอนที่โชว์ (สูตรชีทไฟแนนซ์ไม่แตะ)
+                finance_extra_amount: financeSplit ? ((Number(t.finance_extra_cash) || 0) + (Number(t.finance_extra_transfer) || 0)) : 0,
+                // เงินดาวน์แยกสด/โอน — ฝ่ายบัญชีแก้สองช่องนี้แทนการแก้ยอดดาวน์รวม
+                // เงินรับหน้าร้านเพิ่มแยกสด/โอน — null = บิลเก่าที่ไม่มียอดส่วนนี้ (หน้าจอซ่อนช่อง)
+                finance_extra_cash: financeSplit && t.finance_extra_cash != null ? Number(t.finance_extra_cash) || 0 : null,
+                finance_extra_transfer: financeSplit && t.finance_extra_transfer != null ? Number(t.finance_extra_transfer) || 0 : null,
+                // ค่าธรรมเนียมแยกสด/โอน — ฝ่ายบัญชีแก้ได้ (บิลที่ไม่ได้บันทึกไว้แสดงค่าที่ระบบประมาณ)
+                fee_cash: financeSplit ? resolveFeeSplit(t).cash : 0,
+                fee_transfer: financeSplit ? resolveFeeSplit(t).transfer : 0,
+                down_payment_cash: financeSplit ? resolveDownSplit(t).cash : 0,
+                down_payment_transfer: financeSplit ? resolveDownSplit(t).transfer : 0,
                 applied_deposit_amount: Number(t.applied_deposit_amount) || 0,
                 finance_paid_at: receivable ? (receivable.settled_at || null) : (t.finance_paid_at || null),
                 verify_note: t.verify_note || '',
@@ -4767,7 +4942,7 @@ router.patch('/order-verifications/:id', async (req, res) => {
             return res.status(403).json({ success: false, message: 'คุณไม่มีสิทธิ์ตรวจสอบออเดอร์' });
         }
 
-        const { payment_status, verify_status, finance_paid_at, verify_note, device_price, down_payment } = req.body;
+        const { payment_status, verify_status, finance_paid_at, verify_note, device_price, down_payment, down_payment_cash, down_payment_transfer, finance_extra_cash, finance_extra_transfer, fee_cash, fee_transfer } = req.body;
         if (payment_status && !['ยังไม่ชำระ', 'ชำระแล้ว'].includes(payment_status)) {
             return res.status(400).json({ success: false, message: 'สถานะการชำระเงินไม่ถูกต้อง' });
         }
@@ -4780,6 +4955,24 @@ router.patch('/order-verifications/:id', async (req, res) => {
         if (down_payment !== undefined && (!Number.isFinite(Number(down_payment)) || Number(down_payment) < 0)) {
             return res.status(400).json({ success: false, message: 'ราคาดาวน์ต้องเป็นตัวเลขไม่ติดลบ' });
         }
+        for (const [v, label] of [[down_payment_cash, 'เงินดาวน์ (สด)'], [down_payment_transfer, 'เงินดาวน์ (โอน)']]) {
+            if (v !== undefined && (!Number.isFinite(Number(v)) || Number(v) < 0)) {
+                return res.status(400).json({ success: false, message: `${label}ต้องเป็นตัวเลขไม่ติดลบ` });
+            }
+        }
+        const downSplitSent = down_payment_cash !== undefined || down_payment_transfer !== undefined;
+        for (const [v, label] of [[finance_extra_cash, 'เงินรับหน้าร้านเพิ่ม (สด)'], [finance_extra_transfer, 'เงินรับหน้าร้านเพิ่ม (โอน)']]) {
+            if (v !== undefined && v !== null && v !== '' && (!Number.isFinite(Number(v)) || Number(v) < 0)) {
+                return res.status(400).json({ success: false, message: `${label}ต้องเป็นตัวเลขไม่ติดลบ` });
+            }
+        }
+        const extraSent = finance_extra_cash !== undefined || finance_extra_transfer !== undefined;
+        for (const [v, label] of [[fee_cash, 'ค่าธรรมเนียม (สด)'], [fee_transfer, 'ค่าธรรมเนียม (โอน)']]) {
+            if (v !== undefined && (!Number.isFinite(Number(v)) || Number(v) < 0)) {
+                return res.status(400).json({ success: false, message: `${label}ต้องเป็นตัวเลขไม่ติดลบ` });
+            }
+        }
+        const feeSplitSent = fee_cash !== undefined || fee_transfer !== undefined;
 
         const txn = await Transaction.findById(req.params.id);
         if (!txn) {
@@ -4816,7 +5009,9 @@ router.patch('/order-verifications/:id', async (req, res) => {
             const deviceIdx = txn.items.reduce((acc, it, i) => {
                 if (it.is_gift) return acc;
                 const unitName = it.product_id ? (unitOf.get(String(it.product_id)) || '') : '';
-                const isDevice = unitName === 'เครื่อง' || (!unitName && !!it.imei_sold);
+                const isDevice = typeof it.is_device === 'boolean'
+                    ? it.is_device
+                    : (unitName === 'เครื่อง' || (!unitName && !!it.imei_sold));
                 return isDevice ? acc.concat(i) : acc;
             }, []);
 
@@ -4844,13 +5039,122 @@ router.patch('/order-verifications/:id', async (req, res) => {
             }
         }
 
-        if (down_payment !== undefined) {
+        const isFinanceBill = (txn.payment_type || txn.payment_method) === 'จัดไฟแนนซ์';
+        if (downSplitSent) {
+            // ฝ่ายบัญชีกรอกเองว่าดาวน์เป็นเงินสด/เงินโอนเท่าไร — ระบบไม่เดาวิธีจ่ายแทน
+            if (!isFinanceBill) {
+                return res.status(400).json({ success: false, message: 'แก้เงินดาวน์ได้เฉพาะบิลจัดไฟแนนซ์' });
+            }
+            const r2 = (n) => Math.round(n * 100) / 100;
+            const cur = resolveDownSplit(txn);
+            const newCash = down_payment_cash !== undefined ? r2(Number(down_payment_cash)) : cur.cash;
+            const newTransfer = down_payment_transfer !== undefined ? r2(Number(down_payment_transfer)) : cur.transfer;
+            const newDown = r2(newCash + newTransfer);
+            if (down_payment !== undefined && Math.abs(Number(down_payment) - newDown) > 0.005) {
+                return res.status(400).json({ success: false, message: 'ราคาดาวน์ไม่เท่ากับเงินสด + เงินโอน' });
+            }
+            const oldDown = Number(txn.down_payment) || 0;
+            if (oldDown !== newDown) {
+                moneyChanges.push(`ราคาดาวน์ ฿${oldDown.toLocaleString()} → ฿${newDown.toLocaleString()}`);
+                txn.down_payment = newDown;
+                amountsTouched = true;
+            }
+            if (cur.cash !== newCash || cur.transfer !== newTransfer) {
+                moneyChanges.push(`ดาวน์สด/โอน ฿${cur.cash.toLocaleString()}/฿${cur.transfer.toLocaleString()} → ฿${newCash.toLocaleString()}/฿${newTransfer.toLocaleString()}`);
+            }
+            txn.finance_down_payment_cash = newCash;
+            txn.finance_down_payment_transfer = newTransfer;
+        } else if (down_payment !== undefined) {
+            if (isFinanceBill) {
+                // หน้าจอเวอร์ชันเก่า (ค้างแคช) ส่งมาแค่ยอดรวม — ระบบไม่รู้ว่าดาวน์ใหม่จ่ายด้วยอะไร จึงไม่เดา
+                return res.status(400).json({ success: false, message: 'หน้านี้เป็นเวอร์ชันเก่า กรุณารีเฟรชหน้า (Ctrl+Shift+R) แล้วกรอกเงินดาวน์แยกสด/โอนใหม่' });
+            }
             const oldDown = Number(txn.down_payment) || 0;
             const newDown = Number(down_payment);
             if (oldDown !== newDown) {
                 moneyChanges.push(`ราคาดาวน์ ฿${oldDown.toLocaleString()} → ฿${newDown.toLocaleString()}`);
                 txn.down_payment = newDown;
                 amountsTouched = true;
+            }
+        }
+
+        // ---------- ค่าธรรมเนียมแยกสด/โอน — ฝ่ายบัญชีกรอกเอง ผลรวมต้องเท่ากับค่าใบสัญญา + ค่าระบบ ----------
+        let feeTouched = false;
+        if (feeSplitSent) {
+            if ((txn.payment_type || txn.payment_method) !== 'จัดไฟแนนซ์') {
+                return res.status(400).json({ success: false, message: 'แก้ค่าธรรมเนียมสด/โอนได้เฉพาะบิลจัดไฟแนนซ์' });
+            }
+            const r2 = (n) => Math.round(n * 100) / 100;
+            const feeTotal = r2((Number(txn.contract_fee) || 0) + (Number(txn.icloud_fee) || 0));
+            const cur = resolveFeeSplit(txn);
+            const newCash = fee_cash !== undefined ? r2(Number(fee_cash)) : cur.cash;
+            const newTransfer = fee_transfer !== undefined ? r2(Number(fee_transfer)) : cur.transfer;
+            if (Math.abs(newCash + newTransfer - feeTotal) > 0.01) {
+                return res.status(400).json({ success: false, message: `ค่าธรรมเนียม (สด + โอน = ${fmtBaht(newCash + newTransfer)}) ต้องเท่ากับค่าใบสัญญา + ค่าระบบ ${fmtBaht(feeTotal)}` });
+            }
+            if (newCash !== (Number(txn.finance_fee_cash) || 0) || newTransfer !== (Number(txn.finance_fee_transfer) || 0) || txn.finance_fee_cash == null) {
+                if (cur.cash !== newCash || cur.transfer !== newTransfer) {
+                    moneyChanges.push(`ค่าธรรมเนียม สด/โอน ${fmtBaht(cur.cash)}/${fmtBaht(cur.transfer)} → ${fmtBaht(newCash)}/${fmtBaht(newTransfer)}`);
+                }
+                txn.finance_fee_cash = newCash;
+                txn.finance_fee_transfer = newTransfer;
+                feeTouched = true;
+            }
+        }
+
+        // ---------- คำนวณยอดไฟแนนซ์ใหม่ + ตรวจเงินรับหน้าร้านเพิ่ม (ก่อนเขียนอะไรลงฐานข้อมูล) ----------
+        // (สูตรชุดเดียวกับตอนสร้างบิลใน POST /transactions ห้ามคิดคนละแบบกัน)
+        let fin = null;
+        let extraTouched = false;
+        const isFinanceTxn = (txn.payment_type || txn.payment_method) === 'จัดไฟแนนซ์';
+        if (amountsTouched || (extraSent && isFinanceTxn)) {
+            const units = await ProductUnit.find({}).lean();
+            const unitMap = new Map(units.map(u => [String(u._id), u.name]));
+            const products = await Product.find({ _id: { $in: txn.items.map(i => i.product_id).filter(Boolean) } })
+                .select('unit_id').lean();
+            const unitOf = new Map(products.map(p => [String(p._id), unitMap.get(String(p.unit_id)) || '']));
+
+            const itemsSubtotal = txn.items.reduce((sum, it) => sum + (Number(it.price) || 0) * (Number(it.quantity) || 1), 0);
+            // ค่าเครื่องกฎเดียวกับ POST/PUT /transactions (financeDevicesTotal)
+            const devicesTotal = financeDevicesTotal(txn.items, unitLookup(unitOf));
+
+            const contractFee = Number(txn.contract_fee) || 0;
+            const icloudFee = Number(txn.icloud_fee) || 0;
+            const totalAmount = Number(txn.total_amount) || 0;
+            const downAmt = Number(txn.down_payment) || 0;
+            const inferredDiscount = Math.max(0, itemsSubtotal + contractFee + icloudFee - totalAmount);
+            const netDevicesTotal = Math.max(0, devicesTotal - deviceDeduction(inferredDiscount, txn.discount_amount, txn.discount_device));
+            // บิลไฟแนนซ์เก่า (ไม่มีฟิลด์ finance_extra_*) ขายตอนที่ไฟแนนซ์จ่ายค่าอุปกรณ์เสริมด้วย → ใช้สูตรเดิม (ยอดบิล − ดาวน์ − ค่าธรรมเนียม)
+            const isLegacyFinance = isFinanceTxn && txn.finance_extra_cash == null && txn.finance_extra_transfer == null;
+            const financedAmount = isLegacyFinance
+                ? Math.max(0, totalAmount - downAmt - contractFee - icloudFee)
+                : Math.max(0, netDevicesTotal - downAmt);
+            const immediateCash = Math.max(0, totalAmount - financedAmount);
+            fin = { contractFee, icloudFee, totalAmount, downAmt, financedAmount, immediateCash };
+
+            // เงินรับหน้าร้านเพิ่ม (เช่น ค่าอุปกรณ์เสริม) — ฝ่ายบัญชีกรอกเองว่าสด/โอนเท่าไร ระบบไม่เดาแทน
+            // ผลรวมต้องเท่ากับ ยอดจ่ายทันที − ดาวน์ − ค่าธรรมเนียม พอดี (บิลเก่าไม่มีฟิลด์นี้ = ไม่มียอดส่วนนี้)
+            if (isFinanceTxn && !isLegacyFinance) {
+                const r2 = (n) => Math.round(n * 100) / 100;
+                const needExtra = Math.max(0, r2(immediateCash - downAmt - contractFee - icloudFee));
+                const oldCash = Number(txn.finance_extra_cash) || 0;
+                const oldTransfer = Number(txn.finance_extra_transfer) || 0;
+                const newCash = extraSent ? r2(Number(finance_extra_cash) || 0) : oldCash;
+                const newTransfer = extraSent ? r2(Number(finance_extra_transfer) || 0) : oldTransfer;
+                if (Math.abs(newCash + newTransfer - needExtra) > 0.02) {
+                    return res.status(400).json({
+                        success: false,
+                        message: extraSent
+                            ? `เงินรับหน้าร้านเพิ่ม (สด + โอน = ${fmtBaht(newCash + newTransfer)}) ต้องเท่ากับ ${fmtBaht(needExtra)} (ยอดบิล − ยอดไฟแนนซ์ − ดาวน์ − ค่าธรรมเนียม)`
+                            : `ยอดใหม่ทำให้เงินรับหน้าร้านเพิ่มต้องเป็น ${fmtBaht(needExtra)} กรุณากรอกช่องเงินรับหน้าร้านเพิ่ม (สด/โอน) ให้ตรง (ถ้ายังไม่เห็นช่องนี้ ให้รีเฟรชหน้า Ctrl+Shift+R)`
+                    });
+                }
+                if (newCash !== oldCash || newTransfer !== oldTransfer) {
+                    moneyChanges.push(`เงินรับหน้าร้านเพิ่ม สด/โอน ${fmtBaht(oldCash)}/${fmtBaht(oldTransfer)} → ${fmtBaht(newCash)}/${fmtBaht(newTransfer)}`);
+                    txn.finance_extra_cash = newCash;
+                    txn.finance_extra_transfer = newTransfer;
+                    extraTouched = true;
+                }
             }
         }
 
@@ -4889,37 +5193,16 @@ router.patch('/order-verifications/:id', async (req, res) => {
 
         await txn.save();
 
-        // ยอดเปลี่ยน = เอกสารบัญชีที่ผูกกับบิลนี้ต้องเปลี่ยนตามทันที
-        // (สูตรชุดเดียวกับตอนสร้างบิลใน POST /transactions ห้ามคิดคนละแบบกัน)
-        if (amountsTouched) {
-            const units = await ProductUnit.find({}).lean();
-            const unitMap = new Map(units.map(u => [String(u._id), u.name]));
-            const products = await Product.find({ _id: { $in: txn.items.map(i => i.product_id).filter(Boolean) } })
-                .select('unit_id').lean();
-            const unitOf = new Map(products.map(p => [String(p._id), unitMap.get(String(p.unit_id)) || '']));
-
-            const itemsSubtotal = txn.items.reduce((sum, it) => sum + (Number(it.price) || 0) * (Number(it.quantity) || 1), 0);
-            const devicesTotal = txn.items.reduce((sum, it) => {
-                if (it.is_gift) return sum;
-                const unitName = it.product_id ? (unitOf.get(String(it.product_id)) || '') : '';
-                const isDevice = unitName === 'เครื่อง' || (!unitName && !!it.imei_sold);
-                return isDevice ? sum + (Number(it.price) || 0) * (Number(it.quantity) || 1) : sum;
-            }, 0);
-
-            const contractFee = Number(txn.contract_fee) || 0;
-            const icloudFee = Number(txn.icloud_fee) || 0;
-            const totalAmount = Number(txn.total_amount) || 0;
-            const inferredDiscount = Math.max(0, itemsSubtotal + contractFee + icloudFee - totalAmount);
-            const netDevicesTotal = Math.max(0, devicesTotal - inferredDiscount);
-            const financedAmount = Math.max(0, netDevicesTotal - (Number(txn.down_payment) || 0));
-            const immediateCash = Math.max(0, totalAmount - financedAmount);
-
+        // ยอดเปลี่ยน = เอกสารบัญชีที่ผูกกับบิลนี้ต้องเปลี่ยนตามทันที (ตัวเลขคำนวณไว้แล้วด้านบน)
+        if (amountsTouched && fin) {
+            const { contractFee, icloudFee, totalAmount, financedAmount, immediateCash } = fin;
             if (receivable) {
                 receivable.total_finance_price = totalAmount;
                 receivable.down_payment = Number(txn.down_payment) || 0;
                 receivable.contract_fee = contractFee;
                 receivable.icloud_fee = icloudFee;
-                // financed_amount ถูกคำนวณใหม่เองใน pre('validate') ของสคีมา
+                // ต้องตั้งเอง — pre('validate') เติมให้เฉพาะตอนที่ยังไม่มีค่า (เอกสารที่โหลดมามีค่าเสมอ)
+                receivable.financed_amount = financedAmount;
                 await receivable.save();
             }
 
@@ -4932,7 +5215,7 @@ router.patch('/order-verifications/:id', async (req, res) => {
 
         // ราคา/ดาวน์/สถานะชำระ/วันที่ไฟแนนซ์โอนเปลี่ยน = ยอดเข้า-ออกของบิลนี้ต้องคำนวณใหม่ (บันทึกทับยอดเดิม ไม่ซ้อน)
         // (ดูที่คำขอ ไม่ใช่ที่ amountsTouched อย่างเดียว: ส่งราคา/ดาวน์มาแต่ค่าเท่าเดิม ก็ให้คำนวณใหม่เพื่อเก็บตกยอดที่เพี้ยนค้างอยู่)
-        if (amountsTouched || device_price !== undefined || down_payment !== undefined || payment_status || finance_paid_at !== undefined) queueAcctRefresh('transaction', txn._id);
+        if (amountsTouched || extraTouched || feeTouched || device_price !== undefined || down_payment !== undefined || downSplitSent || payment_status || finance_paid_at !== undefined) queueAcctRefresh('transaction', txn._id);
 
         const after = resolvePaymentStatus(txn, receivable);
         const verifyAfter = txn.verify_status || 'รอตรวจสอบ';
@@ -5182,7 +5465,10 @@ router.put('/transactions/:id', async (req, res) => {
             discount_amount: 'ส่วนลด', contract_fee: 'ค่าใบสัญญา', icloud_fee: 'ค่าบริการ iCloud',
             cash_amount: 'เงินสด', transfer_amount: 'เงินโอน',
             finance_down_payment_cash: 'เงินดาวน์ (สด)', finance_down_payment_transfer: 'เงินดาวน์ (โอน)',
-            finance_fee_cash: 'ค่าธรรมเนียม (สด)', finance_fee_transfer: 'ค่าธรรมเนียม (โอน)'
+            finance_fee_cash: 'ค่าธรรมเนียม (สด)', finance_fee_transfer: 'ค่าธรรมเนียม (โอน)',
+            finance_extra_cash: 'เงินรับหน้าร้านเพิ่ม (สด)', finance_extra_transfer: 'เงินรับหน้าร้านเพิ่ม (โอน)',
+            change_cash: 'เงินทอน (สด)', change_transfer: 'เงินทอน (โอน)',
+            discount_device: 'ส่วนลดที่หักจากค่าเครื่อง'
         };
         for (const [k, label] of Object.entries(moneyKeys)) {
             if (!has(k) || b[k] === null || b[k] === '') continue;
@@ -5228,6 +5514,13 @@ router.put('/transactions/:id', async (req, res) => {
         if (discount > itemsSubtotal + contractFee + icloudFee + 0.005) {
             return res.status(400).json({ success: false, message: 'ส่วนลดไม่ถูกต้อง (ต้องไม่เกินยอดรวมของบิล)' });
         }
+        // ส่วนลดที่หักจากค่าเครื่อง — พนักงานระบุเอง · ไม่ส่งมา = ใช้ค่าเดิม (ไม่เกินส่วนลดใหม่) · ไม่เคยมี = ทั้งก้อนเป็นของเครื่อง
+        const discountDevice = (has('discount_device') && b.discount_device !== null && b.discount_device !== '')
+            ? Math.round(Number(b.discount_device) * 100) / 100
+            : (txn.discount_device != null ? Math.min(Number(txn.discount_device) || 0, discount) : null);
+        if (discountDevice != null && discountDevice > discount + 0.005) {
+            return res.status(400).json({ success: false, message: 'ส่วนลดที่หักจากค่าเครื่องมากกว่าส่วนลดทั้งบิล' });
+        }
         const newTotal = Math.round(Math.max(0, itemsSubtotal - discount - depositApplied + contractFee + icloudFee) * 100) / 100;
         const oldTotal = Number(txn.total_amount) || 0;
 
@@ -5250,6 +5543,10 @@ router.put('/transactions/:id', async (req, res) => {
         let financeDay = has('finance_payment_day') ? (Number(b.finance_payment_day) || 0) : (Number(txn.finance_payment_day) || 0);
         let financeMonths = has('finance_months') ? (Number(b.finance_months) || 0) : (Number(txn.finance_months) || 0);
         let downPayment = 0;
+        // เงินที่รับหน้าร้านเพิ่มของบิลไฟแนนซ์ (เช่น ค่าอุปกรณ์เสริม) — บิลเก่าไม่มีฟิลด์ (undefined) = ไม่มียอดส่วนนี้ ห้ามสร้างขึ้นมาเอง
+        const hadExtra = txn.finance_extra_cash != null || txn.finance_extra_transfer != null;
+        let extraCash = Number(txn.finance_extra_cash) || 0;
+        let extraTransfer = Number(txn.finance_extra_transfer) || 0;
 
         if (isFinance) {
             if (!financeCompany) {
@@ -5267,36 +5564,91 @@ router.put('/transactions/:id', async (req, res) => {
             finDownCash = finDownTransfer = finFeeCash = finFeeTransfer = 0;
             saleCash = numOr('cash_amount', wasFinance ? 0 : txn.cash_amount);
             saleTransfer = numOr('transfer_amount', wasFinance ? 0 : txn.transfer_amount);
-            // เงินที่ลูกค้ายื่นมารวมเงินทอน → เก็บเฉพาะที่ร้านได้จริง (ทอนเป็นเงินสดก่อน แบบเดียวกับตอนขาย)
-            const received = Math.round((saleCash + saleTransfer) * 100) / 100;
+            // เงินที่ลูกค้ายื่นมารวมเงินทอน → เก็บเฉพาะที่ร้านได้จริง
+            // พนักงานระบุเองว่าทอนเป็นเงินสด/เงินโอนเท่าไร (ระบบไม่เดาแทน) ผลรวมต้องเท่ากับเงินทอนพอดี
+            const r2c = (n) => Math.round(n * 100) / 100;
+            const received = r2c(saleCash + saleTransfer);
             if (received + 0.01 < newTotal) {
                 return res.status(400).json({ success: false, message: `เงินสด + เงินโอน (฿${received.toLocaleString('th-TH')}) น้อยกว่ายอดสุทธิของบิล (฿${newTotal.toLocaleString('th-TH')})` });
             }
-            const change = Math.round((received - newTotal) * 100) / 100;
-            if (change > 0) {
-                const fromCash = Math.min(saleCash, change);
-                saleCash = Math.round((saleCash - fromCash) * 100) / 100;
-                saleTransfer = Math.max(0, Math.round((saleTransfer - (change - fromCash)) * 100) / 100);
+            const change = r2c(received - newTotal);
+            if (change > 0.005) {
+                if (!has('change_cash') && !has('change_transfer')) {
+                    return res.status(400).json({ success: false, message: `ต้องทอนเงิน ${fmtBaht(change)} กรุณาระบุว่าทอนเป็นเงินสด/เงินโอนเท่าไร (ถ้ายังไม่เห็นช่องเงินทอน ให้รีเฟรชหน้า Ctrl+Shift+R)` });
+                }
+                const changeCash = r2c(numOr('change_cash', 0));
+                const changeTransfer = r2c(numOr('change_transfer', 0));
+                if (Math.abs(changeCash + changeTransfer - change) > 0.01) {
+                    return res.status(400).json({ success: false, message: `เงินทอน (สด + โอน = ${fmtBaht(changeCash + changeTransfer)}) ต้องเท่ากับ ${fmtBaht(change)}` });
+                }
+                if (changeCash > saleCash + 0.005) {
+                    return res.status(400).json({ success: false, message: `ทอนเงินสด (${fmtBaht(changeCash)}) มากกว่าเงินสดที่รับ (${fmtBaht(saleCash)})` });
+                }
+                if (changeTransfer > saleTransfer + 0.005) {
+                    return res.status(400).json({ success: false, message: `ทอนเงินโอน (${fmtBaht(changeTransfer)}) มากกว่าเงินโอนที่รับ (${fmtBaht(saleTransfer)})` });
+                }
+                saleCash = Math.max(0, r2c(saleCash - changeCash));
+                saleTransfer = Math.max(0, r2c(saleTransfer - changeTransfer));
             }
         }
 
         // ยอดจัดไฟแนนซ์ / เงินสดรับ (สูตรเดียวกับ POST /transactions และหน้าตรวจสอบออเดอร์)
         let financedAmount = 0, immediateCash = 0;
+        let immediateCashForExtra = 0; // ยอดจ่ายทันทีสำหรับคิดเพดานยอดเพิ่ม — นับเครื่องแบบเดียวกับตอนขาย (ดูด้านล่าง)
         if (isFinance) {
             const units = await ProductUnit.find({}).lean();
             const unitMap = new Map(units.map(u => [String(u._id), u.name]));
             const products = await Product.find({ _id: { $in: txn.items.map(i => i.product_id).filter(Boolean) } }).select('unit_id').lean();
             const unitOf = new Map(products.map(p => [String(p._id), unitMap.get(String(p.unit_id)) || '']));
-            const devicesTotal = txn.items.reduce((sum, it) => {
-                if (it.is_gift) return sum;
+            // ค่าเครื่องกฎเดียวกับ POST /transactions (financeDevicesTotal) — ใช้ทั้งตัวกันอุปกรณ์เสริมและยอดไฟแนนซ์
+            // (ถ้าตัวกันนับแบบ isDeviceItem สินค้าไม่มีหน่วยแต่มี IMEI จะผ่านตัวกัน แต่ไม่ถูกนับในยอดไฟแนนซ์ → เงินหาย)
+            const financeDevices = financeDevicesTotal(txn.items, unitLookup(unitOf));
+            // เปลี่ยนบิลซื้อสดเป็นจัดไฟแนนซ์ไม่ได้ถ้ามีอุปกรณ์เสริมปนอยู่ — ระบบไม่รู้ว่าเงินที่ลูกค้าจ่ายไปแล้วแบ่งเป็นดาวน์เท่าไร
+            // และเป็นค่าอุปกรณ์เท่าไร (ยอดเงินที่รับหน้าร้านเพิ่มจะหายจากบัญชี) · ต้องยกเลิกบิลแล้วขายใหม่เป็นไฟแนนซ์
+            // เปลี่ยนเป็นจัดไฟแนนซ์ได้เฉพาะบิล 1 เครื่อง (บิลไฟแนนซ์เก่าที่มีหลายเครื่องอยู่แล้วยังแก้ข้อมูลอื่นได้ตามเดิม)
+            const editDeviceCount = txn.items.reduce((n, it) => {
                 const unitName = it.product_id ? (unitOf.get(String(it.product_id)) || '') : '';
-                const isDevice = unitName === 'เครื่อง' || (!unitName && !!it.imei_sold);
-                return isDevice ? sum + (Number(it.price) || 0) * (Number(it.quantity) || 1) : sum;
+                return n + (!it.is_gift && unitName === 'เครื่อง' ? (Number(it.quantity) || 1) : 0); // นับแบบเดียวกับหน้าขาย
             }, 0);
+            if (!wasFinance && editDeviceCount > 1) {
+                return res.status(400).json({ success: false, message: `จัดไฟแนนซ์ได้ครั้งละ 1 เครื่องต่อบิล บิลนี้มี ${editDeviceCount} เครื่อง จึงเปลี่ยนเป็นจัดไฟแนนซ์ไม่ได้` });
+            }
+            if (!wasFinance && itemsSubtotal - financeDevices > 0.005) {
+                return res.status(400).json({ success: false, message: 'บิลนี้มีอุปกรณ์เสริมรวมอยู่ เปลี่ยนจากซื้อสดเป็นจัดไฟแนนซ์ไม่ได้ เพราะระบบแยกเงินที่รับหน้าร้านไม่ได้ กรุณายกเลิกบิลแล้วขายใหม่เป็นจัดไฟแนนซ์' });
+            }
             const inferredDiscount = Math.max(0, itemsSubtotal + contractFee + icloudFee - newTotal);
-            const netDevicesTotal = Math.max(0, devicesTotal - inferredDiscount);
-            financedAmount = Math.max(0, netDevicesTotal - downPayment);
+            // บิลไฟแนนซ์เก่า (ไม่มีฟิลด์ finance_extra_*) ขายตอนที่ไฟแนนซ์จ่ายค่าอุปกรณ์เสริมด้วย และไม่มียอดรับหน้าร้านเพิ่ม
+            // → คงสูตรเดิม (ยอดบิล − ดาวน์ − ค่าธรรมเนียม) ไม่งั้นแก้แค่ VAT/สมาชิกแล้วค่าอุปกรณ์หายจากลูกหนี้
+            financedAmount = (wasFinance && !hadExtra)
+                ? Math.max(0, newTotal - downPayment - contractFee - icloudFee)
+                : Math.max(0, Math.max(0, financeDevices - deviceDeduction(inferredDiscount, discount, discountDevice)) - downPayment);
             immediateCash = Math.max(0, newTotal - financedAmount);
+            immediateCashForExtra = immediateCash;
+        }
+
+        // ตรวจเงินที่รับเพิ่มซ้ำหลังแก้: ที่ควรเก็บหน้าร้านจริง = ยอดที่ต้องจ่ายทันที − ดาวน์ − ค่าธรรมเนียม
+        // พนักงานกรอกเองว่ายอดนี้รับเป็นเงินสด/เงินโอนเท่าไร (ระบบไม่เดาแทน) และผลรวมต้องเท่ากับยอดที่ควรเก็บพอดี
+        // (กติกาเดียวกับ POST /transactions) ไม่งั้น CashMovement ขยับตามยอดใหม่ แต่ยอดแยกสด/โอนไม่ตรง
+        // บิลไฟแนนซ์เก่าที่ไม่มีฟิลด์นี้ใช้สูตรเดิม จึงไม่มียอดส่วนนี้ · เปลี่ยนจากซื้อสดเป็นไฟแนนซ์ = บิลแบบใหม่
+        const usesExtra = isFinance && (hadExtra || !wasFinance);
+        if (!isFinance) {
+            extraCash = 0;
+            extraTransfer = 0;
+        } else if (usesExtra) {
+            const needExtra = Math.max(0, Math.round((immediateCashForExtra - downPayment - contractFee - icloudFee) * 100) / 100);
+            const extraSent = has('finance_extra_cash') || has('finance_extra_transfer');
+            if (extraSent) {
+                extraCash = Math.round(numOr('finance_extra_cash', 0) * 100) / 100;
+                extraTransfer = Math.round(numOr('finance_extra_transfer', 0) * 100) / 100;
+            }
+            if (Math.abs(extraCash + extraTransfer - needExtra) > 0.02) {
+                return res.status(400).json({
+                    success: false,
+                    message: extraSent
+                        ? `เงินรับหน้าร้านเพิ่ม (สด + โอน = ${fmtBaht(extraCash + extraTransfer)}) ต้องเท่ากับ ${fmtBaht(needExtra)} (ยอดบิล − ยอดไฟแนนซ์ − ดาวน์ − ค่าธรรมเนียม) กรุณากรอกช่องเงินรับหน้าร้านเพิ่มใหม่`
+                        : 'หน้านี้เป็นเวอร์ชันเก่า กรุณารีเฟรชหน้า (Ctrl+Shift+R) แล้วกรอกเงินรับหน้าร้านเพิ่มแยกสด/โอน'
+                });
+            }
         }
 
         // ---- สรุปสิ่งที่เปลี่ยน (ใช้ทั้งบันทึกประวัติและตัดสินว่าต้องอัปเดตอะไรต่อ) ----
@@ -5306,6 +5658,9 @@ router.put('/transactions/:id', async (req, res) => {
         if ((txn.vat_type || 'NO_VAT') !== vatType) changes.push(`VAT ${txn.vat_type || 'NO_VAT'} → ${vatType}`);
         const oldDiscount = txn.discount_amount != null ? Number(txn.discount_amount) : null;
         if ((oldDiscount == null ? 0 : oldDiscount) !== discount) changes.push(`ส่วนลด ${fmt(oldDiscount)} → ${fmt(discount)}`);
+        if (isFinance && (txn.discount_device != null ? Number(txn.discount_device) : null) !== discountDevice) {
+            changes.push(`ส่วนลดที่หักจากค่าเครื่อง ${txn.discount_device != null ? fmt(txn.discount_device) : 'ทั้งก้อน'} → ${discountDevice != null ? fmt(discountDevice) : 'ทั้งก้อน'}`);
+        }
         if ((Number(txn.contract_fee) || 0) !== contractFee) changes.push(`ค่าใบสัญญา ${fmt(txn.contract_fee)} → ${fmt(contractFee)}`);
         if ((Number(txn.icloud_fee) || 0) !== icloudFee) changes.push(`ค่า iCloud ${fmt(txn.icloud_fee)} → ${fmt(icloudFee)}`);
         if (oldType !== newType) changes.push(`วิธีชำระเงิน ${oldType} → ${newType}`);
@@ -5315,6 +5670,7 @@ router.put('/transactions/:id', async (req, res) => {
         if ((Number(txn.cash_amount) || 0) !== saleCash || (Number(txn.transfer_amount) || 0) !== saleTransfer) changes.push('ยอดเงินสด/เงินโอน');
         if ((Number(txn.finance_down_payment_cash) || 0) !== finDownCash || (Number(txn.finance_down_payment_transfer) || 0) !== finDownTransfer
             || (Number(txn.finance_fee_cash) || 0) !== finFeeCash || (Number(txn.finance_fee_transfer) || 0) !== finFeeTransfer) changes.push('เงินดาวน์/ค่าธรรมเนียมไฟแนนซ์');
+        if ((Number(txn.finance_extra_cash) || 0) !== extraCash || (Number(txn.finance_extra_transfer) || 0) !== extraTransfer) changes.push('เงินที่รับหน้าร้านเพิ่ม (ปรับตามยอดใหม่)');
         if (changes.length === 0) {
             return res.status(200).json({ success: true, message: 'ไม่มีข้อมูลที่เปลี่ยนแปลง', data: txn });
         }
@@ -5323,7 +5679,9 @@ router.put('/transactions/:id', async (req, res) => {
         const before = {
             member_id: txn.member_id || null, vat_type: txn.vat_type || 'NO_VAT', discount_amount: oldDiscount,
             contract_fee: txn.contract_fee, icloud_fee: txn.icloud_fee, total_amount: oldTotal, payment_type: oldType,
-            cash_amount: txn.cash_amount, transfer_amount: txn.transfer_amount, finance_company: txn.finance_company || ''
+            cash_amount: txn.cash_amount, transfer_amount: txn.transfer_amount, finance_company: txn.finance_company || '',
+            finance_extra_cash: txn.finance_extra_cash != null ? txn.finance_extra_cash : null,
+            finance_extra_transfer: txn.finance_extra_transfer != null ? txn.finance_extra_transfer : null
         };
         const typeChanged = oldType !== newType;
         const companyChangedAny = String(txn.finance_company || '') !== financeCompany;
@@ -5332,6 +5690,7 @@ router.put('/transactions/:id', async (req, res) => {
         txn.vat_type = vatType;
         txn.vat_amount = vatAmount;
         txn.discount_amount = discount;
+        txn.discount_device = (isFinance && discountDevice != null) ? discountDevice : undefined;
         txn.contract_fee = contractFee;
         txn.icloud_fee = icloudFee;
         txn.total_amount = newTotal;
@@ -5347,6 +5706,13 @@ router.put('/transactions/:id', async (req, res) => {
         txn.finance_down_payment_transfer = finDownTransfer;
         txn.finance_fee_cash = finFeeCash;
         txn.finance_fee_transfer = finFeeTransfer;
+        if (usesExtra) {
+            txn.finance_extra_cash = extraCash;
+            txn.finance_extra_transfer = extraTransfer;
+        } else if (!isFinance) {
+            txn.finance_extra_cash = undefined; // ไม่ใช่บิลไฟแนนซ์แล้ว — เอายอดส่วนนี้ออก
+            txn.finance_extra_transfer = undefined;
+        }
         if (!isFinance) {
             txn.commission_snapshot = null;
         } else if (typeChanged || companyChangedAny || !txn.commission_snapshot) {
@@ -5384,7 +5750,8 @@ router.put('/transactions/:id', async (req, res) => {
                     receivable.down_payment = downPayment;
                     receivable.contract_fee = contractFee;
                     receivable.icloud_fee = icloudFee;
-                    await receivable.save(); // financed_amount คำนวณใหม่ใน pre('validate')
+                    receivable.financed_amount = financedAmount; // ยอดที่ไฟแนนซ์จ่ายจริง (ไม่รวมเงินรับหน้าร้านเพิ่ม เช่น ค่าอุปกรณ์เสริม)
+                    await receivable.save();
                 } else {
                     await new FinanceReceivable({
                         transaction_id: txn._id,
@@ -5430,7 +5797,7 @@ router.put('/transactions/:id', async (req, res) => {
         await logActivity(req, 'UPDATE', 'POS',
             `แก้ไขบิลขาย ${txn.receipt_number}: ${changes.join(', ')} · เหตุผล: ${reason}`,
             txn.receipt_number, txn._id,
-            { reason, changes, before, after: { member_id: newMemberId, vat_type: vatType, vat_amount: vatAmount, discount_amount: discount, contract_fee: contractFee, icloud_fee: icloudFee, total_amount: newTotal, payment_type: newType, cash_amount: saleCash, transfer_amount: saleTransfer, finance_company: financeCompany } });
+            { reason, changes, before, after: { member_id: newMemberId, vat_type: vatType, vat_amount: vatAmount, discount_amount: discount, contract_fee: contractFee, icloud_fee: icloudFee, total_amount: newTotal, payment_type: newType, cash_amount: saleCash, transfer_amount: saleTransfer, finance_company: financeCompany, finance_extra_cash: usesExtra ? extraCash : null, finance_extra_transfer: usesExtra ? extraTransfer : null } });
         if (warnings.length) {
             await logActivity(req, 'UPDATE', 'POS', `แก้ไขบิล ${txn.receipt_number} แล้ว แต่${warnings.join(', ')}`, txn.receipt_number, txn._id);
         }
@@ -5660,11 +6027,11 @@ router.get('/sales/daily-summary', async (req, res) => {
                 const down = Number(txn.down_payment) || 0;
                 const fees = (Number(txn.contract_fee) || 0) + (Number(txn.icloud_fee) || 0);
                 financeDownpayment += down;
-                // บิลที่ไม่ได้บันทึกว่าดาวน์จ่ายด้วยอะไร ถือเป็นเงินสดตามเดิม
-                const noSplit = !(Number(txn.finance_down_payment_cash) || Number(txn.finance_down_payment_transfer));
-                const fin = (noSplit && down > 0) ? { cash: down + fees, transfer: 0 } : splitFinanceReceived(txn, down + fees);
-                cashReceived += fin.cash;
-                transferReceived += fin.transfer;
+                // กติกาบิลเก่าที่ไม่ได้บันทึกว่าดาวน์จ่ายด้วยอะไร (ถือเป็นเงินสด) อยู่ใน splitFinanceReceived ที่เดียว
+                const fin = splitFinanceReceived(txn, down + fees);
+                // + เงินที่รับหน้าร้านเกินดาวน์/ค่าธรรมเนียม (เช่น ค่าอุปกรณ์เสริมในบิลไฟแนนซ์)
+                cashReceived += fin.cash + (Number(txn.finance_extra_cash) || 0);
+                transferReceived += fin.transfer + (Number(txn.finance_extra_transfer) || 0);
             } else {
                 // cash_amount คือเงินสดที่หักเงินทอนแล้ว · บิลเก่าที่ไม่มีทั้งยอดสดและยอดโอน ใช้ยอดบิลเว้นแต่ระบุว่าโอน
                 const cash = Number(txn.cash_amount) || 0;
@@ -7802,7 +8169,9 @@ router.get('/accounting/profit-loss', async (req, res) => {
         posTxns.forEach(t => {
             const rec = recMap[t._id.toString()];
             if (t.payment_type === 'จัดไฟแนนซ์' || t.payment_method === 'จัดไฟแนนซ์') {
-                const immediateCash = (t.down_payment || 0) + (t.icloud_fee || 0) + (t.contract_fee || 0);
+                // + เงินที่รับหน้าร้านเพิ่ม (เช่น ค่าอุปกรณ์เสริมในบิลไฟแนนซ์) ให้เท่ากับหน้าสรุปรายวันและยอดเงินเข้าในบัญชี
+                const immediateCash = (t.down_payment || 0) + (t.icloud_fee || 0) + (t.contract_fee || 0)
+                    + (t.finance_extra_cash || 0) + (t.finance_extra_transfer || 0);
                 const isSettledInPeriod = rec && (rec.status === 'ชำระแล้ว' || rec.status === 'ได้รับเงินครบแล้ว') && rec.settled_at && rec.settled_at <= end;
 
                 if (isSettledInPeriod) {
@@ -9588,6 +9957,8 @@ router.put('/deposits/:id/complete', async (req, res) => {
             return res.status(409).json({ success: false, message: 'สต็อกเพิ่งมีการเปลี่ยนแปลง (IMEI/จำนวนถูกตัดไปแล้ว) กรุณาตรวจสอบแล้วลองใหม่' });
         }
 
+        const depositUnitDoc = product.unit_id ? (await mdCache.get()).maps.productUnits.get(String(product.unit_id)) : null;
+        const depositUnitName = depositUnitDoc ? depositUnitDoc.name : '';
         const transaction = new Transaction({
             receipt_number,
             branch_id: deposit.branch_id,
@@ -9602,7 +9973,8 @@ router.put('/deposits/:id/complete', async (req, res) => {
                 cost_price: Number(product.cost_price) || 0, // ราคาทุน ณ วันขาย (ต้นทุนขายในบัญชี)
                 warranty_period: period,
                 warranty_expiry: expiry,
-                is_gift: false
+                is_gift: false,
+                is_device: depositUnitName === 'เครื่อง' // เป็นเครื่องไหม ณ วันขาย
             }],
             total_amount: deposit.product_price,
             payment_type: 'ซื้อสด',

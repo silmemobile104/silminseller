@@ -550,12 +550,63 @@
                             <p id="order-detail-device-price-hint" class="text-[11px] text-body-muted hidden"></p>
                         </div>
                         <div id="order-detail-down-input-wrap" class="space-y-2">
-                            <label for="order-detail-down-input"
-                                class="text-ink font-medium flex items-center gap-2 text-xs">
-                                <i class="fa-solid fa-hand-holding-dollar text-ink"></i> ราคาดาวน์
-                            </label>
-                            <input type="number" id="order-detail-down-input" inputmode="numeric" min="0" step="1"
-                                class="w-full px-4 py-2.5 rounded-xl bg-field border border-line-strong text-ink focus:border-accent-ink focus:outline-none transition-all text-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                            <div class="grid grid-cols-2 gap-3">
+                                <div class="space-y-2">
+                                    <label for="order-detail-down-cash-input"
+                                        class="text-ink font-medium flex items-center gap-2 text-xs">
+                                        <i class="fa-solid fa-hand-holding-dollar text-ink"></i> ดาวน์ — เงินสด
+                                    </label>
+                                    <input type="number" id="order-detail-down-cash-input" inputmode="decimal" min="0" step="0.01"
+                                        class="w-full px-4 py-2.5 rounded-xl bg-field border border-line-strong text-ink focus:border-accent-ink focus:outline-none transition-all text-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                                </div>
+                                <div class="space-y-2">
+                                    <label for="order-detail-down-transfer-input"
+                                        class="text-ink font-medium flex items-center gap-2 text-xs">
+                                        <i class="fa-solid fa-hand-holding-dollar text-ink"></i> ดาวน์ — เงินโอน
+                                    </label>
+                                    <input type="number" id="order-detail-down-transfer-input" inputmode="decimal" min="0" step="0.01"
+                                        class="w-full px-4 py-2.5 rounded-xl bg-field border border-line-strong text-ink focus:border-accent-ink focus:outline-none transition-all text-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                                </div>
+                            </div>
+                            <p class="text-[11px] text-body-muted">ราคาดาวน์รวม <span id="order-detail-down-sum" class="font-mono">฿0.00</span></p>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div class="space-y-2">
+                                    <label for="order-detail-fee-cash-input"
+                                        class="text-ink font-medium flex items-center gap-2 text-xs">
+                                        <i class="fa-solid fa-file-signature text-ink"></i> ค่าธรรมเนียม — สด
+                                    </label>
+                                    <input type="number" id="order-detail-fee-cash-input" inputmode="decimal" min="0" step="0.01"
+                                        class="w-full px-4 py-2.5 rounded-xl bg-field border border-line-strong text-ink focus:border-accent-ink focus:outline-none transition-all text-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                                </div>
+                                <div class="space-y-2">
+                                    <label for="order-detail-fee-transfer-input"
+                                        class="text-ink font-medium flex items-center gap-2 text-xs">
+                                        <i class="fa-solid fa-file-signature text-ink"></i> ค่าธรรมเนียม — โอน
+                                    </label>
+                                    <input type="number" id="order-detail-fee-transfer-input" inputmode="decimal" min="0" step="0.01"
+                                        class="w-full px-4 py-2.5 rounded-xl bg-field border border-line-strong text-ink focus:border-accent-ink focus:outline-none transition-all text-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                                </div>
+                                <p class="col-span-2 text-[11px] text-body-muted">ค่าใบสัญญา + ค่าระบบ รวม <span id="order-detail-fee-total" class="font-mono">฿0.00</span> — สด + โอน ต้องเท่ากับยอดนี้</p>
+                            </div>
+                            <div id="order-detail-extra-input-wrap" class="grid grid-cols-2 gap-3">
+                                <div class="space-y-2">
+                                    <label for="order-detail-extra-cash-input"
+                                        class="text-ink font-medium flex items-center gap-2 text-xs">
+                                        <i class="fa-solid fa-hand-holding-dollar text-ink"></i> รับหน้าร้านเพิ่ม — สด
+                                    </label>
+                                    <input type="number" id="order-detail-extra-cash-input" inputmode="decimal" min="0" step="0.01"
+                                        class="w-full px-4 py-2.5 rounded-xl bg-field border border-line-strong text-ink focus:border-accent-ink focus:outline-none transition-all text-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                                </div>
+                                <div class="space-y-2">
+                                    <label for="order-detail-extra-transfer-input"
+                                        class="text-ink font-medium flex items-center gap-2 text-xs">
+                                        <i class="fa-solid fa-hand-holding-dollar text-ink"></i> รับหน้าร้านเพิ่ม — โอน
+                                    </label>
+                                    <input type="number" id="order-detail-extra-transfer-input" inputmode="decimal" min="0" step="0.01"
+                                        class="w-full px-4 py-2.5 rounded-xl bg-field border border-line-strong text-ink focus:border-accent-ink focus:outline-none transition-all text-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                                </div>
+                                <p class="col-span-2 text-[11px] text-body-muted">เงินที่รับหน้าร้านเกินดาวน์ + ค่าธรรมเนียม (เช่น ค่าอุปกรณ์เสริม) — แก้ราคา/ดาวน์แล้วยอดนี้เปลี่ยน ระบบจะแจ้งยอดที่ถูกต้องตอนบันทึก</p>
+                            </div>
                         </div>
                     </div>
 

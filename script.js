@@ -173,7 +173,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // โหลดสคริปต์เฉพาะหน้า (js/page-<name>.js) แบบ dynamic ครั้งเดียว แล้ว cache ไว้
     // PAGE_SCRIPT_VERSION: บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน js/ เพื่อไม่ให้เบราว์เซอร์ใช้ของเก่าที่ cache ไว้
-    const PAGE_SCRIPT_VERSION = 'apple_active_v418';
+    const PAGE_SCRIPT_VERSION = 'apple_active_v426';
     const __loadedPageScripts = {};
     function loadPageScript(name) {
         if (__loadedPageScripts[name]) return __loadedPageScripts[name];
@@ -279,7 +279,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
     // ไม่ได้รอ init function ถ้า HTML ยังไม่ถูกแทรกเข้า DOM ก่อน ตัวแปรที่ query ไว้จะเป็น null ถาวร
     // ชื่อ name ต้องตรงกับชื่อที่ใช้ใน loadPageScript — ไฟล์เดียวอาจมีหลาย <div id="view-XXX"> รวมกัน
     // ถ้าหน้านั้นถูก share โดยสคริปต์เดียวกันหลาย view (ดูตาราง mapping ในแผน)
-    const VIEW_FRAGMENT_VERSION = 'v302'; // บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน views/
+    const VIEW_FRAGMENT_VERSION = 'v304'; // บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน views/
     const __loadedPageViews = {};
     function loadPageView(name) {
         if (__loadedPageViews[name]) return __loadedPageViews[name];
@@ -4564,6 +4564,26 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
 
     const posDiscount = document.getElementById('modal-pos-discount');
     const paymentMethod = document.getElementById('modal-pos-payment-method');
+    // ส่วนลดที่หักจากค่าเครื่อง (บิลจัดไฟแนนซ์ที่มีอุปกรณ์เสริม) — พนักงานระบุเอง ที่เหลือหักจากอุปกรณ์เสริม
+    const posDiscountDevice = document.getElementById('modal-pos-discount-device');
+    const posHasAccessories = () => cart.some(it => !it.is_gift && it.unit_name !== 'เครื่อง');
+    const posNeedsDiscountSplit = (discount) =>
+        !!paymentMethod && paymentMethod.value === 'จัดไฟแนนซ์' && discount > 0 && posHasAccessories();
+    // ช่องว่าง = หักจากค่าเครื่องทั้งหมด (แบบเดิม) · ไม่มีอุปกรณ์เสริม = ส่วนลดทั้งก้อนเป็นของเครื่อง
+    const getPosDiscountOnDevice = (discount) => {
+        if (!posNeedsDiscountSplit(discount) || !posDiscountDevice || posDiscountDevice.value === '') return discount;
+        return Math.min(discount, Math.max(0, parseFloat(posDiscountDevice.value) || 0));
+    };
+    const syncPosDiscountSplit = (discount) => {
+        const wrap = document.getElementById('modal-pos-discount-device-wrap');
+        const show = posNeedsDiscountSplit(discount);
+        if (wrap) wrap.classList.toggle('hidden', !show);
+        const hint = document.getElementById('modal-pos-discount-device-hint');
+        if (hint && show) {
+            const onDevice = getPosDiscountOnDevice(discount);
+            hint.textContent = `หักจากค่าเครื่อง ฿${onDevice.toLocaleString(undefined, { minimumFractionDigits: 2 })} · หักจากอุปกรณ์เสริม ฿${(discount - onDevice).toLocaleString(undefined, { minimumFractionDigits: 2 })}`;
+        }
+    };
     // Split payment controls selectors
     const blockBuyCashDetails = document.getElementById('block-buy-cash-details');
     const blockFinanceDetails = document.getElementById('block-finance-details');
@@ -6513,6 +6533,11 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
         // การตรวจสอบราคาต่ำกว่าทุนจริงๆ ทำตอนกดปุ่มใน checkoutNow() แทน (ดู badge สีแดงที่รายการสินค้าด้านบนประกอบ)
     };
 
+    // จำนวนเครื่องในตะกร้า (ไม่นับของแถม) — บิลจัดไฟแนนซ์ 1 บิล = 1 เครื่อง = 1 สัญญา (เซิร์ฟเวอร์ตรวจซ้ำ)
+    const countFinanceDevices = () => cart
+        .filter(item => item.unit_name === 'เครื่อง' && !item.is_gift)
+        .reduce((n, item) => n + (Number(item.quantity) || 1), 0);
+
     const updateFinancingAmount = () => {
         const financingInput = document.getElementById('modal-finance-financing-amount');
         if (!financingInput) return;
@@ -6522,8 +6547,8 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
         const devicesTotal = cart.filter(item => item.unit_name === 'เครื่อง').reduce((sum, item) => sum + item.subtotal, 0);
         const totalDown = parseFloat(modalFinanceDownTotal ? modalFinanceDownTotal.value : 0) || 0;
 
-        // ยอดจัด = ราคาเครื่อง - ส่วนลด - เงินมัดจำ (ดาวน์ก้อนแรก) - เงินดาวน์เพิ่ม (totalDown)
-        const netDevicesTotal = Math.max(0, devicesTotal - discount - depositVal);
+        // ยอดจัด = ราคาเครื่อง - ส่วนลดส่วนของเครื่อง - เงินมัดจำ (ดาวน์ก้อนแรก) - เงินดาวน์เพิ่ม (totalDown)
+        const netDevicesTotal = Math.max(0, devicesTotal - getPosDiscountOnDevice(discount) - depositVal);
         const financingAmount = Math.max(0, netDevicesTotal - totalDown);
 
         financingInput.value = financingAmount.toLocaleString(undefined, { minimumFractionDigits: 2 });
@@ -6599,6 +6624,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
 
         // ให้สรุปยอดในตะกร้าด้านข้างเดินตามส่วนลดที่กรอกในหน้าจ่ายเงินทันที
         if (typeof updateCartTotals === 'function') updateCartTotals();
+        syncPosDiscountSplit(discount);
 
         // Update Finance Summary Breakdown Row in Ledger
         const modalFinanceSummaryRow = document.getElementById('modal-finance-summary-row');
@@ -6609,17 +6635,27 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
                 modalFinanceSummaryRow.classList.add('flex');
 
                 const devicesTotal = cart.filter(item => item.unit_name === 'เครื่อง').reduce((sum, item) => sum + item.subtotal, 0);
-                const netDevicesTotal = Math.max(0, devicesTotal - discount - depositVal);
+                const discountOnDevice = getPosDiscountOnDevice(discount);
+                const netDevicesTotal = Math.max(0, devicesTotal - discountOnDevice - depositVal);
                 const totalDown = parseFloat(modalFinanceDownTotal ? modalFinanceDownTotal.value : 0) || 0;
                 const financingAmount = Math.max(0, netDevicesTotal - totalDown);
+                // อุปกรณ์เสริม = ยอดสินค้าหลังส่วนลด/มัดจำ − ส่วนตัวเครื่อง (ส่วนลดแบ่งตามที่พนักงานระบุ สูตรเดียวกับยอดจัด)
+                const accessoriesNet = Math.max(0, Math.max(0, subtotal - discount - depositVal) - netDevicesTotal);
 
-                // ยอดที่ต้องรับเงินเพิ่มหน้าร้าน = ยอดเงินดาวน์เพิ่ม + ค่าบริการสัญญา + ค่า iCloud (เนื่องจากค่ามัดจำจ่ายไปก่อนหน้านี้แล้ว)
-                const totalUpfrontToCollect = Math.max(0, totalDown + contractFee + icloudFee);
+                // ยอดที่ต้องรับหน้าร้าน = ยอดสุทธิ − ยอดที่ไฟแนนซ์จ่าย (= ดาวน์ + อุปกรณ์เสริม + ค่าธรรมเนียม) สูตรเดียวกับตอนกดชำระเงิน
+                const totalUpfrontToCollect = Math.max(0, grandTotal - financingAmount);
 
                 const summaryAmountEl = document.getElementById('modal-finance-summary-amount');
                 const summaryDownEl = document.getElementById('modal-finance-summary-down');
                 const summaryUpfrontEl = document.getElementById('modal-finance-summary-upfront');
+                const summaryDeviceEl = document.getElementById('modal-finance-summary-device');
+                const accessoryBox = document.getElementById('modal-finance-summary-accessory-box');
+                const summaryAccessoryEl = document.getElementById('modal-finance-summary-accessory');
 
+                // ค่าเครื่องหลังส่วนลด (ยังไม่หักมัดจำ) = ลูกค้าดาวน์ (รวมมัดจำ) + ไฟแนนซ์จ่าย ในกล่องเดียวกัน
+                if (summaryDeviceEl) summaryDeviceEl.textContent = `฿${Math.max(0, devicesTotal - discountOnDevice).toLocaleString(undefined, { minimumFractionDigits: 2 })}`;
+                if (accessoryBox) accessoryBox.classList.toggle('hidden', accessoriesNet <= 0);
+                if (summaryAccessoryEl) summaryAccessoryEl.textContent = `฿${accessoriesNet.toLocaleString(undefined, { minimumFractionDigits: 2 })}`;
                 if (summaryAmountEl) summaryAmountEl.textContent = `฿${financingAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })}`;
                 if (summaryDownEl) summaryDownEl.textContent = `฿${(totalDown + depositVal).toLocaleString(undefined, { minimumFractionDigits: 2 })}`; // แสดงเงินดาวน์รวม = ดาวน์เพิ่ม + มัดจำ
                 if (summaryUpfrontEl) summaryUpfrontEl.textContent = `฿${totalUpfrontToCollect.toLocaleString(undefined, { minimumFractionDigits: 2 })}`;
@@ -6734,6 +6770,12 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
         });
     });
 
+    if (posDiscountDevice) {
+        posDiscountDevice.addEventListener('input', () => {
+            updateModalTotals();
+            if (typeof updateFinanceDownPaymentLabel === 'function') updateFinanceDownPaymentLabel();
+        });
+    }
     if (posDiscount) {
         posDiscount.addEventListener('input', () => {
             const raw = parseFloat(posDiscount.value) || 0;
@@ -7053,7 +7095,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
         const grandTotal = Math.max(0, subtotal - discount + contractFee + icloudFee);
 
         const devicesTotal = cart.filter(item => item.unit_name === 'เครื่อง').reduce((sum, item) => sum + item.subtotal, 0);
-        const netDevicesTotal = Math.max(0, devicesTotal - discount);
+        const netDevicesTotal = Math.max(0, devicesTotal - getPosDiscountOnDevice(discount));
         const totalDown = parseFloat(modalFinanceDownTotal ? modalFinanceDownTotal.value : 0) || 0;
         const financingAmount = Math.max(0, netDevicesTotal - totalDown);
 
@@ -7153,8 +7195,11 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
 
             if (selectedVal === 'จัดไฟแนนซ์') {
                 const hasDevice = cart.some(item => item.unit_name === 'เครื่อง');
-                if (!hasDevice) {
-                    showToast('ไม่สามารถจัดไฟแนนซ์ได้ เนื่องจากไม่มีสินค้าที่เป็นเครื่องในตะกร้า', 'error');
+                const deviceCount = countFinanceDevices();
+                if (!hasDevice || deviceCount > 1) {
+                    showToast(!hasDevice
+                        ? 'ไม่สามารถจัดไฟแนนซ์ได้ เนื่องจากไม่มีสินค้าที่เป็นเครื่องในตะกร้า'
+                        : `จัดไฟแนนซ์ได้ครั้งละ 1 เครื่องต่อบิล (ตะกร้านี้มี ${deviceCount} เครื่อง) กรุณาแยกขายทีละบิล`, 'error');
                     paymentMethod.value = 'ซื้อสด';
                     if (blockBuyCashDetails) blockBuyCashDetails.classList.remove('hidden');
                     if (blockFinanceDetails) blockFinanceDetails.classList.add('hidden');
@@ -7297,7 +7342,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
 
         // Reset ALL inputs in modal
         clearPosInlineErrors();
-        if (posDiscount) posDiscount.value = '';
+        if (posDiscount) posDiscount.value = ''; if (posDiscountDevice) posDiscountDevice.value = '';
         resetPosVat();
 
         // Buy Cash detail resets
@@ -7352,6 +7397,8 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
         setPosDepositSectionVisible(false); // เปิดใหม่ทุกครั้งเริ่มจากไม่มีมัดจำ (ถ้ามาจากหน้ามัดจำ จะถูกใส่ใหม่ด้านล่าง)
 
         // Render cart summary items with editable unit prices
+        // แยกเป็นฟังก์ชันเพื่อวาดรายการใหม่หลังลบสินค้าในหน้าชำระเงิน โดยไม่ล้างข้อมูลอื่นที่กรอกไว้ (สมาชิก/วิธีชำระ/มัดจำ)
+        const renderConfirmPriceList = () => {
         if (confirmPriceList) {
             confirmPriceList.innerHTML = '';
             // สาขาต้องอ่านจากตัวสินค้าในตะกร้าแต่ละชิ้น (item.branch_name) ไม่ใช่สาขาของผู้ล็อกอิน
@@ -7381,7 +7428,13 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
                         <i class="fa-solid ${item._isDevice ? 'fa-mobile-screen' : 'fa-box'} text-5xl" style="color:${swatchIconColor}"></i>
                     </div>
                     <div class="flex-1 min-w-0 flex flex-col py-1 pr-2">
-                        <h4 class="font-semibold text-ink text-[17px] leading-snug tracking-tight">${escHtml(item.product_name)}</h4>
+                        <div class="flex items-start justify-between gap-2">
+                            <h4 class="font-semibold text-ink text-[17px] leading-snug tracking-tight">${escHtml(item.product_name)}</h4>
+                            <button type="button" data-index="${index}" aria-label="ลบ ${escapeAttr(item.product_name || 'สินค้า')} ออกจากตะกร้า" title="ลบออกจากตะกร้า"
+                                class="modal-item-remove w-8 h-8 rounded-full bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors flex items-center justify-center cursor-pointer flex-shrink-0">
+                                <i class="fa-solid fa-trash-can text-xs"></i>
+                            </button>
+                        </div>
                         <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-body-muted">
                             <span>คงเหลือ ${stockText}</span>
                             <span aria-hidden="true">·</span>
@@ -7569,7 +7622,35 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
                     renderCart(); // Synchronize with background cart
                 });
             });
+
+            // ปุ่มลบสินค้าออกจากตะกร้า (ในหน้าชำระเงิน)
+            confirmPriceList.querySelectorAll('.modal-item-remove').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const idx = parseInt(e.currentTarget.dataset.index);
+                    const removed = cart[idx];
+                    if (!removed) return;
+                    cart.splice(idx, 1);
+                    renderCart();
+                    if (cart.length === 0) {
+                        closeCheckoutModal();
+                        showToast('ลบสินค้าออกหมดแล้ว ตะกร้าว่าง', 'info');
+                        return;
+                    }
+                    // มัดจำที่ผูกกับเครื่องที่ถูกลบ ต้องเอาออกด้วย ไม่งั้นส่วนลดมัดจำค้างอยู่ในบิลที่ไม่มีเครื่องนั้นแล้ว
+                    if (posAppliedDeposit && posAppliedDeposit.auto_imei && removed.imei_sold === posAppliedDeposit.auto_imei && btnRemoveAppliedDeposit) {
+                        btnRemoveAppliedDeposit.click();
+                    }
+                    renderConfirmPriceList();
+                    // เลือกจัดไฟแนนซ์อยู่แต่ไม่มีเครื่องเหลือ → ตัวตรวจในตัวเลือกวิธีชำระจะสลับกลับเป็นซื้อสดให้เอง
+                    if (paymentMethod && paymentMethod.value === 'จัดไฟแนนซ์' && !cart.some(it => it.unit_name === 'เครื่อง')) {
+                        paymentMethod.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+                    updateModalTotals();
+                });
+            });
         }
+        };
+        renderConfirmPriceList();
 
         // มาจากปุ่ม "เปลี่ยนเป็นอุปกรณ์เสริม" ในหน้ามัดจำ: ใส่ใบมัดจำนั้นให้เลย (พนักงานกดเอาออกได้ด้วยปุ่มเดิม)
         // ใช้แค่ครั้งเดียวและหมดอายุใน 30 นาที กันไปติดบิลของลูกค้าคนอื่นที่มาทีหลัง
@@ -7625,6 +7706,8 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
         let instMonths = 0;
         let downCash = 0;
         let downTrans = 0;
+        let extraCash = 0;  // บิลไฟแนนซ์: เงินที่รับหน้าร้านเกินดาวน์ + ค่าธรรมเนียม (เงินสด)
+        let extraTrans = 0; // เช่นเดียวกัน (เงินโอน)
         let feeCash = 0;
         let feeTrans = 0;
 
@@ -7644,7 +7727,13 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
                 return;
             }
         } else if (selectedPayment === 'จัดไฟแนนซ์') {
-            const belowCostItem = cart.find(item => !item.is_gift && item.unit_name === 'เครื่อง' && item.price < (item.cost_price || 0));
+            // เปลี่ยนตะกร้าหลังเลือกไฟแนนซ์แล้วก็ยังต้องไม่เกิน 1 เครื่อง
+            const financeDeviceCount = countFinanceDevices();
+            if (financeDeviceCount > 1) {
+                showToast(`จัดไฟแนนซ์ได้ครั้งละ 1 เครื่องต่อบิล (ตะกร้านี้มี ${financeDeviceCount} เครื่อง) กรุณาแยกขายทีละบิล`, 'error');
+                return;
+            }
+            const belowCostItem =cart.find(item => !item.is_gift && item.unit_name === 'เครื่อง' && item.price < (item.cost_price || 0));
             if (belowCostItem) {
                 showToast(`ผิดพลาด: ราคาขายจัดไฟแนนซ์ของ "${belowCostItem.product_name}" ต่ำกว่าราคาทุนของสินค้า กรุณาแก้ไขราคาก่อนทำรายการ`, 'error');
                 return;
@@ -7678,7 +7767,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
             const grandTotalChk = Math.max(0, subtotalChk - discountChk - depositChk + contractFeeChk + icloudFeeChk);
 
             const devicesTotalChk = cart.filter(item => item.unit_name === 'เครื่อง').reduce((sum, item) => sum + item.subtotal, 0);
-            const netDevicesTotalChk = Math.max(0, devicesTotalChk - discountChk - depositChk);
+            const netDevicesTotalChk = Math.max(0, devicesTotalChk - getPosDiscountOnDevice(discountChk) - depositChk);
             const financingAmountChk = Math.max(0, netDevicesTotalChk - downTotal);
             const totalUpfrontToCollect = Math.max(0, grandTotalChk - financingAmountChk);
 
@@ -7690,10 +7779,11 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
                 return;
             }
 
-            // Deduct change from enteredCash
-            const change = actualReceived - totalUpfrontToCollect;
-            const netCash = enteredCash - change;
-            const netTransfer = enteredTrans;
+            // หักเงินทอนจากเงินสดก่อน ถ้าเงินสดที่ยื่นมาไม่พอทอน ส่วนที่เหลือหักจากเงินโอน (หลักเดียวกับเซิร์ฟเวอร์ตอนซื้อสด)
+            const change = Math.max(0, actualReceived - totalUpfrontToCollect);
+            const changeFromCash = Math.min(enteredCash, change);
+            const netCash = enteredCash - changeFromCash;
+            const netTransfer = Math.max(0, enteredTrans - (change - changeFromCash));
 
             // ค่าใบสัญญา + ค่าระบบ: ผู้ขายกรอกเป็นเงินสด/เงินโอนแยกช่องเองในฟอร์มค่าบริการเพิ่มเติม (ยอดค่านั้น = สองช่องรวมกัน)
             // หน้าตรวจสอบออเดอร์ใช้คู่นี้แสดง "รูปแบบการชำระเงินของลูกค้า" ให้เท่ากับเงินรับรวม
@@ -7719,6 +7809,11 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
             // Split into down_payment cash vs transfer: เงินสดสุทธิหลังหักค่าธรรมเนียมที่รับเป็นเงินสด เหลือเท่าไรนับเป็นดาวน์เงินสดก่อน ที่ขาดเป็นเงินโอน
             downCash = Math.min(downTotal, Math.max(0, netCash - feeCash));
             downTrans = downTotal - downCash;
+
+            // เงินที่รับหน้าร้านเกินดาวน์ + ค่าธรรมเนียม (เช่น ค่าอุปกรณ์เสริมในบิลไฟแนนซ์) — ส่งเป็น finance_extra_cash / finance_extra_transfer
+            // ไม่งั้นเงินก้อนนี้ไม่ถูกบันทึกที่ไหนเลย ยอดเงินเข้าในบัญชีจะขาดไปเท่ากับค่าอุปกรณ์
+            extraCash = Math.max(0, Math.round((netCash - feeCash - downCash) * 100) / 100);
+            extraTrans = Math.max(0, Math.round((netTransfer - feeTrans - downTrans) * 100) / 100);
         }
 
         // ทุกบิลต้องเลือกประเภทและแนบรูปหลักฐานอย่างน้อย 1 รูป (ฝั่งเซิร์ฟเวอร์ตรวจซ้ำอีกชั้น)
@@ -7755,6 +7850,8 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
                 applied_deposit_id: appliedDepositId ? (appliedDepositId.value || null) : null,
                 applied_deposit_amount: depositVal,
                 discount_amount: discount,
+                // ส่วนลดที่หักจากค่าเครื่อง — ส่งเฉพาะบิลไฟแนนซ์ที่มีอุปกรณ์เสริม (ไม่ส่ง = ทั้งก้อนเป็นของเครื่อง)
+                discount_device: posNeedsDiscountSplit(discount) ? getPosDiscountOnDevice(discount) : undefined,
                 vat_type: getPosVatType(),
                 vat_amount: calcPosVatAmount(getPosVatType(), total),
                 items: cart.map(item => ({
@@ -7763,6 +7860,8 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
                     imei_sold: item.imei_sold || '',
                     quantity: item.quantity,
                     price: item.price,
+                    // ของแถม — เซิร์ฟเวอร์ไม่นับเป็นเครื่องไฟแนนซ์ และเก็บลงบิล
+                    is_gift: !!item.is_gift,
                     warranty_period: item.warranty_period || ((item._isDevice || item.imei_sold) ? '1 เดือน' : 'ไม่มีประกัน')
                 })),
                 total_amount: total,
@@ -7780,6 +7879,8 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
                 finance_down_payment_transfer: downTrans,
                 finance_fee_cash: feeCash,
                 finance_fee_transfer: feeTrans,
+                finance_extra_cash: extraCash,
+                finance_extra_transfer: extraTrans,
                 contract_fee: contractFee,
                 icloud_fee: icloudFee,
                 payment_proof_photos: posProofPhotos,
@@ -7808,7 +7909,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
                 // Reset state and layouts
                 if (paymentMethod) paymentMethod.value = 'ซื้อสด';
                 if (typeof syncPaymentToggleUI === 'function') syncPaymentToggleUI();
-                if (posDiscount) posDiscount.value = '';
+                if (posDiscount) posDiscount.value = ''; if (posDiscountDevice) posDiscountDevice.value = '';
                 resetPosVat();
                 if (modalCashAmount) modalCashAmount.value = '';
                 if (modalTransferAmount) modalTransferAmount.value = '';

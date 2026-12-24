@@ -543,7 +543,10 @@ const transactionSchema = new mongoose.Schema({
         stock_mode: { type: String, enum: ['imei', 'qty'] },
         warranty_period: { type: String }, // ระยะเวลาประกัน (เช่น "1 เดือน", "1 ปี")
         warranty_expiry: { type: Date }, // วันหมดอายุประกัน
-        is_gift: { type: Boolean, default: false } // เป็นของแถม
+        is_gift: { type: Boolean, default: false }, // เป็นของแถม
+        // เป็น "เครื่อง" ไหม ณ วันขาย (หน่วย "เครื่อง" และไม่ใช่ของแถม) — แก้บิลทีหลังใช้ค่านี้ ไม่ต้องเดาจากหน่วย/IMEI ปัจจุบัน
+        // ตั้งใจไม่ใส่ default: บิลเก่าไม่มีฟิลด์นี้ = ใช้กฎเดิม (หน่วย หรือ ไม่มีหน่วย + มี IMEI)
+        is_device: { type: Boolean }
     }],
     total_amount: { type: Number, required: true }, // ยอดรวมทั้งหมด
     payment_method: { type: String, required: true }, // วิธีชำระเงิน: ซื้อสด, จัดไฟแนนซ์ (และ legacy: เงินสด, โอนเงิน)
@@ -563,12 +566,19 @@ const transactionSchema = new mongoose.Schema({
     // บิลเก่าที่ไม่มีฟิลด์นี้จะได้แยกออกได้ว่า "ไม่ได้บันทึกไว้" แล้วใช้การประมาณแทน (ดู splitFinanceReceived)
     finance_fee_cash: { type: Number },
     finance_fee_transfer: { type: Number },
+    // เงินที่รับหน้าร้านเกินดาวน์ + ค่าธรรมเนียม (เช่น ค่าอุปกรณ์เสริมในบิลจัดไฟแนนซ์) แยกเงินสด/เงินโอน
+    // ตั้งใจไม่ใส่ default: บิลเก่าไม่มีฟิลด์นี้ = ไม่มียอดส่วนนี้ (ไม่เอา cash_amount/transfer_amount มาปนเพราะบิลเก่าอาจมีค่าที่ความหมายต่างกัน)
+    finance_extra_cash: { type: Number },
+    finance_extra_transfer: { type: Number },
     contract_fee: { type: Number, default: 0 }, // ค่าใบสัญญา
     icloud_fee: { type: Number, default: 0 }, // ค่าบริการ iCloud
     applied_deposit_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Deposit', default: null }, // ลิงก์ใบมัดจำที่นำมาหัก
     applied_deposit_amount: { type: Number, default: 0 }, // จำนวนเงินมัดจำที่หักออก
     // ส่วนลดท้ายบิล — ตั้งใจไม่ใส่ default: บิลเก่าไม่ได้เก็บไว้ (ไม่มีฟิลด์นี้ = ย้อนคำนวณจากยอดบิล ดู utils/accountEntries.js)
     discount_amount: { type: Number },
+    // ส่วนลดที่หักจากค่าเครื่อง (บิลจัดไฟแนนซ์ที่มีอุปกรณ์เสริม — พนักงานระบุเอง) ที่เหลือของ discount_amount หักจากอุปกรณ์เสริม
+    // ตั้งใจไม่ใส่ default: ไม่มีฟิลด์ = ส่วนลดทั้งก้อนเป็นของเครื่อง (บิลเก่า/บิลไม่มีอุปกรณ์เสริม)
+    discount_device: { type: Number },
     // VAT ของบิลขาย: ราคาในบิลรวม VAT แล้ว vat_amount คือยอดภาษีที่แยกออกมา (ไม่ได้บวกเพิ่ม) — บิลเก่าไม่มีฟิลด์ = ไม่มี VAT
     vat_type: { type: String, enum: ['NO_VAT', 'VAT_0', 'VAT_7'], default: 'NO_VAT' },
     vat_amount: { type: Number, default: 0 },
@@ -771,7 +781,11 @@ const financeReceivableSchema = new mongoose.Schema({
 
 // คำนวณยอดค้างโอนอัตโนมัติก่อนตรวจสอบข้อมูล (Validation)
 financeReceivableSchema.pre('validate', function () {
-    this.financed_amount = this.total_finance_price - this.down_payment - this.icloud_fee - this.contract_fee;
+    // ยอดไฟแนนซ์คำนวณจากค่าเครื่องในบิล (POST/PUT /transactions) — ห้ามทับด้วยยอดบิล − ดาวน์ − ค่าธรรมเนียม
+    // เพราะสูตรนั้นนับค่าอุปกรณ์เสริมที่ลูกค้าจ่ายหน้าร้านไปแล้วเป็นยอดไฟแนนซ์ซ้ำ · ใช้เป็นค่าสำรองเมื่อไม่ได้ส่งยอดมาเท่านั้น
+    if (this.financed_amount == null) {
+        this.financed_amount = (this.total_finance_price || 0) - (this.down_payment || 0) - (this.icloud_fee || 0) - (this.contract_fee || 0);
+    }
 });
 
 const FinanceReceivable = mongoose.model('FinanceReceivable', financeReceivableSchema, 'financereceivable');

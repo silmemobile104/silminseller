@@ -4014,6 +4014,14 @@
                                     class="elev-chip w-full bg-surface-tile-2 rounded-sm pl-10 pr-4 py-3 text-ink text-sm focus:outline-none focus:ring-2 focus:ring-accent-ink transition-all font-mono placeholder-ink-muted-48"
                                     value="" min="0" step="1" placeholder="0">
                             </div>
+                            <!-- บิลจัดไฟแนนซ์ที่มีอุปกรณ์เสริม: พนักงานระบุว่าส่วนลดหักจากค่าเครื่องเท่าไร (ที่เหลือหักจากอุปกรณ์เสริม) -->
+                            <div id="modal-pos-discount-device-wrap" class="hidden mt-3 space-y-1">
+                                <label for="modal-pos-discount-device" class="text-xs font-medium text-body-muted">ส่วนลดที่หักจากค่าเครื่อง (บาท)</label>
+                                <input type="number" id="modal-pos-discount-device"
+                                    class="elev-chip w-full bg-surface-tile-2 rounded-sm px-4 py-3 text-ink text-sm focus:outline-none focus:ring-2 focus:ring-accent-ink transition-all font-mono placeholder-ink-muted-48"
+                                    value="" min="0" step="1" placeholder="0">
+                                <p id="modal-pos-discount-device-hint" class="text-[11px] text-body-muted"></p>
+                            </div>
                         </div>
 
                         <!-- VAT Field: ราคาในบิลรวม VAT อยู่แล้ว ตัวเลือกนี้แค่แยกยอดภาษีออกมา ไม่เปลี่ยนยอดที่ลูกค้าจ่าย -->
@@ -4328,14 +4336,28 @@
 
                             <div id="modal-finance-summary-row"
                                 class="hidden flex-col space-y-2 pt-2 border-t border-line">
-                                <div class="flex justify-between text-sm text-body-muted">
-                                    <span>ยอดจัดไฟแนนซ์</span>
-                                    <span id="modal-finance-summary-amount"
-                                        class="text-body-muted font-mono font-bold">฿0.00</span>
+                                <!-- ส่วนตัวเครื่อง: ไฟแนนซ์จ่าย + ลูกค้าดาวน์ (บิลไฟแนนซ์มีได้ 1 เครื่อง) -->
+                                <div class="bg-hairline rounded-sm p-3 space-y-1.5">
+                                    <div class="flex justify-between text-sm text-ink font-bold">
+                                        <span class="flex items-center gap-1.5"><i class="fa-solid fa-mobile-screen text-accent-ink"></i> ตัวเครื่อง</span>
+                                        <span id="modal-finance-summary-device" class="font-mono">฿0.00</span>
+                                    </div>
+                                    <div class="flex justify-between text-sm text-body-muted">
+                                        <span>ลูกค้าดาวน์</span>
+                                        <span id="modal-finance-summary-down" class="text-ink font-mono">฿0.00</span>
+                                    </div>
+                                    <div class="flex justify-between text-sm text-body-muted">
+                                        <span>ไฟแนนซ์จ่าย (ยอดจัด)</span>
+                                        <span id="modal-finance-summary-amount"
+                                            class="text-body-muted font-mono font-bold">฿0.00</span>
+                                    </div>
                                 </div>
-                                <div class="flex justify-between text-sm text-body-muted">
-                                    <span>ยอดเงินดาวน์</span>
-                                    <span id="modal-finance-summary-down" class="text-ink font-mono">฿0.00</span>
+                                <!-- ส่วนอุปกรณ์เสริม: ลูกค้าจ่ายหน้าร้านเต็มจำนวน ไม่รวมในยอดไฟแนนซ์ -->
+                                <div id="modal-finance-summary-accessory-box" class="hidden bg-hairline rounded-sm p-3">
+                                    <div class="flex justify-between text-sm text-ink font-bold">
+                                        <span class="flex items-center gap-1.5"><i class="fa-solid fa-box-open text-accent-ink"></i> อุปกรณ์เสริม (จ่ายหน้าร้าน)</span>
+                                        <span id="modal-finance-summary-accessory" class="font-mono">฿0.00</span>
+                                    </div>
                                 </div>
                                 <div class="flex justify-between text-sm text-body-muted">
                                     <span>ยอดต้องชำระหน้าร้าน</span>
@@ -5712,6 +5734,17 @@
                             <input type="number" id="tx-edit-transfer" min="0" step="1" value="0"
                                 class="elev-chip w-full bg-surface-tile-2 rounded-sm px-4 py-3 text-ink text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent-ink">
                         </div>
+                        <div class="space-y-2">
+                            <label for="tx-edit-change-cash" class="text-xs font-medium text-body-muted">ทอนเป็นเงินสด (บาท)</label>
+                            <input type="number" id="tx-edit-change-cash" min="0" step="0.01" value="0"
+                                class="elev-chip w-full bg-surface-tile-2 rounded-sm px-4 py-3 text-ink text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent-ink">
+                        </div>
+                        <div class="space-y-2">
+                            <label for="tx-edit-change-transfer" class="text-xs font-medium text-body-muted">ทอนเป็นเงินโอน (บาท)</label>
+                            <input type="number" id="tx-edit-change-transfer" min="0" step="0.01" value="0"
+                                class="elev-chip w-full bg-surface-tile-2 rounded-sm px-4 py-3 text-ink text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent-ink">
+                        </div>
+                        <p id="tx-edit-change-hint" class="sm:col-span-2 text-[11px] text-body-muted">ไม่มีเงินทอน</p>
                     </div>
 
                     <div id="tx-edit-finance-block" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -5739,6 +5772,22 @@
                             <input type="number" id="tx-edit-fee-transfer" min="0" step="1" value="0"
                                 class="elev-chip w-full bg-surface-tile-2 rounded-sm px-4 py-3 text-ink text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent-ink">
                         </div>
+                        <div class="space-y-2 sm:col-span-2">
+                            <label for="tx-edit-discount-device" class="text-xs font-medium text-body-muted">ส่วนลดที่หักจากค่าเครื่อง (บาท) — ที่เหลือหักจากอุปกรณ์เสริม</label>
+                            <input type="number" id="tx-edit-discount-device" min="0" step="1" value="0"
+                                class="elev-chip w-full bg-surface-tile-2 rounded-sm px-4 py-3 text-ink text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent-ink">
+                        </div>
+                        <div class="space-y-2">
+                            <label for="tx-edit-extra-cash" class="text-xs font-medium text-body-muted">เงินรับหน้าร้านเพิ่ม (เช่น ค่าอุปกรณ์) — สด (บาท)</label>
+                            <input type="number" id="tx-edit-extra-cash" min="0" step="0.01" value="0"
+                                class="elev-chip w-full bg-surface-tile-2 rounded-sm px-4 py-3 text-ink text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent-ink">
+                        </div>
+                        <div class="space-y-2">
+                            <label for="tx-edit-extra-transfer" class="text-xs font-medium text-body-muted">เงินรับหน้าร้านเพิ่ม (เช่น ค่าอุปกรณ์) — โอน (บาท)</label>
+                            <input type="number" id="tx-edit-extra-transfer" min="0" step="0.01" value="0"
+                                class="elev-chip w-full bg-surface-tile-2 rounded-sm px-4 py-3 text-ink text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent-ink">
+                        </div>
+                        <p class="sm:col-span-2 text-[11px] text-body-muted">เงินรับหน้าร้านเพิ่มต้องรวมเท่ากับ ยอดบิล − ยอดไฟแนนซ์ − ดาวน์ − ค่าธรรมเนียม (ถ้าไม่ตรง ระบบจะแจ้งยอดที่ถูกต้องตอนบันทึก)</p>
                     </div>
                 </div>
 
@@ -6094,7 +6143,7 @@
     <!-- defer: ปล่อยให้ parse HTML จบก่อนค่อย execute
          ปลอดภัยเพราะทั้งไฟล์ห่ออยู่ใน DOMContentLoaded listener อยู่แล้ว
          และสคริปต์ defer จะ execute ก่อน event DOMContentLoaded ยิงเสมอ -->
-    <script defer src="script.js?v=apple_active_v403"></script>
+    <script defer src="script.js?v=apple_active_v415"></script>
     <script>
         // ลงทะเบียน Service Worker เพื่อแคช asset คงที่ (css/js/font/icon/รูป) ไว้ฝั่งเครื่อง
         // เข้าเว็บครั้งถัดไปเร็วขึ้นมาก โดยเฉพาะตอนเน็ตช้าหรือหลุดชั่วคราว — ดูรายละเอียดที่ sw.js

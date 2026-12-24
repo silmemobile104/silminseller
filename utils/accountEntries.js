@@ -68,11 +68,13 @@ function analyzeBill(t, ctx) {
             // POS ล็อกราคาของแถมเป็น 0 และไม่ได้ส่ง is_gift ไปเซิร์ฟเวอร์ — รายการราคา 0 จึงถือเป็นของแถม
             isGift: it.is_gift === true || num(it.price) === 0,
             unitName: unit ? unit.name : '',
+            // เป็นเครื่องไหม ณ วันขาย (บิลใหม่) · บิลเก่าไม่มี = null ใช้กฎเดิม
+            isDeviceSnap: typeof it.is_device === 'boolean' ? it.is_device : null,
             imei: it.imei_sold || '',
             typeId: p && p.type_id ? String(p.type_id) : ''
         };
     });
-    const isDevice = (l) => !l.isGift && (l.unitName === 'เครื่อง' || (!l.unitName && !!l.imei));
+    const isDevice = (l) => !l.isGift && (l.isDeviceSnap !== null ? l.isDeviceSnap : (l.unitName === 'เครื่อง' || (!l.unitName && !!l.imei)));
     const devices = lines.filter(isDevice);
     const accessories = lines.filter(l => !l.isGift && !isDevice(l));
     const gifts = lines.filter(l => l.isGift);
@@ -123,8 +125,9 @@ function buildTransactionEvents(t, ctx) {
     let transfer;
     if (isFinance) {
         const split = helpers.splitFinanceReceived(t, num(t.down_payment) + fees);
-        cash = split.cash;
-        transfer = split.transfer;
+        // บวกเงินที่รับหน้าร้านเกินดาวน์ + ค่าธรรมเนียม (เช่น ค่าอุปกรณ์เสริม) — ฟิลด์เฉพาะ บิลเก่าไม่มี = 0 จึงไม่นับซ้ำ
+        cash = split.cash + num(t.finance_extra_cash);
+        transfer = split.transfer + num(t.finance_extra_transfer);
     } else {
         cash = num(t.cash_amount);
         transfer = num(t.transfer_amount);

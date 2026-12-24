@@ -960,8 +960,14 @@
 
             if (transactionDetailPaymentBreakdown) {
                 let breakdownHTML = '';
-                const cash = isFinancing ? (txn.finance_down_payment_cash || 0) : (txn.cash_amount || 0);
-                const transfer = isFinancing ? (txn.finance_down_payment_transfer || 0) : (txn.transfer_amount || 0);
+                // บิลไฟแนนซ์ = ดาวน์ + ค่าธรรมเนียม + เงินที่รับหน้าร้านเพิ่ม (เช่น ค่าอุปกรณ์เสริม) แยกสด/โอนด้วยกติกาเดียวกับเซิร์ฟเวอร์
+                // (splitFinanceReceived ใน routes/api.js) ให้ตรงกับหน้าสรุปรายวันและยอดในบัญชี
+                // ใช้ยอดที่เซิร์ฟเวอร์คำนวณให้ (received_cash / received_transfer) ไม่คำนวณซ้ำในเบราว์เซอร์ — กติกาอยู่ที่ splitFinanceReceived ที่เดียว
+                // (ถ้าเซิร์ฟเวอร์ยังเป็นเวอร์ชันเก่าที่ไม่ส่งมา ใช้ cash_amount / transfer_amount ตามเดิม)
+                const cash = txn.received_cash != null ? Number(txn.received_cash) || 0
+                    : (isFinancing ? (txn.finance_down_payment_cash || 0) : (txn.cash_amount || 0));
+                const transfer = txn.received_transfer != null ? Number(txn.received_transfer) || 0
+                    : (isFinancing ? (txn.finance_down_payment_transfer || 0) : (txn.transfer_amount || 0));
 
                 if (cash > 0) breakdownHTML += `<div class="flex items-center justify-between gap-3 text-sm text-body-muted"><span>เงินสด</span><span class="font-mono">฿${cash.toLocaleString()}</span></div>`;
                 if (transfer > 0) breakdownHTML += `<div class="flex items-center justify-between gap-3 text-sm text-body-muted"><span>เงินโอน</span><span class="font-mono">฿${transfer.toLocaleString()}</span></div>`;
@@ -1136,6 +1142,16 @@
         const deposit = Number(t.applied_deposit_amount) || 0;
         const total = Math.max(0, itemsSubtotal - txEditNum('tx-edit-discount') - deposit + txEditNum('tx-edit-contract-fee') + txEditNum('tx-edit-icloud-fee'));
         txEl('tx-edit-total').textContent = txFormatBaht(total);
+        // เงินทอน = เงินที่รับ − ยอดสุทธิ · พนักงานกรอกเองว่าทอนเป็นสด/โอนเท่าไร
+        const hint = txEl('tx-edit-change-hint');
+        if (hint) {
+            const change = Math.round((txEditNum('tx-edit-cash') + txEditNum('tx-edit-transfer') - total) * 100) / 100;
+            const entered = txEditNum('tx-edit-change-cash') + txEditNum('tx-edit-change-transfer');
+            hint.textContent = change > 0.005
+                ? `ต้องทอน ${txFormatBaht(change)} (กรอกแล้ว ${txFormatBaht(entered)})`
+                : 'ไม่มีเงินทอน';
+            hint.classList.toggle('text-red-500', change > 0.005 && Math.abs(entered - change) > 0.01);
+        }
         const vt = txEl('tx-edit-vat').value;
         txEl('tx-edit-vat-summary').textContent = vt === 'VAT_7'
             ? `VAT 7% (รวมในราคาแล้ว) ${txFormatBaht(Math.round(total * 7 / 107 * 100) / 100)}`
@@ -1203,6 +1219,8 @@
             txEl('tx-edit-payment-type').value = type;
             txEl('tx-edit-cash').value = String(Number(txn.cash_amount) || 0);
             txEl('tx-edit-transfer').value = String(Number(txn.transfer_amount) || 0);
+            txEl('tx-edit-change-cash').value = '0';
+            txEl('tx-edit-change-transfer').value = '0';
             const companies = (window.masterDataCache && window.masterDataCache.financeCompanies) || [];
             const sel = txEl('tx-edit-finance-company');
             const names = companies.map(c => c.name);
@@ -1213,6 +1231,12 @@
             txEl('tx-edit-down-transfer').value = String(Number(txn.finance_down_payment_transfer) || 0);
             txEl('tx-edit-fee-cash').value = String(Number(txn.finance_fee_cash) || 0);
             txEl('tx-edit-fee-transfer').value = String(Number(txn.finance_fee_transfer) || 0);
+            // ไม่เคยระบุ = ส่วนลดทั้งก้อนเป็นของเครื่อง
+            txEl('tx-edit-discount-device').value = String(txn.discount_device != null
+                ? (Number(txn.discount_device) || 0)
+                : (Number(txn.discount_display != null ? txn.discount_display : txn.discount_amount) || 0));
+            txEl('tx-edit-extra-cash').value = String(Number(txn.finance_extra_cash) || 0);
+            txEl('tx-edit-extra-transfer').value = String(Number(txn.finance_extra_transfer) || 0);
             txEl('tx-edit-reason').value = '';
             txEditShowError('');
             txEditSyncPaymentBlocks();
@@ -1237,7 +1261,7 @@
     if (txEditModal) {
         const closeBtn = txEl('close-transaction-edit-btn');
         if (closeBtn) closeBtn.addEventListener('click', closeTransactionEditModal);
-        ['tx-edit-vat', 'tx-edit-discount', 'tx-edit-contract-fee', 'tx-edit-icloud-fee'].forEach(id => {
+        ['tx-edit-vat', 'tx-edit-discount', 'tx-edit-contract-fee', 'tx-edit-icloud-fee', 'tx-edit-cash', 'tx-edit-transfer', 'tx-edit-change-cash', 'tx-edit-change-transfer'].forEach(id => {
             const el = txEl(id);
             if (el) { el.addEventListener('input', txEditRecalc); el.addEventListener('change', txEditRecalc); }
         });
@@ -1296,9 +1320,16 @@
                 body.finance_down_payment_transfer = txEditNum('tx-edit-down-transfer');
                 body.finance_fee_cash = txEditNum('tx-edit-fee-cash');
                 body.finance_fee_transfer = txEditNum('tx-edit-fee-transfer');
+                body.discount_device = Math.min(txEditNum('tx-edit-discount-device'), txEditNum('tx-edit-discount'));
+                // เงินรับหน้าร้านเพิ่ม (เช่น ค่าอุปกรณ์เสริม) — พนักงานกรอกเองว่าสด/โอนเท่าไร
+                body.finance_extra_cash = txEditNum('tx-edit-extra-cash');
+                body.finance_extra_transfer = txEditNum('tx-edit-extra-transfer');
             } else {
                 body.cash_amount = txEditNum('tx-edit-cash');
                 body.transfer_amount = txEditNum('tx-edit-transfer');
+                // เงินทอน — พนักงานระบุเองว่าทอนเป็นเงินสด/เงินโอนเท่าไร
+                body.change_cash = txEditNum('tx-edit-change-cash');
+                body.change_transfer = txEditNum('tx-edit-change-transfer');
             }
             const btn = txEl('btn-save-transaction-edit');
             const original = btn.innerHTML;
