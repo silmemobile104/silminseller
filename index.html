@@ -32,13 +32,13 @@
     <!-- ไอคอน: self-host + ตัดเหลือเฉพาะที่ใช้จริง (Font Awesome 144 + Bootstrap Icons 28)
          จากเดิมโหลด CSS เต็มชุด 2 เจ้าจาก CDN (~200KB, ~2,000 ไอคอน) เหลือ ~24KB
          ⚠️ เพิ่มไอคอนใหม่ที่ไม่เคยใช้มาก่อน ต้องรัน `npm run build:icons` ก่อน deploy -->
-    <link rel="stylesheet" href="vendor/icons/icons.css?v=13">
+    <link rel="stylesheet" href="vendor/icons/icons.css?v=20">
     <!-- preload ฟอนต์ไอคอนที่ subset แล้ว (รวมกันเหลือ ~17KB) เพื่อตัด waterfall
          ปกติเบราว์เซอร์ต้องรอ parse CSS จบก่อนถึงจะรู้ว่าต้องโหลดฟอนต์ -->
     <!-- ⚠️ ?v= ต้องตรงกับ FONT_VERSION ใน tools/build-icons.js เป๊ะๆ
          ถ้าไม่ตรง เบราว์เซอร์จะมองเป็นคนละไฟล์แล้วโหลดฟอนต์ซ้ำสองรอบ -->
-    <link rel="preload" as="font" type="font/woff2" crossorigin href="vendor/icons/webfonts/fa-solid-900.woff2?v=13">
-    <link rel="preload" as="font" type="font/woff2" crossorigin href="vendor/icons/webfonts/bootstrap-icons.woff2?v=13">
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="vendor/icons/webfonts/fa-solid-900.woff2?v=20">
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="vendor/icons/webfonts/bootstrap-icons.woff2?v=20">
     <!-- ฟอนต์ระบบ: self-host เอง ตัด origin ภายนอก 2 เจ้าทิ้ง (googleapis + gstatic) พร้อม DNS/TLS handshake
          และตัด waterfall ที่ต้องรอ CSS จาก googleapis ก่อนถึงจะเริ่มโหลดไฟล์ฟอนต์จาก gstatic
          ลำดับ: Sarabun (หลัก) > Prompt (สำรอง) > Outfit (สำรองชั้นสอง มีเฉพาะละติน) — ดู --font-sans ใน src/tailwind-input.css
@@ -52,7 +52,7 @@
          ที่เหลือปล่อยให้โหลดตามที่ CSS สั่ง เพื่อไม่ให้แย่ง bandwidth ตอนเปิดหน้าแรก -->
     <link rel="preload" as="font" type="font/woff2" crossorigin href="vendor/fonts/sarabun-thai-400.woff2">
     <link rel="preload" as="font" type="font/woff2" crossorigin href="vendor/fonts/sarabun-thai-700.woff2">
-    <link rel="stylesheet" href="style.css?v=46">
+    <link rel="stylesheet" href="style.css?v=105">
 
 </head>
 
@@ -533,10 +533,10 @@
                          อยู่แล้ว ไม่ผูกสตริงไทยซ้ำอีกชุด ต่างจาก navbar-global-info ด้านล่างซึ่งห้ามใส่ชื่อหน้า
                          (กฎนั้นใช้กับข้อมูลระบบที่เหมือนกันทุกหน้าบนจอใหญ่ ไม่ได้ครอบคลุมป้ายชื่อหน้านี้) -->
                     <span id="navbar-mobile-page-title"
-                        class="flex md:hidden items-center min-w-0 text-[16px] font-semibold text-ink truncate"></span>
+                        class="flex items-center min-w-0 text-[16px] font-semibold text-ink truncate"></span>
                     <!-- Global System Information: เหมือนกันทุกหน้า ห้ามใส่ชื่อหน้า (ชื่อหน้าอยู่ที่ Page Header เท่านั้น) -->
                     <div id="navbar-global-info"
-                        class="hidden md:flex items-center gap-2.5 lg:gap-3 min-w-0 text-[14px] text-body-muted select-none">
+                        class="hidden items-center gap-2.5 lg:gap-3 min-w-0 text-[14px] text-body-muted select-none">
                         <!-- เอาสถานะระบบ/วันที่/เวลาออกตามที่ขอ (initNavbarGlobalInfo ใน script.js ปลอดภัยเมื่อไม่มี element เหล่านี้) -->
                         <span class="hidden lg:flex items-center gap-1.5 min-w-0 truncate">
                             <i class="fa-solid fa-location-dot text-[12px] text-body-muted"></i>
@@ -808,8 +808,8 @@
                             </div>
                             <!-- Product panel -->
                             <div
-                                class="flex-1 min-h-0 flex flex-col bg-canvas-elevated rounded-3xl overflow-hidden">
-                                <div
+                                class="pos-panel flex-1 min-h-0 flex flex-col bg-canvas-elevated rounded-3xl overflow-hidden">
+                                <div style="display:none" aria-hidden="true"
                                     class="flex flex-col sm:flex-row sm:items-center gap-3 px-5 py-4 border-b border-hairline/60">
                                     <h3 class="text-lg font-bold tracking-tight text-ink whitespace-nowrap"> สินค้าทั้งหมด (<span
                                             id="pos-result-count">0</span> รายการ) </h3>
@@ -869,11 +869,11 @@
                         </div>
                         <!-- Right Column: Cart -->
                         <div
-                            class="w-full lg:w-[340px] shrink-0 flex flex-col h-auto lg:h-full bg-canvas-elevated rounded-3xl overflow-hidden">
+                            class="pos-cart w-full lg:w-[340px] shrink-0 flex flex-col h-auto lg:h-full bg-canvas-elevated rounded-3xl overflow-hidden">
                             <!-- Cart Header -->
                             <div class="px-5 pt-5 pb-3 border-b border-hairline/60" id="pos-cart-header-container">
                                 <h3 class="text-lg font-bold tracking-tight text-ink flex items-center gap-2">
-                                    <i class="fa-solid fa-basket-shopping text-body-muted"></i> ตะกร้าสินค้า <span
+                                    <i class="bi bi-basket text-body-muted"></i> ตะกร้าสินค้า <span
                                         id="cart-count-badge"
                                         class="ml-auto px-3 py-1 rounded-full bg-surface-chip text-xs font-semibold text-body-muted tabular-nums">0
                                         รายการ</span>
@@ -898,7 +898,7 @@
                                     class="flex flex-col items-center justify-center py-14 text-body-muted">
                                     <div
                                         class="elev-chip w-[104px] h-[104px] rounded-full flex items-center justify-center mb-5">
-                                        <i class="fa-solid fa-cart-shopping text-3xl text-ink-muted-48"></i>
+                                        <i class="bi bi-cart text-3xl text-ink-muted-48"></i>
                                     </div>
                                     <p class="font-bold text-ink text-sm">ยังไม่มีสินค้าในตะกร้า</p>
                                     <p class="text-xs text-ink-muted-48 mt-1.5 text-center leading-relaxed">
@@ -925,7 +925,7 @@
                                 </div>
                                 <button id="btn-checkout"
                                     class="w-full py-4 mt-1 bg-primary hover:bg-primary-pressed active:scale-95 text-on-primary font-bold text-[15px] rounded-pill transition-all flex items-center justify-center gap-2.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none">
-                                    <i class="fa-solid fa-cash-register text-base"></i> ชำระเงินและออกใบเสร็จ </button>
+                                    <i class="bi bi-cash-stack text-base"></i> ชำระเงินและออกใบเสร็จ </button>
                             </div>
                         </div>
                     </div>
@@ -3114,6 +3114,20 @@
                             class="elev-chip w-full px-4 py-3 rounded-sm bg-surface-chip text-ink focus:ring-2 focus:ring-primary-focus focus:ring-1 focus:ring-primary-focus/40 focus:outline-none transition-all font-mono">
                     </div>
                     <div class="space-y-2">
+                        <label for="branch-target-units" class="text-sm font-medium text-ink flex items-center gap-2">
+                            <i class="fa-solid fa-bullseye text-primary" aria-hidden="true"></i> เป้าหมายจำนวนเครื่องที่ขายต่อเดือน
+                            <span class="text-xs font-normal text-body-muted">(ไม่บังคับ ใช้เทียบในแดชบอร์ด)</span></label>
+                        <input type="number" id="branch-target-units" min="0" step="1" inputmode="numeric" placeholder="เช่น 30 เครื่อง"
+                            class="elev-chip w-full px-4 py-3 rounded-sm bg-surface-chip text-ink focus:ring-2 focus:ring-primary-focus focus:ring-1 focus:ring-primary-focus/40 focus:outline-none transition-all placeholder-ink-muted-48">
+                    </div>
+                    <div class="space-y-2">
+                        <label for="branch-target" class="text-sm font-medium text-ink flex items-center gap-2">
+                            <i class="fa-solid fa-bullseye text-primary" aria-hidden="true"></i> เป้าหมายยอดขายต่อเดือน (บาท)
+                            <span class="text-xs font-normal text-body-muted">(ไม่บังคับ ข้อมูลเสริม)</span></label>
+                        <input type="number" id="branch-target" min="0" step="1000" inputmode="numeric" placeholder="เช่น 500000"
+                            class="elev-chip w-full px-4 py-3 rounded-sm bg-surface-chip text-ink focus:ring-2 focus:ring-primary-focus focus:ring-1 focus:ring-primary-focus/40 focus:outline-none transition-all placeholder-ink-muted-48">
+                    </div>
+                    <div class="space-y-2">
                         <label for="branch-address" class="text-sm font-medium text-ink flex items-center gap-2">
                             <i class="fa-solid fa-location-dot text-primary" aria-hidden="true"></i> ที่อยู่/รายละเอียด
                             <span class="text-xs font-normal text-body-muted">(ไม่บังคับ)</span></label>
@@ -3886,11 +3900,11 @@
             <!-- Header -->
             <div class="p-4 flex items-center justify-between">
                 <h3 class="text-2xl font-bold text-ink flex items-center gap-2">
-                    <i class="fa-solid fa-receipt text-accent-ink"></i> ชำระเงินและออกใบเสร็จ
+                    <i class="bi bi-receipt text-accent-ink"></i> ชำระเงินและออกใบเสร็จ
                 </h3>
                 <button aria-label="ปิด" id="close-price-modal-btn"
                     class="modal-close-btn text-red-500  transition-colors p-2 rounded-lg cursor-pointer">
-                    <i class="fa-solid fa-xmark text-xl"></i>
+                    <i class="bi bi-x-lg text-lg"></i>
                 </button>
             </div>
 
@@ -3919,12 +3933,12 @@
                             </h4>
                             <button id="btn-pos-add-member"
                                 class="elev-chip shrink-0 text-xs px-3 py-1.5 bg-chip hover:bg-chip text-ink rounded-lg transition-all flex items-center gap-1.5 cursor-pointer">
-                                <i class="fa-solid fa-user-plus"></i> เพิ่มสมาชิกใหม่
+                                <i class="bi bi-person-plus"></i> เพิ่มสมาชิกใหม่
                             </button>
                         </div>
                         <div id="pos-member-search-container" class="relative group">
                             <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                                <i class="fa-solid fa-search text-body-muted"></i>
+                                <i class="bi bi-search text-body-muted"></i>
                             </div>
                             <input type="text" id="pos-member-search"
                                 placeholder="ค้นหาสมาชิก (ชื่อ, เบอร์โทร, เลขบัตรประชาชน)"
@@ -3970,7 +3984,7 @@
                         <!-- ค้นหารายการมัดจำ -->
                         <div class="relative" id="pos-deposit-search-wrapper">
                             <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                                <i class="fa-solid fa-search text-body-muted"></i>
+                                <i class="bi bi-search text-body-muted"></i>
                             </div>
                             <input type="text" id="pos-deposit-search"
                                 placeholder="พิมพ์ค้นหาใบมัดจำ (ชื่อ, เบอร์โทร, เลขใบมัดจำ)..."
@@ -6143,7 +6157,7 @@
     <!-- defer: ปล่อยให้ parse HTML จบก่อนค่อย execute
          ปลอดภัยเพราะทั้งไฟล์ห่ออยู่ใน DOMContentLoaded listener อยู่แล้ว
          และสคริปต์ defer จะ execute ก่อน event DOMContentLoaded ยิงเสมอ -->
-    <script defer src="script.js?v=apple_active_v415"></script>
+    <script defer src="script.js?v=apple_active_v446"></script>
     <script>
         // ลงทะเบียน Service Worker เพื่อแคช asset คงที่ (css/js/font/icon/รูป) ไว้ฝั่งเครื่อง
         // เข้าเว็บครั้งถัดไปเร็วขึ้นมาก โดยเฉพาะตอนเน็ตช้าหรือหลุดชั่วคราว — ดูรายละเอียดที่ sw.js

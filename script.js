@@ -173,7 +173,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // โหลดสคริปต์เฉพาะหน้า (js/page-<name>.js) แบบ dynamic ครั้งเดียว แล้ว cache ไว้
     // PAGE_SCRIPT_VERSION: บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน js/ เพื่อไม่ให้เบราว์เซอร์ใช้ของเก่าที่ cache ไว้
-    const PAGE_SCRIPT_VERSION = 'apple_active_v426';
+    const PAGE_SCRIPT_VERSION = 'apple_active_v446';
     const __loadedPageScripts = {};
     function loadPageScript(name) {
         if (__loadedPageScripts[name]) return __loadedPageScripts[name];
@@ -279,7 +279,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
     // ไม่ได้รอ init function ถ้า HTML ยังไม่ถูกแทรกเข้า DOM ก่อน ตัวแปรที่ query ไว้จะเป็น null ถาวร
     // ชื่อ name ต้องตรงกับชื่อที่ใช้ใน loadPageScript — ไฟล์เดียวอาจมีหลาย <div id="view-XXX"> รวมกัน
     // ถ้าหน้านั้นถูก share โดยสคริปต์เดียวกันหลาย view (ดูตาราง mapping ในแผน)
-    const VIEW_FRAGMENT_VERSION = 'v304'; // บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน views/
+    const VIEW_FRAGMENT_VERSION = 'v323'; // บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน views/
     const __loadedPageViews = {};
     function loadPageView(name) {
         if (__loadedPageViews[name]) return __loadedPageViews[name];
@@ -2274,7 +2274,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
             const topbarBranch = document.getElementById('topbar-user-branch');
             const navbarBranch = document.getElementById('navbar-branch');
             if (topbarUserName) topbarUserName.textContent = userName;
-            if (topbarUserRole) topbarUserRole.textContent = userRole;
+            if (topbarUserRole) topbarUserRole.textContent = branchName && branchName !== 'ไม่ระบุสาขา' ? `${userRole} · ${branchName}` : userRole;
             if (topbarBranch) topbarBranch.textContent = branchName;
             if (navbarBranch) navbarBranch.textContent = branchName;
 
@@ -4551,8 +4551,8 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
     const cartEmptyState = document.getElementById('cart-empty-state');
     const cartHintBanner = document.getElementById('cart-hint-banner');
     const cartCountBadge = document.getElementById('cart-count-badge');
-    const posCartHeader = document.querySelector('#view-transactions .fa-basket-shopping')
-        ? document.querySelector('#view-transactions .fa-basket-shopping').closest('h3')
+    const posCartHeader = document.querySelector('#view-transactions .bi-basket')
+        ? document.querySelector('#view-transactions .bi-basket').closest('h3')
         : null;
     const cartSubtotal = document.getElementById('cart-subtotal');
     // POS Modal & Checkout DOM Remapping
@@ -5475,10 +5475,10 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
         const d = buildPosCardData(product);
         const reservedBadge = posReservedBadgeMarkup(product);
         const card = document.createElement('div');
-        card.className = `pos-card relative bg-surface-tile-3 rounded-3xl p-2.5 transition-all active:scale-[0.98] border-none`;
+        card.className = `pos-card pos-bento relative transition-all active:scale-[0.98]`;
         card.setAttribute('data-product-id', product._id);
         if (reservedBadge) card.style.outline = '2px solid #FFE169';
-        // สไตล์ iOS/App Store: บล็อกสีของเครื่องด้านบนแทน "ภาพสินค้า" · ชื่อ+ข้อมูลรองใต้บล็อก · ราคาซ้าย ปุ่มขวา
+        // ดีไซน์ bento: การ์ดแบ่งเป็นช่องย่อยมุมมน — ช่องสี/สต็อก · ช่องชื่อ+รหัส · ช่องราคา · ช่องปุ่ม
         const swatchHex = (window.productColorHex && window.productColorHex(d.colorName, product.color_id)) || '#3a3a3c';
         const lum = (() => {
             const m = /^#?([0-9a-f]{6})$/i.exec(swatchHex);
@@ -5488,31 +5488,32 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
         })();
         const iconColor = lum > 0.55 ? 'rgba(0,0,0,0.45)' : 'rgba(255,255,255,0.7)';
         const swatchIcon = posIsDeviceProduct(product) ? 'fa-mobile-screen' : 'fa-box';
+        const isDevice = posIsDeviceProduct(product);
         card.innerHTML = `
-            <div class="relative flex items-center justify-center h-28 rounded-[20px]" style="background-color:${swatchHex};box-shadow:inset 0 0 0 1px rgba(255,255,255,0.12);" ${d.colorName ? `title="${escapeAttr(d.colorName)}"` : ''}>
+            <div class="pos-bento-swatch" style="background-color:${swatchHex};" ${d.colorName ? `title="${escapeAttr(d.colorName)}"` : ''}>
                 <i class="fa-solid ${swatchIcon} text-5xl" style="color:${iconColor}"></i>
+                ${isDevice && reservedBadge ? `<div class="pos-bento-reserved">${reservedBadge}</div>` : (isDevice && !d.isOutOfStock ? '' : `<span class="pos-bento-stock ${d.isOutOfStock ? 'is-out' : ''}">${d.isOutOfStock ? 'หมด' : `คงเหลือ ${d.stockQty}`}</span>`)}
             </div>
-            <div class="px-2 pt-3">
-                <h4 class="font-semibold text-ink text-[15px] leading-snug tracking-tight line-clamp-2 min-h-[2.5rem]">${d.nameFull}</h4>
-                <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-body-muted">
-                    <span>คงเหลือ ${d.stockQty}</span>
-                    <span aria-hidden="true">·</span>
-                    <span class="inline-flex items-center gap-1 min-w-0 ${d.branchName ? '' : 'text-ink-muted-48'}">
-                        <i class="fa-solid fa-shop text-[10px] shrink-0"></i>
-                        <span class="truncate">${escHtml(d.branchName) || 'ไม่ระบุสาขา'}</span>
-                    </span>
+            <div class="pos-bento-info">
+                <h4 class="pos-bento-name line-clamp-2">${d.colorName && d.nameFull.endsWith(d.colorName) ? d.nameFull.slice(0, -d.colorName.length).trim() : d.nameFull}</h4>
+                <p class="pos-bento-meta ${d.colorName ? '' : 'text-ink-muted-48'}"><span class="pos-bento-dot" style="background-color:${d.colorName ? swatchHex : 'transparent'}${d.colorName ? '' : ';border:1px dashed currentColor;box-shadow:none'}"></span><span class="truncate">${d.colorName ? `สี${escHtml(d.colorName)}` : 'ไม่ระบุสี'}</span></p>
+                <p class="pos-bento-meta ${d.branchName ? '' : 'text-ink-muted-48'}">
+                    <i class="fa-solid fa-shop text-[10px] shrink-0"></i>
+                    <span class="truncate">${escHtml(d.branchName) || 'ไม่ระบุสาขา'}</span>
                 </p>
-                <span class="inline-flex items-center gap-1.5 mt-2 max-w-full">
-                    <i class="fa-solid fa-barcode text-accent-ink text-[13px] shrink-0"></i>
-                    <span class="font-mono font-bold text-[15px] text-accent-ink tracking-wider truncate">${escHtml(product.product_code) || '-'}</span>
+                <span class="pos-bento-code">
+                    <i class="fa-solid fa-barcode text-[13px] shrink-0"></i>
+                    <span class="truncate">${escHtml(product.product_code) || '-'}</span>
                 </span>
-                ${reservedBadge ? `<div class="min-w-0">${reservedBadge}</div>` : ''}
-                <div class="flex items-center justify-between gap-2 mt-3 pb-1.5">
-                    <span class="text-xl font-bold tracking-tight font-mono text-ink tabular-nums">฿${d.price.toLocaleString()}</span>
-                    <div class="ml-auto flex items-center gap-1.5">
-                        ${posQtyControlsMarkup(product, d)}
-                        ${posAddButtonMarkup(product, d)}
-                    </div>
+                ${reservedBadge && !isDevice ? `<div class="min-w-0">${reservedBadge}</div>` : ''}
+            </div>
+            <div class="pos-bento-bottom">
+                <div class="pos-bento-price">
+                    <span class="pos-bento-price-value">฿${d.price.toLocaleString()}</span>
+                </div>
+                <div class="pos-bento-action">
+                    ${posQtyControlsMarkup(product, d)}
+                    ${posAddButtonMarkup(product, d)}
                 </div>
             </div>
         `;
@@ -6336,7 +6337,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
         if (cart.length === 0) {
             const emptyDiv = document.createElement('div');
             emptyDiv.className = 'mobile-cart-empty flex flex-col items-center justify-center gap-2 py-10 text-body-muted';
-            emptyDiv.innerHTML = '<i class="fa-solid fa-cart-shopping text-2xl"></i><p class="text-sm">\u0e44\u0e21\u0e48\u0e21\u0e35\u0e2a\u0e34\u0e19\u0e04\u0e49\u0e32\u0e43\u0e19\u0e15\u0e30\u0e01\u0e23\u0e49\u0e32</p>';
+            emptyDiv.innerHTML = '<i class="bi bi-cart text-2xl"></i><p class="text-sm">\u0e44\u0e21\u0e48\u0e21\u0e35\u0e2a\u0e34\u0e19\u0e04\u0e49\u0e32\u0e43\u0e19\u0e15\u0e30\u0e01\u0e23\u0e49\u0e32</p>';
             mobileCartItemsList.appendChild(emptyDiv);
             return;
         }

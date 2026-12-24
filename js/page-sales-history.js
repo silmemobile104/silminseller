@@ -198,21 +198,24 @@
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-    // สีช่องทางชำระ — ใช้โทนเดียวกับกราฟหน้าแดชบอร์ด
-    const DS_PAY_COLOR = { 'ซื้อสด': '#20D500', 'จัดไฟแนนซ์': '#FFE169' };
-    const DS_FALLBACK_COLORS = ['#0A84FF', '#A855F7', '#FF9F0A', '#8E8E93'];
+    // สีช่องทางชำระ — โทนเดียวกับกราฟหน้าแดชบอร์ด: ขาว = ซื้อสด · เหลือง = ไฟแนนซ์ · ที่เหลือเป็นเทา (เหลืองสีเดียว)
+    const DS_GRAYS = [0.55, 0.38, 0.26];
+    const dsPayColor = (label, idx = 0) => {
+        if (label === 'ซื้อสด') return shThemeColor('ink', '#FFFFFF');
+        if (label === 'จัดไฟแนนซ์') return shThemeColor('accent-ink', '#FFE169');
+        const ink = shThemeColor('ink', '#FFFFFF');
+        return `color-mix(in srgb, ${ink} ${Math.round(DS_GRAYS[idx % DS_GRAYS.length] * 100)}%, transparent)`;
+    };
 
-    const dsKpiCard = (icon, color, label, value, extraHtml) => `
-        <div class="bg-panel/40 rounded-2xl shadow-lg backdrop-blur-sm p-5 flex items-start gap-4">
-            <div class="w-11 h-11 rounded-full flex items-center justify-center shrink-0"
-                 style="color:${escHtml(color)};background-color:${escHtml(color)}1F;">
-                <i class="fa-solid ${icon} text-lg"></i>
+    // การ์ดตัวเลข — โครงเดียวกับหน้าแดชบอร์ด (ชื่อ+ไอคอนบน · ตัวเลขใหญ่ · คำอธิบาย/แคปซูลล่าง)
+    const dsKpiCard = (icon, hero, label, value, extraHtml) => `
+        <div class="dash-kpi-card bg-panel/40 rounded-2xl shadow-lg backdrop-blur-sm"${hero ? ' data-kpi-hero' : ''}>
+            <div class="dash-kpi-top">
+                <p class="dash-kpi-label">${dsEsc(label)}</p>
+                <div class="dash-kpi-icon"><i class="bi ${icon}"></i></div>
             </div>
-            <div class="min-w-0 flex-1">
-                <p class="text-xs text-ink/70 truncate">${dsEsc(label)}</p>
-                <p class="text-2xl font-semibold text-ink font-mono mt-0.5 truncate">${value}</p>
-                ${extraHtml || ''}
-            </div>
+            <p class="dash-kpi-value">${value}</p>
+            <div class="ds-detail">${extraHtml || ''}</div>
         </div>`;
 
     const dsSkelBar = (w) => `<div class="h-3.5 ${w} rounded-full bg-skeleton animate-pulse"></div>`;
@@ -220,10 +223,10 @@
     const dsRenderSkeletons = () => {
         const grid = document.getElementById('daily-kpi-grid');
         if (grid && !grid.children.length) {
-            grid.innerHTML = Array.from({ length: 5 }).map(() => `
-                <div class="bg-panel/40 rounded-2xl shadow-lg backdrop-blur-sm p-5 flex items-start gap-4">
-                    <div class="w-11 h-11 rounded-full bg-skeleton animate-pulse shrink-0"></div>
-                    <div class="flex-1 space-y-2">${dsSkelBar('w-20')}${dsSkelBar('w-28 h-5')}</div>
+            grid.innerHTML = Array.from({ length: 3 }).map(() => `
+                <div class="dash-kpi-card bg-panel/40 rounded-2xl shadow-lg backdrop-blur-sm">
+                    <div class="dash-kpi-top">${dsSkelBar('w-24')}<div class="dash-kpi-icon animate-pulse"></div></div>
+                    <div class="space-y-3">${dsSkelBar('w-32 h-6')}${dsSkelBar('w-40')}</div>
                 </div>`).join('');
         }
         [['daily-employee-tbody', 4], ['daily-summary-table-body', 6]].forEach(([id, cols]) => {
@@ -245,7 +248,7 @@
         const grid = document.getElementById('daily-kpi-grid');
         if (grid) grid.innerHTML = `
             <div class="col-span-full bg-state-danger/[0.12] rounded-2xl px-5 py-4 flex items-center gap-3">
-                <i class="fa-solid fa-triangle-exclamation text-state-danger"></i>
+                <i class="bi bi-exclamation-circle text-state-danger"></i>
                 <p class="text-sm text-state-danger font-medium">${msg}</p>
             </div>`;
         [['daily-employee-tbody', 4], ['daily-summary-table-body', 6]].forEach(([id, cols]) => {
@@ -265,7 +268,7 @@
         if (!host) return;
 
         if (!bills.length) {
-            host.innerHTML = `<p class="py-12 text-center text-ink/50 italic">ยังไม่มีบิลขายวันนี้</p>`;
+            host.innerHTML = `<p class="py-12 text-center text-ink/50 italic">ยังไม่มีบิลขายในช่วงที่เลือก</p>`;
             return;
         }
 
@@ -281,11 +284,13 @@
         let fb = 0;
         const slices = [...byPay.values()]
             .sort((a, b) => b.value - a.value)
-            .map(s => ({ ...s, color: DS_PAY_COLOR[s.label] || DS_FALLBACK_COLORS[fb++ % DS_FALLBACK_COLORS.length] }));
+            .map(s => ({ ...s, color: '' }));
         const total = slices.reduce((s, r) => s + r.value, 0);
 
-        const R = 58, SW = 20, C = 2 * Math.PI * R;
+        const R = 62, SW = 12, C = 2 * Math.PI * R;
         let offset = 0;
+        let grayIdx = 0;
+        slices.forEach(sl => { sl.color = dsPayColor(sl.label, (sl.label === 'ซื้อสด' || sl.label === 'จัดไฟแนนซ์') ? 0 : grayIdx++); });
         const arcs = total > 0 ? slices.map(s => {
             const len = (s.value / total) * C;
             const seg = `<circle cx="80" cy="80" r="${R}" fill="none" stroke="${escHtml(s.color)}"
@@ -296,29 +301,26 @@
         }).join('') : '';
 
         host.innerHTML = `
-            <div class="flex flex-col items-center gap-5">
-                <div class="relative shrink-0">
+            <div class="dash-donut-wrap">
+                <div class="dash-donut">
                     <svg width="160" height="160" viewBox="0 0 160 160" role="img"
                          aria-label="สัดส่วนยอดขายวันนี้แยกตามช่องทางชำระเงิน">
                         <circle cx="80" cy="80" r="${R}" fill="none" stroke="${shThemeColor('ink', '#FFFFFF')}"
                                 stroke-opacity="0.08" stroke-width="${SW}" />
                         ${arcs}
                     </svg>
-                    <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                        <span class="text-[11px] text-ink/70">ยอดขายรวม</span>
-                        <span class="text-base font-semibold text-ink font-mono">${dsNum(total)}</span>
+                    <div class="dash-donut-center">
+                        <span class="dash-donut-value">${dsNum(total)}</span>
+                        <span class="dash-donut-caption">ยอดขายรวม (บาท)</span>
                     </div>
                 </div>
-                <div class="w-full space-y-3">
+                <div class="dash-legend">
                     ${slices.map(s => `
-                        <div class="flex items-start gap-2.5">
-                            <span class="w-3 h-3 rounded-full shrink-0 mt-1" style="background:${escHtml(s.color)}"></span>
-                            <div class="min-w-0 flex-1">
-                                <p class="text-sm text-ink">${dsEsc(s.label)}</p>
-                                <p class="text-xs text-ink/70 font-mono">
-                                    ${total ? ((s.value / total) * 100).toFixed(1) : '0.0'}% ·
-                                    ${dsBaht(s.value)} · ${dsNum(s.count)} บิล</p>
-                            </div>
+                        <div class="dash-legend-row">
+                            <span class="dash-dot" style="background:${escHtml(s.color)}"></span>
+                            <span class="dash-legend-label">${dsEsc(s.label)} <em class="dash-legend-sub">${dsNum(s.count)} บิล</em></span>
+                            <span class="dash-legend-pct">${total ? ((s.value / total) * 100).toFixed(1) : '0.0'}%</span>
+                            <span class="dash-legend-amt">${dsBaht(s.value)}</span>
                         </div>`).join('')}
                 </div>
             </div>`;
@@ -328,7 +330,7 @@
         const tbody = document.getElementById('daily-employee-tbody');
         if (!tbody) return;
 
-        if (!bills.length) { tbody.innerHTML = dsStateRow(4, 'ยังไม่มีบิลขายวันนี้'); return; }
+        if (!bills.length) { tbody.innerHTML = dsStateRow(4, 'ยังไม่มีบิลขายในช่วงที่เลือก'); return; }
 
         const byEmp = new Map();
         bills.forEach(t => {
@@ -340,11 +342,19 @@
             r.devices += t.devices_count || 0;
         });
 
-        tbody.innerHTML = [...byEmp.values()]
-            .sort((a, b) => b.sales - a.sales)
-            .map(r => `
+        const empRows = [...byEmp.values()].sort((a, b) => b.sales - a.sales);
+        const maxEmp = Math.max(...empRows.map(r => r.sales), 1);
+        tbody.innerHTML = empRows
+            .map((r, i) => `
                 <tr class="hover:bg-divider transition-colors">
-                    <td class="px-6 py-3.5 text-ink font-medium">${dsEsc(r.name)}</td>
+                    <td class="px-6 py-3.5 text-ink font-medium">
+                        <div class="dash-emp">
+                            <span class="dash-rank${i === 0 ? ' dash-rank--first' : ''}">${i + 1}</span>
+                            <div class="dash-emp-text">${dsEsc(r.name)}
+                                <span class="dash-rowbar"><i style="width:${Math.max(2, Math.round((r.sales / maxEmp) * 100))}%"></i></span>
+                            </div>
+                        </div>
+                    </td>
                     <td class="px-6 py-3.5 text-center text-ink">${dsNum(r.bills)}</td>
                     <td class="px-6 py-3.5 text-center text-ink">${dsNum(r.devices)}</td>
                     <td class="px-6 py-3.5 text-right text-ink font-mono">${dsBaht(r.sales)}</td>
@@ -357,9 +367,11 @@
         if (countEl) countEl.textContent = bills.length ? `ทั้งหมด ${dsNum(bills.length)} บิล` : '';
         if (!tbody) return;
 
-        if (!bills.length) { tbody.innerHTML = dsStateRow(6, 'ไม่มีบิลขายสำหรับวันนี้'); return; }
+        if (!bills.length) { tbody.innerHTML = dsStateRow(6, 'ไม่มีบิลขายในช่วงที่เลือก'); return; }
 
-        tbody.innerHTML = bills.map(txn => {
+        // บิลล่าสุดอยู่บนสุด — ฝ่ายขายมักกลับมาเปิดบิลที่เพิ่งขาย
+        const sortedBills = bills.slice().sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+        tbody.innerHTML = sortedBills.map(txn => {
             const timeStr = new Date(txn.created_at).toLocaleTimeString('th-TH',
                 { hour: '2-digit', minute: '2-digit' });
             const memberName = txn.member_id
@@ -367,7 +379,7 @@
                 : (txn.deposit_customer && txn.deposit_customer.name) || 'ลูกค้าทั่วไป';
             const empName = txn.employee_id && txn.employee_id.name ? txn.employee_id.name : '-';
             const payType = txn.payment_type || txn.payment_method || '-';
-            const payColor = DS_PAY_COLOR[payType] || '#8E8E93';
+            const payClass = payType === 'จัดไฟแนนซ์' ? 'st-pill st-pill--warn' : (payType === 'ซื้อสด' ? 'st-pill st-pill--ok' : 'st-pill st-pill--muted');
 
             return `
             <tr class="hover:bg-divider transition-colors">
@@ -378,18 +390,14 @@
                     <p class="text-xs text-ink/70 mt-0.5">${dsEsc(memberName)}</p>
                 </td>
                 <td class="px-6 py-4">
-                    <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem]"
-                         style="background-color:${payColor}1F;">
-                        <div class="w-2 h-2 rounded-full" style="background-color:${payColor}"></div>
-                        <span class="font-medium text-xs" style="color:${payColor}">${dsEsc(payType)}</span>
-                    </div>
+                    <span class="${payClass}"><i class="st-dot"></i>${dsEsc(payType)}</span>
                 </td>
                 <td class="px-6 py-4 text-right text-ink font-mono">${dsBaht(txn.total_amount)}</td>
                 <td class="px-6 py-4 text-right">
                     <button type="button" class="view-daily-txn-btn text-ink hover:text-accent-ink transition-colors p-2"
                         title="ดูรายละเอียดบิล" aria-label="ดูรายละเอียดบิล ${dsEsc(txn.receipt_number)}"
                         data-id="${dsEsc(txn._id)}">
-                        <i class="fa-solid fa-eye"></i>
+                        <i class="bi bi-eye"></i>
                     </button>
                 </td>
             </tr>`;
@@ -400,10 +408,51 @@
         });
     };
 
+    // โหมดดูตัวอย่าง: ใส่ ?mock=1 ใน URL จะโหลดข้อมูลจำลอง (ไม่แตะฐานข้อมูล) — ดู js/dev-dashboard-mock.js
+    const dsEnsureMock = () => {
+        if (!/[?&]mock=1\b/.test(location.search) || window.__dashMockInstalled) return Promise.resolve();
+        return new Promise((resolve) => {
+            const sc = document.createElement('script');
+            sc.src = 'js/dev-dashboard-mock.js?v=' + Date.now();
+            sc.onload = sc.onerror = () => resolve();
+            document.head.appendChild(sc);
+        });
+    };
+
+    // ----- ตัวกรองของหน้านี้ (ชุดเดียวกับแดชบอร์ด: สถานะ · สาขา · วันที่เริ่ม/สิ้นสุด · ปุ่ม "วันนี้") -----
+    const dsTodayISO = () => {
+        const d = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    };
+    let dsBranchReady = false; // เติมรายชื่อสาขาแล้วหรือยัง (ก่อนนั้นไม่ส่ง branch_id ให้เซิร์ฟเวอร์ใช้สาขาของผู้ใช้)
+
+    const dsCurrentQuery = () => {
+        const p = new URLSearchParams();
+        const status = document.getElementById('daily-filter-status')?.value || '';
+        const branch = document.getElementById('daily-filter-branch')?.value || '';
+        const start = document.getElementById('daily-filter-start')?.value || '';
+        const end = document.getElementById('daily-filter-end')?.value || '';
+        if (status) p.set('status', status);
+        if (dsBranchReady && branch) p.set('branch_id', branch);
+        if (start) p.set('start', start);
+        if (end || start) p.set('end', end || start);
+        return p.toString();
+    };
+
+    const dsThaiDate = (iso, opts) => new Date(iso).toLocaleDateString('th-TH', opts);
+
     const loadDailySummary = async () => {
+        // ครั้งแรกตั้งวันที่เป็นวันนี้
+        const stEl = document.getElementById('daily-filter-start');
+        const enEl = document.getElementById('daily-filter-end');
+        if (stEl && !stEl.value) stEl.value = dsTodayISO();
+        if (enEl && !enEl.value) enEl.value = stEl ? stEl.value : dsTodayISO();
         dsRenderSkeletons();
         try {
-            const response = await authFetch(`${API_BASE_URL}/sales/daily-summary`);
+            await dsEnsureMock();
+            const qs = dsCurrentQuery();
+            const response = await authFetch(`${API_BASE_URL}/sales/daily-summary${qs ? '?' + qs : ''}`);
             const result = await response.json();
 
             if (!result.success || !result.data) {
@@ -414,9 +463,25 @@
             const data = result.data;
             const bills = data.bills || [];
 
+            // เติมรายชื่อสาขาครั้งแรกครั้งเดียว · คนที่ดูได้สาขาเดียวล็อกตัวเลือกไว้ตามที่ backend บังคับ
+            const branchSel = document.getElementById('daily-filter-branch');
+            if (branchSel && !dsBranchReady) {
+                branchSel.insertAdjacentHTML('beforeend', (data.branches || [])
+                    .map(b => `<option value="${dsEsc(b._id)}">${dsEsc(b.name)}</option>`).join(''));
+                branchSel.value = (data.scope && data.scope.branchId) || 'ALL';
+                branchSel.dataset.homeBranch = branchSel.value;
+                if (data.scope && !data.scope.canFilter) branchSel.disabled = true;
+                dsBranchReady = true;
+            }
+
+            const cancelledView = !!data.cancelled_view;
             const dateEl = document.getElementById('daily-summary-date');
-            if (dateEl) dateEl.textContent = new Date().toLocaleDateString('th-TH',
-                { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+            if (dateEl) {
+                const per = data.period;
+                dateEl.textContent = !per ? '' : (per.isSingleDay
+                    ? dsThaiDate(per.start, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+                    : `${dsThaiDate(per.start, { day: 'numeric', month: 'short', year: 'numeric' })} – ${dsThaiDate(per.end, { day: 'numeric', month: 'short', year: 'numeric' })}`);
+            }
 
             const salesCash = data.cash_received || 0;
             const outCash = data.cash_disbursed || 0;
@@ -424,23 +489,22 @@
 
             const grid = document.getElementById('daily-kpi-grid');
             if (grid) {
+                const financeBills = bills.filter(t => (t.payment_type || t.payment_method) === 'จัดไฟแนนซ์').length;
+                // ทุกใบมีรายละเอียด 2 บรรทัดโครงเดียวกัน (ซ้าย-ขวา) เพื่อให้ความสูงและตำแหน่งตัวเลขตรงกัน
+                const row = (l, r) => `<p class="ds-row"><span>${l}</span><span>${r}</span></p>`;
+                const salesDetail =
+                    row('จำนวนบิล', `<b>${dsNum(bills.length)}</b> บิล`) +
+                    row('เครื่องที่ขายได้', `<b>${dsNum(data.devices_sold)}</b> เครื่อง`);
+                const cashDetail =
+                    row('รับเงินสด', `<b>${dsBaht(salesCash)}</b>`) +
+                    row('จ่ายออก', `<b>−${dsBaht(outCash)}</b>`);
+                const financeDetail =
+                    row('จากบิลจัดไฟแนนซ์', `<b>${dsNum(financeBills)}</b> บิล`) +
+                    row('รับเงินโอน (ไม่รวมเงินสด)', `<b>${dsBaht(data.transfer_received || 0)}</b>`);
                 grid.innerHTML = [
-                    dsKpiCard('fa-baht-sign', '#FFE169', 'ยอดขายรวม', dsBaht(data.total_sales),
-                        `<p class="text-xs text-ink/50 mt-1">รวมทุกช่องทางชำระ</p>`),
-                    dsKpiCard('fa-wallet', '#20D500', 'เงินสดคงเหลือหน้าร้าน (สุทธิ)', dsBaht(netCash), `
-                        <p class="text-xs mt-1 flex items-center gap-1 text-ink/70">
-                            <span class="text-state-ok">รับ ${dsBaht(salesCash)}</span> ·
-                            <span class="text-state-danger">จ่าย ${dsBaht(outCash)}</span>
-                        </p>
-                        <p class="text-xs mt-1 text-ink/70">รับเงินโอนวันนี้ ${dsBaht(data.transfer_received || 0)} (ไม่รวมในเงินสด)</p>`),
-                    dsKpiCard('fa-hand-holding-dollar', '#0A84FF', 'เงินดาวน์ไฟแนนซ์',
-                        dsBaht(data.finance_downpayment),
-                        `<p class="text-xs text-ink/50 mt-1">ยอดรวมเงินดาวน์วันนี้</p>`),
-                    dsKpiCard('fa-mobile-screen', '#A855F7', 'เครื่องที่ขายได้',
-                        `${dsNum(data.devices_sold)}`,
-                        `<p class="text-xs text-ink/50 mt-1">นับเฉพาะสินค้าหน่วย "เครื่อง"</p>`),
-                    dsKpiCard('fa-receipt', '#FF9F0A', 'จำนวนบิลขาย', dsNum(bills.length),
-                        `<p class="text-xs text-ink/50 mt-1">ไม่รวมบิลที่ยกเลิกแล้ว</p>`)
+                    dsKpiCard('bi-cash-stack', false, cancelledView ? 'ยอดบิลที่ยกเลิก' : 'ยอดขายรวม', dsBaht(data.total_sales), salesDetail),
+                    dsKpiCard('bi-wallet2', false, 'เงินสดหน้าร้าน (สุทธิ)', dsBaht(netCash), cashDetail),
+                    dsKpiCard('bi-bank', false, 'เงินดาวน์ไฟแนนซ์', dsBaht(data.finance_downpayment), financeDetail)
                 ].join('');
             }
 
@@ -459,10 +523,26 @@
     };
     window.loadDailySummary = loadDailySummary;
 
-    // Bind daily summary refresh button
-    const btnRefreshDaily = document.getElementById('btn-refresh-daily-summary');
-    if (btnRefreshDaily) {
-        btnRefreshDaily.addEventListener('click', loadDailySummary);
+    // ผูก event ตัวกรอง (ครั้งเดียว) · ปุ่ม "วันนี้" = รีเซ็ตตัวกรองกลับค่าเริ่มต้นแล้วโหลดใหม่
+    if (!window.__dsControlsBound) {
+        window.__dsControlsBound = true;
+        ['daily-filter-status', 'daily-filter-branch', 'daily-filter-start', 'daily-filter-end'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.addEventListener('change', () => window.loadDailySummary());
+        });
+        const btnToday = document.getElementById('btn-refresh-daily-summary');
+        if (btnToday) btnToday.addEventListener('click', () => {
+            const st = document.getElementById('daily-filter-status');
+            const b = document.getElementById('daily-filter-branch');
+            const s0 = document.getElementById('daily-filter-start');
+            const e0 = document.getElementById('daily-filter-end');
+            if (st) st.value = '';
+            if (b && !b.disabled) b.value = b.dataset.homeBranch || b.value;
+            const t = dsTodayISO();
+            if (s0) s0.value = t;
+            if (e0) e0.value = t;
+            window.loadDailySummary();
+        });
     }
 
     // ==========================================

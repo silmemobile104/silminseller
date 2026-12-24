@@ -1996,3 +1996,2934 @@ html {
     }
     & button.bg-primary:active { transform: scale(0.98); }
 }
+
+/* ==========================================
+   ดีไซน์ใหม่ (คล้ายรูปอ้างอิง ไม่ใช่เหมือนเป๊ะ): คงเมนูมีชื่อ/หัวกลุ่ม/ปุ่มพับเหมือนเดิม
+   เปลี่ยนแค่หน้าตา — พื้นดำเรียบไม่มีแผงลอย · เมนูทรงแคปซูล · เมนูที่เลือกเป็นพื้นขาวตัวอักษรดำ
+   navbar โปร่งไม่มีกรอบ · ปุ่มกลมมีเส้นขอบบาง · รูปผู้ใช้กลมใหญ่ขึ้น
+   ========================================== */
+@media (min-width: 768px) {
+    #sidebar {
+        margin: 0;
+        height: 100%;
+        border-radius: 0;
+        background-color: var(--color-canvas);
+    }
+
+    #app-navbar {
+        margin: 12px 16px 0 0;
+        border-radius: 0;
+        background-color: transparent;
+        box-shadow: none;
+        backdrop-filter: none;
+    }
+}
+
+#sidebar .nav-menu-item {
+    border-radius: 9999px;
+}
+
+#sidebar .nav-menu-item.active {
+    background-color: #fff !important;
+}
+
+#sidebar .nav-menu-item.active .sidebar-text,
+#sidebar .nav-menu-item.active i {
+    color: #000 !important;
+}
+
+#sidebar .nav-menu-item.active img {
+    filter: brightness(0) !important;
+}
+
+#sidebar #logout-btn {
+    background: transparent;
+    border: 1px solid var(--color-divider-soft);
+    border-radius: 9999px;
+}
+
+#app-navbar #toggle-sidebar,
+#app-navbar #btn-theme-toggle {
+    background: transparent;
+    border: 1px solid var(--color-body-muted);
+    color: var(--color-ink);
+}
+
+#app-navbar #topbar-user-name {
+    font-weight: 400;
+}
+
+#app-navbar #user-profile-trigger > div:nth-child(2) {
+    width: 44px;
+    height: 44px;
+}
+
+#app-navbar #topbar-user-avatar {
+    width: 44px;
+    height: 44px;
+}
+
+/* ==========================================
+   หน้าขายสินค้า #transactions — ดีไซน์ใหม่ (เฉพาะ desktop)
+   การ์ดใหญ่มุมมนบนพื้นดำ · แท็บหมวดเป็นแคปซูลมีเส้นขอบ แท็บที่เลือกพื้นเหลือง
+   ปุ่มเล็กเป็นวงกลมเส้นบาง · หัวตาราง/รายการแบ่งด้วยเส้นบาง ไม่มีเส้นตั้ง
+   ========================================== */
+@media (min-width: 768px) {
+    #view-transactions .pos-panel,
+    #view-transactions .pos-cart {
+        border-radius: 28px;
+    }
+
+    #view-transactions #pos-search-input {
+        background-color: var(--color-canvas-elevated);
+        border: 1px solid transparent;
+    }
+
+    #view-transactions #pos-category-tabs {
+        background: transparent;
+        padding: 0;
+        gap: 8px;
+    }
+
+    #view-transactions #pos-category-tabs .pos-cat-tab {
+        border: 1px solid var(--color-hairline);
+        border-radius: 9999px;
+        padding: 10px 18px;
+    }
+
+    #view-transactions #pos-category-tabs .pos-cat-tab[aria-pressed="true"] {
+        border-color: var(--color-primary);
+    }
+
+    #view-transactions #pos-btn-scan {
+        border-radius: 9999px;
+        background: transparent;
+        border: 1px solid var(--color-body-muted);
+    }
+
+    #view-transactions .pos-panel > div:first-child {
+        padding: 22px 24px 16px;
+        border-bottom: 1px solid var(--color-hairline);
+    }
+
+    #view-transactions .pos-panel > div:first-child h3,
+    #view-transactions .pos-cart #pos-cart-header-container h3 {
+        font-size: 22px;
+        font-weight: 600;
+    }
+
+    #view-transactions #pos-sort {
+        border-radius: 9999px;
+        padding: 8px 16px;
+    }
+
+    #view-transactions #pos-view-grid,
+    #view-transactions #pos-view-list {
+        border-radius: 9999px;
+    }
+
+    #view-transactions .pos-panel > div:first-child .rounded-xl.bg-surface-chip {
+        border-radius: 9999px;
+    }
+
+    #view-transactions #pos-product-grid {
+        padding: 20px 24px;
+    }
+
+    #view-transactions #pos-cart-header-container {
+        padding: 22px 24px 14px;
+        border-bottom: 1px solid var(--color-hairline);
+    }
+
+    #view-transactions #cart-count-badge {
+        border: 1px solid var(--color-hairline);
+        background: transparent;
+    }
+
+    #view-transactions .pos-cart .rounded-2xl.bg-surface-tile-3 {
+        border-radius: 24px;
+    }
+
+    #view-transactions tr.pos-card {
+        border-bottom: 1px solid var(--color-hairline);
+    }
+}
+
+/* หน้าขาย: แถบหัวข้อ "สินค้าทั้งหมด" ถูกซ่อนแล้ว — ไม่ต้องมีเส้นคั่น/ช่องไฟของหัวการ์ดอีก */
+#view-transactions #pos-product-grid { border-top: 0; }
+
+/* หน้าขาย: เอาพื้นเทาของกรอบใหญ่ออก ให้การ์ดสินค้าวางบนพื้นดำเลย */
+@media (min-width: 768px) {
+    #view-transactions .pos-panel {
+        background-color: transparent;
+    }
+
+    #view-transactions .pos-panel #pos-product-grid {
+        padding: 0 4px 16px 0;
+    }
+
+    #view-transactions .pos-panel div.pos-card {
+        background-color: var(--color-canvas-elevated);
+    }
+
+    #view-transactions .pos-panel #pos-pagination-container {
+        border-top: 0;
+    }
+}
+
+/* หน้าขาย: ซ่อนแถบสรุป "แสดง X จาก Y รายการ" (สคริปต์ยังอัปเดตข้อความในนั้นได้ตามปกติ) */
+#view-transactions #pos-pagination-container {
+    display: none !important;
+}
+
+/* หน้าขาย: กรอบใหญ่ไม่มีพื้นแล้ว จึงเอาความมนออก ไม่ให้มุมตัดการ์ดสินค้าที่ขอบ */
+@media (min-width: 768px) {
+    #view-transactions .pos-panel {
+        border-radius: 0;
+    }
+}
+
+/* หน้าขาย: ปุ่ม "เพิ่ม" และแท็บหมวดที่เลือกอยู่ เป็นพื้นขาว ตัวอักษรดำ */
+#view-transactions .pos-add-btn:not(:disabled) {
+    background-color: #fff;
+    color: #000;
+}
+
+#view-transactions .pos-add-btn:not(:disabled):hover {
+    background-color: #e5e5e5;
+}
+
+#view-transactions #pos-category-tabs .pos-cat-tab[aria-pressed="true"] {
+    background-color: #fff;
+    color: #000;
+    border-color: #fff;
+    box-shadow: none;
+}
+
+/* ==========================================
+   การ์ดสินค้าหน้าขาย — ดีไซน์ bento
+   การ์ดแบ่งเป็นช่องย่อยมุมมน: ช่องสี+สต็อก · ช่องชื่อ+รหัส · ช่องราคา · ช่องปุ่ม
+   สีเดียวคือเหลือง #FFE169 (ใช้กับรหัสสินค้า) ที่เหลือเป็นเทาเข้มตามโทเคน
+   ========================================== */
+#view-transactions .pos-bento {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px;
+    border-radius: 28px;
+    background-color: var(--color-canvas-elevated);
+    border: 1px solid var(--color-hairline);
+}
+
+#view-transactions .pos-bento-swatch {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 112px;
+    border-radius: 20px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+#view-transactions .pos-bento-stock {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    padding: 3px 10px;
+    border-radius: 9999px;
+    background: rgba(0, 0, 0, 0.62);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 600;
+    backdrop-filter: blur(6px);
+}
+
+#view-transactions .pos-bento-stock.is-out {
+    background: rgba(0, 0, 0, 0.8);
+    color: var(--color-body-muted);
+}
+
+#view-transactions .pos-bento-info {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 14px;
+    border-radius: 20px;
+    background-color: var(--color-surface-tile-3);
+    flex: 1;
+}
+
+#view-transactions .pos-bento-name {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--color-ink);
+    min-height: 2.7em;
+}
+
+#view-transactions .pos-bento-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--color-body-muted);
+}
+
+#view-transactions .pos-bento-code {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    font-family: ui-monospace, monospace;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--color-primary);
+}
+
+#view-transactions .pos-bento-bottom {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+}
+
+#view-transactions .pos-bento-price {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    padding: 8px 14px;
+    border-radius: 20px;
+    background-color: var(--color-surface-tile-3);
+}
+
+#view-transactions .pos-bento-price-label {
+    font-size: 11px;
+    color: var(--color-body-muted);
+    line-height: 1.2;
+}
+
+#view-transactions .pos-bento-price-value {
+    font-size: 19px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+#view-transactions .pos-bento-action {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px;
+    border-radius: 20px;
+    background-color: var(--color-surface-tile-3);
+}
+
+/* bento: ช่องราคากับช่องปุ่มไม่มีพื้นหลังสีดำ */
+#view-transactions .pos-bento-price,
+#view-transactions .pos-bento-action {
+    background-color: transparent;
+}
+
+#view-transactions .pos-bento-price {
+    padding-left: 6px;
+}
+
+/* bento: เครื่องที่ถูกจอง — ป้าย "มีคนจองแล้ว" อยู่มุมซ้ายบนของช่องสีแทนป้ายคงเหลือ */
+#view-transactions .pos-bento-reserved {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    min-width: 0;
+}
+
+#view-transactions .pos-bento-reserved .pos-reserved-badge {
+    margin-top: 0;
+}
+
+/* bento: เครื่องที่ถูกจอง — ป้าย "มีคนจองแล้ว" อยู่มุมซ้ายบนของช่องสีแทนป้ายคงเหลือ */
+#view-transactions .pos-bento-reserved {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    min-width: 0;
+}
+
+#view-transactions .pos-bento-reserved .pos-reserved-badge {
+    margin-top: 0;
+}
+
+/* ปุ่ม "เพิ่ม": ปกติเป็นแคปซูลโปร่งมีเส้นขอบ (เหมือนแท็บหมวดที่ไม่ได้เลือก) · hover เป็นพื้นขาวตัวอักษรดำ */
+#view-transactions .pos-add-btn:not(:disabled) {
+    background-color: transparent;
+    color: var(--color-body-muted);
+    border: 1px solid var(--color-hairline);
+}
+
+#view-transactions .pos-add-btn:not(:disabled):hover,
+#view-transactions .pos-add-btn:not(:disabled):focus-visible {
+    background-color: #fff;
+    color: #000;
+    border-color: #fff;
+}
+
+/* ==========================================
+   ตะกร้าสินค้าหน้าขาย — ดีไซน์ bento (desktop)
+   แยกเป็นช่องมุมมนวางบนพื้นดำ: หัวตะกร้า · รายการ · สรุปยอด+ปุ่มชำระเงิน
+   ========================================== */
+#view-transactions #pos-branch-badge {
+    display: none;
+}
+
+@media (min-width: 768px) {
+    #view-transactions .pos-cart {
+        background-color: transparent;
+        border-radius: 0;
+        gap: 8px;
+        overflow: visible;
+    }
+
+    #view-transactions .pos-cart #pos-cart-header-container,
+    #view-transactions .pos-cart #cart-items-container,
+    #view-transactions .pos-cart > div:last-child {
+        background-color: var(--color-canvas-elevated);
+        border: 1px solid var(--color-hairline);
+        border-radius: 28px;
+    }
+
+    #view-transactions .pos-cart #pos-cart-header-container {
+        padding: 18px 22px;
+    }
+
+    #view-transactions .pos-cart #cart-items-container {
+        padding: 8px;
+    }
+
+    /* รายการในตะกร้าเป็นช่องย่อย */
+    #view-transactions .pos-cart .cart-item {
+        border-radius: 20px;
+        background-color: var(--color-surface-tile-3);
+    }
+
+    /* ช่องสรุปยอด: ล้างกล่องซ้อนเดิม ให้ตัวช่องเองเป็นกล่อง */
+    #view-transactions .pos-cart > div:last-child {
+        margin: 0;
+        padding: 18px 20px 20px;
+    }
+
+    #view-transactions .pos-cart #cart-net-total {
+        color: var(--color-ink);
+    }
+}
+
+/* ปุ่มชำระเงิน: พื้นขาว ตัวอักษรดำ */
+#view-transactions #btn-checkout:not(:disabled) {
+    background-color: #fff;
+    color: #000;
+}
+
+#view-transactions #btn-checkout:not(:disabled):hover {
+    background-color: #e5e5e5;
+}
+
+/* หน้าขาย: ซ่อนแบนเนอร์ "คลิกสินค้าที่ต้องการ" ในตะกร้า (สคริปต์ยังสลับแสดง/ซ่อนได้ตามปกติ) */
+#view-transactions #cart-hint-banner {
+    display: none !important;
+}
+
+/* ตะกร้า: รวมกลับเป็นการ์ดใบเดียว — ส่วนหัว/รายการ/สรุปยอดคั่นด้วยเส้นบาง ไม่แยกเป็นช่อง */
+@media (min-width: 768px) {
+    #view-transactions .pos-cart {
+        background-color: var(--color-canvas-elevated);
+        border: 1px solid var(--color-hairline);
+        border-radius: 28px;
+        gap: 0;
+        overflow: hidden;
+    }
+
+    #view-transactions .pos-cart #pos-cart-header-container,
+    #view-transactions .pos-cart #cart-items-container,
+    #view-transactions .pos-cart > div:last-child {
+        background-color: transparent;
+        border: 0;
+        border-radius: 0;
+    }
+
+    #view-transactions .pos-cart #pos-cart-header-container {
+        border-bottom: 1px solid var(--color-hairline);
+    }
+
+    #view-transactions .pos-cart #cart-items-container {
+        padding: 12px;
+    }
+
+    #view-transactions .pos-cart > div:last-child {
+        border-top: 1px solid var(--color-hairline);
+    }
+}
+
+/* ลำดับสี: เหลือง = ปุ่มหลัก (ชำระเงิน) + แท็บที่เลือก · ขาว = ปุ่มรองตอน hover (เพิ่ม) */
+#view-transactions #btn-checkout:not(:disabled) {
+    background-color: var(--color-primary);
+    color: var(--color-on-primary);
+}
+
+#view-transactions #btn-checkout:not(:disabled):hover {
+    background-color: var(--color-primary-pressed);
+}
+
+#view-transactions #pos-category-tabs .pos-cat-tab[aria-pressed="true"] {
+    background-color: var(--color-primary);
+    color: var(--color-on-primary);
+    border-color: var(--color-primary);
+}
+
+/* bento: จุดสีหน้าชื่อสี */
+#view-transactions .pos-bento-dot {
+    flex-shrink: 0;
+    width: 10px;
+    height: 10px;
+    border-radius: 9999px;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+
+/* navbar จอใหญ่: ชื่อหน้าปัจจุบันอยู่ตำแหน่งเดิมของป้ายชื่อสาขา (ข้างปุ่มเมนู) เป็นแคปซูล */
+@media (min-width: 768px) {
+    #navbar-mobile-page-title {
+        padding: 8px 18px;
+        border-radius: 9999px;
+        background-color: var(--color-canvas-elevated);
+        border: 1px solid var(--color-hairline);
+        font-size: 15px;
+    }
+
+    #navbar-mobile-page-title:empty {
+        display: none;
+    }
+}
+
+/* ชื่อหน้าบน navbar: ไม่มีพื้นหลัง/เส้นขอบ ตัวใหญ่ขึ้น */
+@media (min-width: 768px) {
+    #navbar-mobile-page-title {
+        padding: 0 4px;
+        background-color: transparent;
+        border: 0;
+        font-size: 24px;
+        font-weight: 600;
+    }
+}
+
+@media (min-width: 768px) {
+    #navbar-mobile-page-title { font-size: 21px; }
+}
+
+/* ==========================================================================
+   หน้าต่างชำระเงิน: ปรับตามพรอมต์ดีไซน์ (การ์ดมุมมนใหญ่ · แคปซูล · เหลืองสีเดียว · เส้นบาง)
+   ========================================================================== */
+#confirm-price-modal {
+    --ip-group: #262626;
+    --ip-field: #161616;
+    --ip-green: var(--color-primary);
+    --ip-on-green: var(--color-on-primary);
+}
+
+#confirm-price-modal .modal-content {
+    border-radius: 32px;
+}
+
+/* ปุ่มปิด: วงกลมเล็กมีเส้นขอบบาง ไอคอนเส้นบาง */
+#confirm-price-modal #close-price-modal-btn {
+    background-color: transparent;
+    border: 1px solid var(--color-hairline);
+    color: var(--color-ink);
+}
+
+#confirm-price-modal #close-price-modal-btn:hover {
+    background-color: var(--ip-group);
+}
+
+#confirm-price-modal .modal-content h3 i {
+    font-size: 20px;
+    color: var(--color-primary);
+}
+
+/* การ์ดกลุ่ม: มุม 28px */
+#confirm-price-list > .elev-card,
+#confirm-price-list > .ios-item-card,
+#confirm-price-modal .ios-pay-scroll > .elev-chip,
+#confirm-price-modal .ios-pay-scroll > #pos-deposit-section,
+#confirm-price-modal .ios-pay-footer {
+    border-radius: 28px;
+}
+
+#confirm-price-modal .ios-pay-scroll > .elev-chip,
+#confirm-price-modal .ios-pay-scroll > #pos-deposit-section {
+    padding: 18px 20px;
+}
+
+/* ช่องกรอก/ช่องเลือก: แคปซูล */
+#confirm-price-modal .ios-pay-scroll input:not([type="checkbox"]):not([type="file"]),
+#confirm-price-modal .ios-pay-scroll select:not(.sr-only),
+#confirm-price-modal #pos-member-search,
+#confirm-price-list .modal-warranty-select {
+    border-radius: 9999px;
+}
+
+#confirm-price-modal #pos-member-search {
+    padding-left: 44px;
+}
+
+#confirm-price-modal .ios-pay-scroll .elev-chip .elev-chip {
+    border-radius: 24px;
+}
+
+/* ปุ่มเพิ่มสมาชิกใหม่: แคปซูลโปร่ง มีเส้นขอบบาง */
+#confirm-price-modal #btn-pos-add-member {
+    background-color: transparent;
+    border: 1px solid var(--color-hairline);
+    border-radius: 9999px;
+}
+
+#confirm-price-modal #btn-pos-add-member:hover {
+    background-color: var(--ip-field);
+}
+
+/* segmented control: แคปซูลเต็มวง แท็บที่เลือกพื้นเหลือง */
+#confirm-price-modal #pos-payment-method-group,
+#confirm-price-modal #pos-vat-group,
+#confirm-price-modal #pos-proof-kind-group {
+    border-radius: 9999px;
+}
+
+#confirm-price-modal .ios-pay-scroll .pos-payment-toggle-btn.elev-chip,
+#confirm-price-modal .ios-pay-scroll .pos-vat-toggle-btn.elev-chip,
+#confirm-price-modal .ios-pay-scroll .pos-proof-kind-btn.elev-chip,
+#confirm-price-modal .ios-pay-scroll .pos-payment-toggle-btn.elev-chip[aria-pressed="true"],
+#confirm-price-modal .ios-pay-scroll .pos-vat-toggle-btn.elev-chip[aria-pressed="true"],
+#confirm-price-modal .ios-pay-scroll .pos-proof-kind-btn.elev-chip[aria-pressed="true"] {
+    border-radius: 9999px;
+    box-shadow: none;
+}
+
+/* ปุ่มชำระเงิน: แคปซูลเหลือง ตัวอักษรดำ */
+#confirm-price-modal #confirm-price-checkout-btn {
+    border-radius: 9999px;
+}
+
+/* ยอดรวมใหญ่และหนา */
+#confirm-price-modal #modal-total-display {
+    font-size: 32px;
+    font-weight: 800;
+}
+
+/* ==========================================================================
+   หน้าการมัดจำ (#view-deposits): ปรับตามพรอมต์ดีไซน์ — การ์ดมุมมน 28px · แคปซูล · เหลืองสีเดียว
+   ========================================================================== */
+#view-deposits div.bg-panel\/40.rounded-2xl {
+    border-radius: 28px;
+}
+
+#view-deposits .page-filter-control,
+#view-deposits #deposit-filter-search {
+    border-radius: 9999px;
+}
+
+#view-deposits select.page-filter-control {
+    padding-left: 16px;
+    padding-right: 16px;
+}
+
+#view-deposits #deposit-filter-search {
+    padding-left: 42px;
+}
+
+/* ปุ่มส่งออก + ปุ่มบันทึก: แคปซูล ตัวอักษรดำบนพื้นเหลือง */
+#view-deposits [data-export-btn],
+#view-deposits #btn-open-create-deposit {
+    border-radius: 9999px;
+}
+
+/* bento: การ์ดควบคุม + การ์ดตาราง ห่างกัน 16px เท่ากัน */
+#view-deposits > * + * {
+    margin-top: 16px;
+}
+
+#view-deposits #btn-open-create-deposit {
+    font-weight: 600;
+}
+
+/* การ์ดควบคุม: ขอบบน-ล่างเท่ากัน 24px */
+#view-deposits > div:first-child > div:first-of-type {
+    padding-top: 24px;
+    padding-bottom: 24px;
+}
+
+#view-deposits > div:first-child > div.px-6.py-4 {
+    padding-top: 0;
+    padding-bottom: 24px;
+}
+
+#view-deposits h3.text-lg i {
+    font-size: 20px;
+    color: var(--color-primary);
+}
+
+/* สลับมุมมอง: แคปซูล แท็บที่เลือกพื้นเหลือง */
+#view-deposits div:has(> #deposit-view-list) {
+    border-radius: 9999px;
+    padding: 3px;
+    gap: 2px;
+}
+
+#view-deposits #deposit-view-list,
+#view-deposits #deposit-view-card {
+    width: 40px;
+    height: 32px;
+    border-radius: 9999px;
+}
+
+#view-deposits #deposit-view-list[aria-pressed="true"],
+#view-deposits #deposit-view-card[aria-pressed="true"] {
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+    box-shadow: none;
+}
+
+/* ชิปตัวกรองที่ใช้อยู่: แคปซูลเต็มวง */
+#view-deposits #deposit-active-filters > * {
+    border-radius: 9999px;
+}
+
+/* พาเนลกรองละเอียด: มุมมน 28px */
+#view-deposits #deposit-filter-panel-content {
+    border-radius: 28px 0 0 28px;
+}
+
+/* ไม่มีชิปตัวกรอง = ไม่เว้นช่องว่างว่างๆ */
+#view-deposits div.px-6.py-4:has(> div > #deposit-active-filters:empty) {
+    display: none;
+}
+
+
+/* ==========================================================================
+   แดชบอร์ดผู้บริหาร (#view-dashboard) — ชุดสไตล์เดียว เขียนใหม่ทั้งหมด
+   ลำดับ: ตัวแปร → หัวหน้า → การ์ด/หัวการ์ด → การ์ดตัวเลข → ตาราง → โดนัท → รายรับ-จ่าย → จัดวางกริด
+   สเกลตัวอักษร: ชื่อหน้า 28 · ชื่อการ์ด 17 · ตัวเลขใหญ่ 36–52 · ตัวอ่านทั่วไป 14 · ป้าย/ตารางหัว 12–13
+   น้ำหนัก: ตัวเลข 700 · ชื่อ 600 · ข้อความทั่วไป 400 · ข้อความรอง = สีหมึก 55–65%
+   สีเน้น: เหลืองสีเดียว · เขียว/แดงใช้เฉพาะแคปซูลเปอร์เซ็นต์ (พาสเทล) ไม่ใช้เป็นสีตัวอักษรขนาดใหญ่
+   ========================================================================== */
+#view-dashboard {
+    --dash-text-2: color-mix(in srgb, var(--color-ink) 68%, transparent);   /* ข้อความรอง */
+    --dash-text-3: color-mix(in srgb, var(--color-ink) 48%, transparent);   /* ข้อความจาง (หัวตาราง/หมายเหตุ) */
+    --dash-line: color-mix(in srgb, var(--color-ink) 9%, transparent);      /* เส้นคั่นบาง */
+    --dash-fill: color-mix(in srgb, var(--color-ink) 7%, transparent);      /* พื้นช่อง/ไอคอนวงกลม */
+}
+
+#view-dashboard .font-mono {
+    font-family: inherit;
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---- หัวหน้า ---- */
+#view-dashboard .dash-greet-title {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    color: var(--color-ink);
+}
+
+#view-dashboard .dash-greet-sub {
+    margin-top: 4px;
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--dash-text-2);
+}
+
+#view-dashboard .dash-filters {
+    background: var(--color-canvas-elevated);
+    border: 1px solid var(--dash-line);
+    border-radius: 9999px;
+    padding: 4px;
+}
+
+#view-dashboard .dash-filters .page-filter-control {
+    background: transparent;
+    border-radius: 9999px;
+    min-height: 36px;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+#view-dashboard .dash-filters .page-filter-control:hover {
+    background: var(--dash-fill);
+}
+
+/* ---- การ์ด + หัวการ์ด ---- */
+#view-dashboard div.bg-panel\/40.rounded-2xl {
+    border-radius: 28px;
+    box-shadow: none;
+}
+
+#view-dashboard div.bg-panel\/40 > div.p-6.pb-0 {
+    padding: 22px 24px 0;
+}
+
+#view-dashboard div.bg-panel\/40 h3.text-lg {
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+    color: var(--color-ink);
+}
+
+#view-dashboard div.bg-panel\/40 h3.text-lg > i,
+#view-dashboard h3 > span[id$="-period"],
+#view-dashboard h3 > span:not([id]) {
+    display: none;
+}
+
+#view-dashboard h3 > #dash-chart-year {
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--dash-text-2);
+    margin-left: 4px;
+}
+
+#view-dashboard .dash-sub {
+    margin-top: 3px;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--dash-text-2);
+}
+
+#view-dashboard div.bg-panel\/40 > div.p-6.pt-4,
+#view-dashboard #dash-category-body,
+#view-dashboard #dash-cashflow-body {
+    padding: 20px 24px 24px;
+}
+
+#view-dashboard .dash-footnote {
+    margin-top: 18px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--dash-text-3);
+}
+
+/* ---- แคปซูลเปอร์เซ็นต์ (พาสเทล) ---- */
+#view-dashboard .dash-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 10px 3px 8px;
+    border-radius: 9999px;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+#view-dashboard .dash-pill i {
+    font-size: 11px;
+}
+
+#view-dashboard .dash-pill--up {
+    background: color-mix(in srgb, var(--color-state-ok) 15%, transparent);
+    color: color-mix(in srgb, var(--color-state-ok) 55%, var(--color-ink));
+}
+
+#view-dashboard .dash-pill--down {
+    background: color-mix(in srgb, var(--color-state-danger) 16%, transparent);
+    color: color-mix(in srgb, var(--color-state-danger) 55%, var(--color-ink));
+}
+
+#view-dashboard .dash-pill-note {
+    font-weight: 400;
+    opacity: 0.8;
+}
+
+#view-dashboard .dash-delta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+}
+
+#view-dashboard .dash-delta-label,
+#view-dashboard .dash-delta-none {
+    font-size: 12.5px;
+    font-weight: 400;
+    color: var(--dash-text-2);
+    margin: 0;
+}
+
+/* ---- การ์ดตัวเลข ---- */
+#view-dashboard .dash-kpi-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 160px;
+    padding: 20px 22px 22px;
+    border-radius: 28px;
+}
+
+#view-dashboard .dash-kpi-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+#view-dashboard .dash-kpi-label {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--dash-text-2);
+}
+
+#view-dashboard .dash-kpi-icon {
+    width: 40px;
+    height: 40px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    background: var(--dash-fill);
+    color: var(--color-ink);
+}
+
+#view-dashboard .dash-kpi-icon i {
+    font-size: 17px;
+}
+
+#view-dashboard .dash-kpi-body {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+}
+
+#view-dashboard .dash-kpi-value {
+    margin: 0;
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.025em;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+/* ใบเด่น */
+#view-dashboard .dash-kpi-card[data-kpi-hero] {
+    background: var(--color-primary);
+    padding: 22px 26px 24px;
+}
+
+#view-dashboard .dash-kpi-card[data-kpi-hero] .dash-kpi-label,
+#view-dashboard .dash-kpi-card[data-kpi-hero] .dash-kpi-value,
+#view-dashboard .dash-kpi-card[data-kpi-hero] .dash-delta-label,
+#view-dashboard .dash-kpi-card[data-kpi-hero] .dash-delta-none {
+    color: var(--color-on-primary);
+}
+
+#view-dashboard .dash-kpi-card[data-kpi-hero] .dash-kpi-label,
+#view-dashboard .dash-kpi-card[data-kpi-hero] .dash-delta-label,
+#view-dashboard .dash-kpi-card[data-kpi-hero] .dash-delta-none {
+    opacity: 0.72;
+}
+
+#view-dashboard .dash-kpi-card[data-kpi-hero] .dash-kpi-value {
+    font-size: 52px;
+    letter-spacing: -0.03em;
+}
+
+#view-dashboard .dash-kpi-card[data-kpi-hero] .dash-kpi-icon {
+    background: rgba(0, 0, 0, 0.1);
+    color: var(--color-on-primary);
+}
+
+#view-dashboard .dash-kpi-card[data-kpi-hero] .dash-pill {
+    background: rgba(0, 0, 0, 0.1);
+    color: var(--color-on-primary);
+}
+
+/* การ์ดแถบ (สต็อก) */
+#view-dashboard .dash-kpi-card.dash-stat {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 16px;
+    min-height: 0;
+    padding: 18px 24px;
+}
+
+#view-dashboard .dash-stat-text {
+    flex: 1;
+    min-width: 0;
+}
+
+#view-dashboard .dash-stat-caption {
+    margin: 2px 0 0;
+    font-size: 12.5px;
+    color: var(--dash-text-3);
+}
+
+#view-dashboard .dash-stat .dash-kpi-value {
+    font-size: 28px;
+}
+
+/* ---- ตาราง: เส้นคั่นอยู่ในแนวเนื้อหา ไม่ชนขอบการ์ด ---- */
+#view-dashboard div.bg-panel\/40 > div.overflow-x-auto {
+    padding: 14px 24px 8px;
+}
+
+#view-dashboard div.bg-panel\/40 table :is(th, td) {
+    padding: 13px 12px;
+}
+
+#view-dashboard div.bg-panel\/40 table :is(th, td):first-child {
+    padding-left: 0;
+}
+
+#view-dashboard div.bg-panel\/40 table :is(th, td):last-child {
+    padding-right: 0;
+}
+
+#view-dashboard div.bg-panel\/40 table thead,
+#view-dashboard div.bg-panel\/40 table thead tr,
+#view-dashboard div.bg-panel\/40 table tbody tr {
+    background: transparent;
+}
+
+#view-dashboard div.bg-panel\/40 table thead th {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--dash-text-3);
+    border-bottom: 1px solid var(--dash-line);
+    padding-top: 8px;
+    padding-bottom: 10px;
+}
+
+#view-dashboard div.bg-panel\/40 table tbody.divide-y > tr {
+    border-top-width: 0;
+}
+
+#view-dashboard div.bg-panel\/40 table tbody td {
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--color-ink);
+    border-bottom: 1px solid var(--dash-line);
+}
+
+#view-dashboard div.bg-panel\/40 table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+#view-dashboard div.bg-panel\/40 table tbody td.font-mono,
+#view-dashboard div.bg-panel\/40 table tbody td:nth-child(n+2):not(:last-child) {
+    font-variant-numeric: tabular-nums;
+}
+
+#view-dashboard #dash-branch-tbody td:nth-child(n+2),
+#view-dashboard #dash-top-tbody td:nth-child(n+3) {
+    font-weight: 500;
+}
+
+/* ตัวเลขกำไรไม่ใช้เขียวสะท้อนแสง: ขาวปกติ · ติดลบเป็นแดงพาสเทล */
+#view-dashboard #dash-branch-tbody td.text-state-ok {
+    color: var(--color-ink);
+}
+
+#view-dashboard #dash-branch-tbody td.text-state-danger {
+    color: color-mix(in srgb, var(--color-state-danger) 60%, var(--color-ink));
+}
+
+#view-dashboard #dash-top-tbody td:first-child {
+    color: var(--dash-text-3);
+    width: 1%;
+}
+
+#view-dashboard div.bg-panel\/40 table tbody td[colspan] {
+    padding: 28px 0;
+    text-align: center;
+    font-style: normal;
+    color: var(--dash-text-3);
+}
+
+#view-dashboard div.bg-panel\/40 > div.px-6.py-4.text-right {
+    margin: 0 24px;
+    padding: 14px 0 20px;
+    border-top: 1px solid var(--dash-line);
+}
+
+#view-dashboard #dash-branch-more {
+    font-size: 13px;
+    font-weight: 500;
+}
+
+/* สถานะใบสั่งซื้อ: เหลือง = กำลังดำเนินการ · เทา = สำเร็จ */
+#dash-po-tbody [class*="bg-orange-500"][class*="/["] {
+    background: color-mix(in srgb, var(--color-primary) 16%, transparent);
+}
+#dash-po-tbody .bg-orange-500 { background-color: var(--color-primary); }
+#dash-po-tbody .text-orange-400 { color: var(--color-accent-ink); }
+#dash-po-tbody [class*="bg-state-ok"][class*="/["] {
+    background: var(--dash-fill);
+}
+#dash-po-tbody .bg-state-ok { background-color: var(--dash-text-3); }
+#dash-po-tbody .text-state-ok { color: var(--dash-text-2); }
+#dash-po-tbody tr:nth-child(n+6) { display: none; }
+#dash-po-tbody div[class*="rounded-"] { border-radius: 9999px; }
+
+/* ---- คำอธิบายกราฟ + จุดสี ---- */
+#view-dashboard .text-xs.text-ink {
+    font-size: 12.5px;
+    font-weight: 400;
+    color: var(--dash-text-2);
+}
+
+#view-dashboard span.bg-ink {
+    background-color: var(--color-ink);
+}
+
+#view-dashboard .dash-dot {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: 9999px;
+    display: inline-block;
+}
+
+#view-dashboard .dash-dot--in { background: var(--color-primary); }
+#view-dashboard .dash-dot--out { background: var(--dash-text-3); }
+
+/* ---- โดนัท + คำอธิบาย ---- */
+#view-dashboard .dash-donut-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 22px;
+}
+
+#view-dashboard .dash-donut {
+    position: relative;
+    width: 160px;
+    height: 160px;
+}
+
+#view-dashboard .dash-donut-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    pointer-events: none;
+}
+
+#view-dashboard .dash-donut-value {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+}
+
+#view-dashboard .dash-donut-caption {
+    font-size: 11.5px;
+    color: var(--dash-text-3);
+}
+
+#view-dashboard .dash-legend {
+    width: 100%;
+}
+
+#view-dashboard .dash-legend-row {
+    display: grid;
+    grid-template-columns: auto 1fr auto auto;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 0;
+    border-bottom: 1px solid var(--dash-line);
+}
+
+#view-dashboard .dash-legend-row:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+}
+
+#view-dashboard .dash-legend-label {
+    font-size: 13.5px;
+    color: var(--color-ink);
+}
+
+#view-dashboard .dash-legend-pct {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+}
+
+#view-dashboard .dash-legend-amt {
+    min-width: 76px;
+    text-align: right;
+    font-size: 12.5px;
+    color: var(--dash-text-2);
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---- รายรับ - รายจ่าย ---- */
+#view-dashboard .dash-cf-net-label {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--dash-text-2);
+}
+
+#view-dashboard .dash-cf-net-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    margin-top: 6px;
+}
+
+#view-dashboard .dash-cf-net-value {
+    font-size: 40px;
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+}
+
+#view-dashboard .dash-cf-split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 28px;
+    margin-top: 24px;
+    padding-top: 22px;
+    border-top: 1px solid var(--dash-line);
+}
+
+#view-dashboard .dash-cf-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+#view-dashboard .dash-cf-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--dash-text-2);
+}
+
+#view-dashboard .dash-cf-total {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+}
+
+#view-dashboard .dash-bar {
+    height: 6px;
+    margin: 12px 0 14px;
+    border-radius: 9999px;
+    background: var(--dash-fill);
+    overflow: hidden;
+}
+
+#view-dashboard .dash-bar-fill {
+    display: block;
+    height: 100%;
+    border-radius: 9999px;
+}
+
+#view-dashboard .dash-bar-fill--in { background: var(--color-primary); }
+#view-dashboard .dash-bar-fill--out { background: var(--dash-text-3); }
+
+#view-dashboard .dash-cf-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+#view-dashboard .dash-cf-list li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 0;
+    font-size: 13px;
+    color: var(--dash-text-2);
+}
+
+#view-dashboard .dash-cf-list li span:last-child {
+    color: var(--color-ink);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+
+#view-dashboard .dash-cf-empty {
+    font-style: normal;
+    color: var(--dash-text-3);
+}
+
+/* ---- จัดวางกริด (จอ ≥1280px): 30 ช่อง ทุกแถวรวมเป็น 30 ---- */
+@media (min-width: 1280px) {
+    #view-dashboard .dash-bento {
+        display: grid;
+        grid-template-columns: repeat(30, minmax(0, 1fr));
+        gap: 16px;
+        align-items: stretch;
+    }
+
+    #view-dashboard .dash-bento > .grid,
+    #view-dashboard .dash-bento #dash-kpi-grid {
+        display: contents;
+    }
+
+    #view-dashboard .dash-bento > :first-child { grid-column: 1 / -1; }
+    #view-dashboard .dash-bento #dash-kpi-grid > :not(.dash-kpi-card) { grid-column: 1 / -1; }
+
+    /* แถว 1: ยอดขาย 9 · กำไร 7 · ออเดอร์ 7 · ลูกค้าใหม่ 7 */
+    #view-dashboard .dash-bento #dash-kpi-grid > .dash-kpi-card:nth-child(1) { grid-column: span 9; }
+    #view-dashboard .dash-bento #dash-kpi-grid > .dash-kpi-card:nth-child(n+2):nth-child(-n+4) { grid-column: span 7; }
+
+    /* แถว 2: กราฟ 20 · สาขา 10 */
+    #view-dashboard .dash-bento > .xl\:grid-cols-2 > :first-child { grid-column: span 20; order: 3; }
+    #view-dashboard .dash-bento > .xl\:grid-cols-2 > :last-child { grid-column: span 10; order: 3; }
+
+    /* แถว 3: รายรับ-รายจ่าย 12 · สินค้าขายดี 10 · หมวดหมู่ 8 */
+    #view-dashboard .dash-bento > .lg\:grid-cols-12 > :nth-child(2) { grid-column: span 12; order: 5; }
+    #view-dashboard .dash-bento > .lg\:grid-cols-12 > :nth-child(3) { grid-column: span 10; order: 6; }
+    #view-dashboard .dash-bento > .lg\:grid-cols-12 > :nth-child(1) { grid-column: span 8; order: 7; }
+
+    /* แถว 4: สต็อก 15 + 15 */
+    #view-dashboard .dash-bento #dash-kpi-grid > .dash-kpi-card.dash-stat { grid-column: span 15; order: 10; }
+
+    /* ท้ายสุด: ใบสั่งซื้อล่าสุด */
+    #view-dashboard .dash-bento > div:not(:first-child):not(.grid) { grid-column: 1 / -1; order: 20; }
+}
+
+/* ใบเด่นต้องชนะกฎการ์ดกลางของหน้า (:is(#view-dashboard, …) div.bg-panel/40.rounded-2xl) */
+#view-dashboard div.bg-panel\/40.rounded-2xl.dash-kpi-card[data-kpi-hero] {
+    background: var(--color-primary);
+}
+
+/* ===== ขัดเกลาขั้นสุดท้าย ===== */
+/* ขอบในบางๆ ยกการ์ดให้แยกจากพื้นดำ (ใบเด่นไม่ใส่) */
+#view-dashboard div.bg-panel\/40.rounded-2xl:not([data-kpi-hero]) {
+    box-shadow: inset 0 0 0 1px var(--dash-line);
+}
+
+/* ใบเด่น: เส้นแนวโน้มรายเดือนมุมขวาล่าง */
+#view-dashboard .dash-kpi-card {
+    position: relative;
+}
+
+#view-dashboard .dash-kpi-card[data-kpi-hero] .dash-kpi-value {
+    font-size: 46px;
+}
+
+#view-dashboard .dash-spark {
+    position: absolute;
+    right: 26px;
+    bottom: 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    color: var(--color-on-primary);
+}
+
+#view-dashboard .dash-spark svg {
+    display: block;
+    opacity: 0.8;
+}
+
+#view-dashboard .dash-spark-cap {
+    font-size: 11.5px;
+    opacity: 0.6;
+}
+
+@media (max-width: 1599px) {
+    #view-dashboard .dash-spark { display: none; }
+}
+
+/* แถบสัดส่วนเล็กใต้ชื่อในตาราง */
+#view-dashboard .dash-rowbar {
+    display: block;
+    width: 100%;
+    max-width: 150px;
+    height: 3px;
+    margin-top: 7px;
+    border-radius: 9999px;
+    background: var(--dash-fill);
+    overflow: hidden;
+}
+
+#view-dashboard .dash-rowbar i {
+    display: block;
+    height: 100%;
+    border-radius: 9999px;
+    background: var(--dash-text-3);
+}
+
+#view-dashboard tbody tr:first-child .dash-rowbar i {
+    background: var(--color-primary);
+}
+
+/* เลขอันดับเป็นวงกลม อันดับ 1 เหลือง */
+#view-dashboard .dash-rank {
+    width: 26px;
+    height: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    background: var(--dash-fill);
+    color: var(--dash-text-2);
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+#view-dashboard .dash-rank--first {
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+}
+
+#view-dashboard #dash-top-tbody td:first-child {
+    width: 1%;
+    padding-right: 6px;
+}
+
+/* แถวตาราง: ไฮไลต์ตอนเมาส์ผ่านแบบเนียน มุมมน */
+#view-dashboard div.bg-panel\/40 table tbody tr {
+    transition: background-color 0.15s ease;
+}
+
+#view-dashboard div.bg-panel\/40 table tbody tr:hover {
+    background: color-mix(in srgb, var(--color-ink) 4%, transparent);
+}
+
+/* ==========================================================================
+   หน้าสรุปยอดขายรายวัน (#view-daily-summary) — ใช้ชุดสไตล์เดียวกับแดชบอร์ด (คัดลอกจากบล็อกแดชบอร์ดแล้วเปลี่ยน id)
+   ========================================================================== */
+/* ---- (ชุดเดียวกับแดชบอร์ด) (#view-daily-summary) — ชุดสไตล์เดียว เขียนใหม่ทั้งหมด
+   ลำดับ: ตัวแปร → หัวหน้า → การ์ด/หัวการ์ด → การ์ดตัวเลข → ตาราง → โดนัท → รายรับ-จ่าย → จัดวางกริด
+   สเกลตัวอักษร: ชื่อหน้า 28 · ชื่อการ์ด 17 · ตัวเลขใหญ่ 36–52 · ตัวอ่านทั่วไป 14 · ป้าย/ตารางหัว 12–13
+   น้ำหนัก: ตัวเลข 700 · ชื่อ 600 · ข้อความทั่วไป 400 · ข้อความรอง = สีหมึก 55–65%
+   สีเน้น: เหลืองสีเดียว · เขียว/แดงใช้เฉพาะแคปซูลเปอร์เซ็นต์ (พาสเทล) ไม่ใช้เป็นสีตัวอักษรขนาดใหญ่
+   ========================================================================== */
+#view-daily-summary {
+    --dash-text-2: color-mix(in srgb, var(--color-ink) 68%, transparent);   /* ข้อความรอง */
+    --dash-text-3: color-mix(in srgb, var(--color-ink) 48%, transparent);   /* ข้อความจาง (หัวตาราง/หมายเหตุ) */
+    --dash-line: color-mix(in srgb, var(--color-ink) 9%, transparent);      /* เส้นคั่นบาง */
+    --dash-fill: color-mix(in srgb, var(--color-ink) 7%, transparent);      /* พื้นช่อง/ไอคอนวงกลม */
+}
+
+#view-daily-summary .font-mono {
+    font-family: inherit;
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---- หัวหน้า ---- */
+#view-daily-summary .dash-greet-title {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    color: var(--color-ink);
+}
+
+#view-daily-summary .dash-greet-sub {
+    margin-top: 4px;
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--dash-text-2);
+}
+
+#view-daily-summary .dash-filters {
+    background: var(--color-canvas-elevated);
+    border: 1px solid var(--dash-line);
+    border-radius: 9999px;
+    padding: 4px;
+}
+
+#view-daily-summary .dash-filters .page-filter-control {
+    background: transparent;
+    border-radius: 9999px;
+    min-height: 36px;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+#view-daily-summary .dash-filters .page-filter-control:hover {
+    background: var(--dash-fill);
+}
+
+/* ---- การ์ด + หัวการ์ด ---- */
+#view-daily-summary div.bg-panel\/40.rounded-2xl {
+    border-radius: 28px;
+    box-shadow: none;
+}
+
+#view-daily-summary div.bg-panel\/40 > div.p-6.pb-0 {
+    padding: 22px 24px 0;
+}
+
+#view-daily-summary div.bg-panel\/40 h3.text-lg {
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+    color: var(--color-ink);
+}
+
+#view-daily-summary div.bg-panel\/40 h3.text-lg > i,
+#view-daily-summary h3 > span[id$="-period"],
+#view-daily-summary h3 > span:not([id]) {
+    display: none;
+}
+
+#view-daily-summary h3 > #dash-chart-year {
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--dash-text-2);
+    margin-left: 4px;
+}
+
+#view-daily-summary .dash-sub {
+    margin-top: 3px;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--dash-text-2);
+}
+
+#view-daily-summary div.bg-panel\/40 > div.p-6.pt-4,
+#view-daily-summary #dash-category-body,
+#view-daily-summary #dash-cashflow-body {
+    padding: 20px 24px 24px;
+}
+
+#view-daily-summary .dash-footnote {
+    margin-top: 18px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--dash-text-3);
+}
+
+/* ---- แคปซูลเปอร์เซ็นต์ (พาสเทล) ---- */
+#view-daily-summary .dash-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 10px 3px 8px;
+    border-radius: 9999px;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+#view-daily-summary .dash-pill i {
+    font-size: 11px;
+}
+
+#view-daily-summary .dash-pill--up {
+    background: color-mix(in srgb, var(--color-state-ok) 15%, transparent);
+    color: color-mix(in srgb, var(--color-state-ok) 55%, var(--color-ink));
+}
+
+#view-daily-summary .dash-pill--down {
+    background: color-mix(in srgb, var(--color-state-danger) 16%, transparent);
+    color: color-mix(in srgb, var(--color-state-danger) 55%, var(--color-ink));
+}
+
+#view-daily-summary .dash-pill-note {
+    font-weight: 400;
+    opacity: 0.8;
+}
+
+#view-daily-summary .dash-delta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+}
+
+#view-daily-summary .dash-delta-label,
+#view-daily-summary .dash-delta-none {
+    font-size: 12.5px;
+    font-weight: 400;
+    color: var(--dash-text-2);
+    margin: 0;
+}
+
+/* ---- การ์ดตัวเลข ---- */
+#view-daily-summary .dash-kpi-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 160px;
+    padding: 20px 22px 22px;
+    border-radius: 28px;
+}
+
+#view-daily-summary .dash-kpi-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+#view-daily-summary .dash-kpi-label {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--dash-text-2);
+}
+
+#view-daily-summary .dash-kpi-icon {
+    width: 40px;
+    height: 40px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    background: var(--dash-fill);
+    color: var(--color-ink);
+}
+
+#view-daily-summary .dash-kpi-icon i {
+    font-size: 17px;
+}
+
+#view-daily-summary .dash-kpi-body {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+}
+
+#view-daily-summary .dash-kpi-value {
+    margin: 0;
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.025em;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+/* ใบเด่น */
+#view-daily-summary .dash-kpi-card[data-kpi-hero] {
+    background: var(--color-primary);
+    padding: 22px 26px 24px;
+}
+
+#view-daily-summary .dash-kpi-card[data-kpi-hero] .dash-kpi-label,
+#view-daily-summary .dash-kpi-card[data-kpi-hero] .dash-kpi-value,
+#view-daily-summary .dash-kpi-card[data-kpi-hero] .dash-delta-label,
+#view-daily-summary .dash-kpi-card[data-kpi-hero] .dash-delta-none {
+    color: var(--color-on-primary);
+}
+
+#view-daily-summary .dash-kpi-card[data-kpi-hero] .dash-kpi-label,
+#view-daily-summary .dash-kpi-card[data-kpi-hero] .dash-delta-label,
+#view-daily-summary .dash-kpi-card[data-kpi-hero] .dash-delta-none {
+    opacity: 0.72;
+}
+
+#view-daily-summary .dash-kpi-card[data-kpi-hero] .dash-kpi-value {
+    font-size: 52px;
+    letter-spacing: -0.03em;
+}
+
+#view-daily-summary .dash-kpi-card[data-kpi-hero] .dash-kpi-icon {
+    background: rgba(0, 0, 0, 0.1);
+    color: var(--color-on-primary);
+}
+
+#view-daily-summary .dash-kpi-card[data-kpi-hero] .dash-pill {
+    background: rgba(0, 0, 0, 0.1);
+    color: var(--color-on-primary);
+}
+
+/* การ์ดแถบ (สต็อก) */
+#view-daily-summary .dash-kpi-card.dash-stat {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 16px;
+    min-height: 0;
+    padding: 18px 24px;
+}
+
+#view-daily-summary .dash-stat-text {
+    flex: 1;
+    min-width: 0;
+}
+
+#view-daily-summary .dash-stat-caption {
+    margin: 2px 0 0;
+    font-size: 12.5px;
+    color: var(--dash-text-3);
+}
+
+#view-daily-summary .dash-stat .dash-kpi-value {
+    font-size: 28px;
+}
+
+/* ---- ตาราง: เส้นคั่นอยู่ในแนวเนื้อหา ไม่ชนขอบการ์ด ---- */
+#view-daily-summary div.bg-panel\/40 > div.overflow-x-auto {
+    padding: 14px 24px 8px;
+}
+
+#view-daily-summary div.bg-panel\/40 table :is(th, td) {
+    padding: 13px 12px;
+}
+
+#view-daily-summary div.bg-panel\/40 table :is(th, td):first-child {
+    padding-left: 0;
+}
+
+#view-daily-summary div.bg-panel\/40 table :is(th, td):last-child {
+    padding-right: 0;
+}
+
+#view-daily-summary div.bg-panel\/40 table thead,
+#view-daily-summary div.bg-panel\/40 table thead tr,
+#view-daily-summary div.bg-panel\/40 table tbody tr {
+    background: transparent;
+}
+
+#view-daily-summary div.bg-panel\/40 table thead th {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--dash-text-3);
+    border-bottom: 1px solid var(--dash-line);
+    padding-top: 8px;
+    padding-bottom: 10px;
+}
+
+#view-daily-summary div.bg-panel\/40 table tbody.divide-y > tr {
+    border-top-width: 0;
+}
+
+#view-daily-summary div.bg-panel\/40 table tbody td {
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--color-ink);
+    border-bottom: 1px solid var(--dash-line);
+}
+
+#view-daily-summary div.bg-panel\/40 table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+#view-daily-summary div.bg-panel\/40 table tbody td.font-mono,
+#view-daily-summary div.bg-panel\/40 table tbody td:nth-child(n+2):not(:last-child) {
+    font-variant-numeric: tabular-nums;
+}
+
+#view-daily-summary #dash-branch-tbody td:nth-child(n+2),
+#view-daily-summary #dash-top-tbody td:nth-child(n+3) {
+    font-weight: 500;
+}
+
+/* ตัวเลขกำไรไม่ใช้เขียวสะท้อนแสง: ขาวปกติ · ติดลบเป็นแดงพาสเทล */
+#view-daily-summary #dash-branch-tbody td.text-state-ok {
+    color: var(--color-ink);
+}
+
+#view-daily-summary #dash-branch-tbody td.text-state-danger {
+    color: color-mix(in srgb, var(--color-state-danger) 60%, var(--color-ink));
+}
+
+#view-daily-summary #dash-top-tbody td:first-child {
+    color: var(--dash-text-3);
+    width: 1%;
+}
+
+#view-daily-summary div.bg-panel\/40 table tbody td[colspan] {
+    padding: 28px 0;
+    text-align: center;
+    font-style: normal;
+    color: var(--dash-text-3);
+}
+
+#view-daily-summary div.bg-panel\/40 > div.px-6.py-4.text-right {
+    margin: 0 24px;
+    padding: 14px 0 20px;
+    border-top: 1px solid var(--dash-line);
+}
+
+#view-daily-summary #dash-branch-more {
+    font-size: 13px;
+    font-weight: 500;
+}
+
+/* สถานะใบสั่งซื้อ: เหลือง = กำลังดำเนินการ · เทา = สำเร็จ */
+#dash-po-tbody [class*="bg-orange-500"][class*="/["] {
+    background: color-mix(in srgb, var(--color-primary) 16%, transparent);
+}
+#dash-po-tbody .bg-orange-500 { background-color: var(--color-primary); }
+#dash-po-tbody .text-orange-400 { color: var(--color-accent-ink); }
+#dash-po-tbody [class*="bg-state-ok"][class*="/["] {
+    background: var(--dash-fill);
+}
+#dash-po-tbody .bg-state-ok { background-color: var(--dash-text-3); }
+#dash-po-tbody .text-state-ok { color: var(--dash-text-2); }
+#dash-po-tbody tr:nth-child(n+6) { display: none; }
+#dash-po-tbody div[class*="rounded-"] { border-radius: 9999px; }
+
+/* ---- คำอธิบายกราฟ + จุดสี ---- */
+#view-daily-summary .text-xs.text-ink {
+    font-size: 12.5px;
+    font-weight: 400;
+    color: var(--dash-text-2);
+}
+
+#view-daily-summary span.bg-ink {
+    background-color: var(--color-ink);
+}
+
+#view-daily-summary .dash-dot {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: 9999px;
+    display: inline-block;
+}
+
+#view-daily-summary .dash-dot--in { background: var(--color-primary); }
+#view-daily-summary .dash-dot--out { background: var(--dash-text-3); }
+
+/* ---- โดนัท + คำอธิบาย ---- */
+#view-daily-summary .dash-donut-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 22px;
+}
+
+#view-daily-summary .dash-donut {
+    position: relative;
+    width: 160px;
+    height: 160px;
+}
+
+#view-daily-summary .dash-donut-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    pointer-events: none;
+}
+
+#view-daily-summary .dash-donut-value {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+}
+
+#view-daily-summary .dash-donut-caption {
+    font-size: 11.5px;
+    color: var(--dash-text-3);
+}
+
+#view-daily-summary .dash-legend {
+    width: 100%;
+}
+
+#view-daily-summary .dash-legend-row {
+    display: grid;
+    grid-template-columns: auto 1fr auto auto;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 0;
+    border-bottom: 1px solid var(--dash-line);
+}
+
+#view-daily-summary .dash-legend-row:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+}
+
+#view-daily-summary .dash-legend-label {
+    font-size: 13.5px;
+    color: var(--color-ink);
+}
+
+#view-daily-summary .dash-legend-pct {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+}
+
+#view-daily-summary .dash-legend-amt {
+    min-width: 76px;
+    text-align: right;
+    font-size: 12.5px;
+    color: var(--dash-text-2);
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---- รายรับ - รายจ่าย ---- */
+#view-daily-summary .dash-cf-net-label {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--dash-text-2);
+}
+
+#view-daily-summary .dash-cf-net-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    margin-top: 6px;
+}
+
+#view-daily-summary .dash-cf-net-value {
+    font-size: 40px;
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+}
+
+#view-daily-summary .dash-cf-split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 28px;
+    margin-top: 24px;
+    padding-top: 22px;
+    border-top: 1px solid var(--dash-line);
+}
+
+#view-daily-summary .dash-cf-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+#view-daily-summary .dash-cf-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--dash-text-2);
+}
+
+#view-daily-summary .dash-cf-total {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+}
+
+#view-daily-summary .dash-bar {
+    height: 6px;
+    margin: 12px 0 14px;
+    border-radius: 9999px;
+    background: var(--dash-fill);
+    overflow: hidden;
+}
+
+#view-daily-summary .dash-bar-fill {
+    display: block;
+    height: 100%;
+    border-radius: 9999px;
+}
+
+#view-daily-summary .dash-bar-fill--in { background: var(--color-primary); }
+#view-daily-summary .dash-bar-fill--out { background: var(--dash-text-3); }
+
+#view-daily-summary .dash-cf-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+#view-daily-summary .dash-cf-list li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 0;
+    font-size: 13px;
+    color: var(--dash-text-2);
+}
+
+#view-daily-summary .dash-cf-list li span:last-child {
+    color: var(--color-ink);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+
+#view-daily-summary .dash-cf-empty {
+    font-style: normal;
+    color: var(--dash-text-3);
+}
+
+
+/* ใบเด่นต้องชนะกฎการ์ดกลางของหน้า (:is(#view-daily-summary, …) div.bg-panel/40.rounded-2xl) */
+#view-daily-summary div.bg-panel\/40.rounded-2xl.dash-kpi-card[data-kpi-hero] {
+    background: var(--color-primary);
+}
+
+/* ===== ขัดเกลาขั้นสุดท้าย ===== */
+/* ขอบในบางๆ ยกการ์ดให้แยกจากพื้นดำ (ใบเด่นไม่ใส่) */
+#view-daily-summary div.bg-panel\/40.rounded-2xl:not([data-kpi-hero]) {
+    box-shadow: inset 0 0 0 1px var(--dash-line);
+}
+
+/* ใบเด่น: เส้นแนวโน้มรายเดือนมุมขวาล่าง */
+#view-daily-summary .dash-kpi-card {
+    position: relative;
+}
+
+#view-daily-summary .dash-kpi-card[data-kpi-hero] .dash-kpi-value {
+    font-size: 46px;
+}
+
+#view-daily-summary .dash-spark {
+    position: absolute;
+    right: 26px;
+    bottom: 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    color: var(--color-on-primary);
+}
+
+#view-daily-summary .dash-spark svg {
+    display: block;
+    opacity: 0.8;
+}
+
+#view-daily-summary .dash-spark-cap {
+    font-size: 11.5px;
+    opacity: 0.6;
+}
+
+@media (max-width: 1599px) {
+    #view-daily-summary .dash-spark { display: none; }
+}
+
+/* แถบสัดส่วนเล็กใต้ชื่อในตาราง */
+#view-daily-summary .dash-rowbar {
+    display: block;
+    width: 100%;
+    max-width: 150px;
+    height: 3px;
+    margin-top: 7px;
+    border-radius: 9999px;
+    background: var(--dash-fill);
+    overflow: hidden;
+}
+
+#view-daily-summary .dash-rowbar i {
+    display: block;
+    height: 100%;
+    border-radius: 9999px;
+    background: var(--dash-text-3);
+}
+
+#view-daily-summary tbody tr:first-child .dash-rowbar i {
+    background: var(--color-primary);
+}
+
+/* เลขอันดับเป็นวงกลม อันดับ 1 เหลือง */
+#view-daily-summary .dash-rank {
+    width: 26px;
+    height: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    background: var(--dash-fill);
+    color: var(--dash-text-2);
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+#view-daily-summary .dash-rank--first {
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+}
+
+#view-daily-summary #dash-top-tbody td:first-child {
+    width: 1%;
+    padding-right: 6px;
+}
+
+/* แถวตาราง: ไฮไลต์ตอนเมาส์ผ่านแบบเนียน มุมมน */
+#view-daily-summary div.bg-panel\/40 table tbody tr {
+    transition: background-color 0.15s ease;
+}
+
+#view-daily-summary div.bg-panel\/40 table tbody tr:hover {
+    background: color-mix(in srgb, var(--color-ink) 4%, transparent);
+}
+
+
+
+/* ===== หน้าสรุปยอดขายรายวัน: ชิ้นส่วนเฉพาะหน้านี้ ===== */
+#view-daily-summary .dash-date-chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 0 14px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--dash-text-2);
+}
+
+#view-daily-summary .dash-count-chip:empty {
+    display: none;
+}
+
+#view-daily-summary .dash-count-chip {
+    padding: 4px 12px;
+    border-radius: 9999px;
+    background: var(--dash-fill);
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--dash-text-2);
+}
+
+#view-daily-summary .dash-legend-sub {
+    font-style: normal;
+    font-size: 12px;
+    color: var(--dash-text-3);
+    margin-left: 4px;
+}
+
+/* แคปซูลช่องทางชำระในตารางบิล */
+#view-daily-summary .dash-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 12px;
+    border-radius: 9999px;
+    background: var(--dash-fill);
+    color: var(--color-ink);
+    font-size: 12.5px;
+    font-weight: 500;
+}
+
+#view-daily-summary .dash-tag--accent {
+    background: color-mix(in srgb, var(--color-primary) 16%, transparent);
+    color: var(--color-accent-ink);
+}
+
+#view-daily-summary tbody td .font-mono.text-accent-ink {
+    font-size: 13.5px;
+    font-weight: 600;
+}
+
+#view-daily-summary #daily-summary-table-body td:first-child {
+    color: var(--dash-text-2);
+}
+
+#view-daily-summary #daily-summary-table-body td p.text-xs {
+    font-size: 12.5px;
+    color: var(--dash-text-3);
+}
+
+#view-daily-summary .view-daily-txn-btn {
+    border-radius: 9999px;
+    color: var(--dash-text-2);
+}
+
+#view-daily-summary .view-daily-txn-btn:hover {
+    background: var(--dash-fill);
+    color: var(--color-ink);
+}
+
+/* การ์ดตัวเลขใบเล็กในหน้านี้แคบกว่าแดชบอร์ด: ลดขนาดตัวเลขลงเล็กน้อย */
+#view-daily-summary .dash-kpi-card:not([data-kpi-hero]) .dash-kpi-value {
+    font-size: 30px;
+}
+
+/* ===== หน้าสรุปยอดขายรายวัน: จัดวางตามความสำคัญของฝ่ายขาย =====
+   แถว 1: ยอดขาย (12) · เงินสดหน้าร้าน (10) · เงินดาวน์ (8)
+   แถว 2-3: รายการบิล (19 ช่อง สูง 2 แถว — ใบหลัก) | ช่องทางชำระ (11) + รายพนักงาน (11) ซ้อนกัน */
+#view-daily-summary .dash-kpi-card {
+    min-height: 0;
+}
+
+#view-daily-summary .dash-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+}
+
+#view-daily-summary .dash-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 13px 5px 11px;
+    border-radius: 9999px;
+    background: var(--dash-fill);
+    color: var(--color-ink);
+    font-size: 13.5px;
+    font-weight: 600;
+}
+
+#view-daily-summary .dash-chip i {
+    font-size: 14px;
+    opacity: 0.85;
+}
+
+#view-daily-summary .dash-kpi-card[data-kpi-hero] .dash-chip {
+    background: rgba(0, 0, 0, 0.1);
+    color: var(--color-on-primary);
+}
+
+#view-daily-summary .dash-ledger {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    width: 100%;
+}
+
+#view-daily-summary .dash-ledger li {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 5px 0;
+    font-size: 13.5px;
+    color: var(--dash-text-2);
+}
+
+#view-daily-summary .dash-ledger li b {
+    font-weight: 600;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+}
+
+#view-daily-summary .dash-ledger li b.is-out {
+    color: color-mix(in srgb, var(--color-state-danger) 55%, var(--color-ink));
+}
+
+#view-daily-summary .dash-ledger li.is-note {
+    margin-top: 4px;
+    padding-top: 9px;
+    border-top: 1px solid var(--dash-line);
+    font-size: 12.5px;
+    color: var(--dash-text-3);
+}
+
+#view-daily-summary .dash-ledger li.is-note b {
+    font-weight: 500;
+    color: var(--dash-text-2);
+}
+
+#view-daily-summary .ds-card-bills {
+    display: flex;
+    flex-direction: column;
+}
+
+#view-daily-summary .ds-bills-scroll {
+    flex: 1;
+    min-height: 0;
+    max-height: 520px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--dash-line) transparent;
+}
+
+#view-daily-summary .ds-bills-scroll thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--color-canvas-elevated);
+}
+
+#view-daily-summary .dash-emp {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+#view-daily-summary .dash-emp-text {
+    flex: 1;
+    min-width: 0;
+}
+
+#view-daily-summary #daily-payment-body .dash-donut-wrap {
+    flex-direction: row;
+    align-items: center;
+    gap: 28px;
+}
+
+#view-daily-summary #daily-payment-body .dash-donut {
+    flex: none;
+}
+
+#view-daily-summary #daily-payment-body .dash-legend {
+    flex: 1;
+    min-width: 0;
+}
+
+#view-daily-summary #daily-payment-body {
+    padding-top: 12px;
+}
+
+@media (min-width: 1280px) {
+    #view-daily-summary .ds-bento {
+        display: grid;
+        grid-template-columns: repeat(30, minmax(0, 1fr));
+        gap: 16px;
+        align-items: stretch;
+    }
+
+    #view-daily-summary .ds-bento #daily-kpi-grid {
+        display: contents;
+    }
+
+    #view-daily-summary .ds-bento > :first-child { grid-column: 1 / -1; }
+    #view-daily-summary .ds-bento #daily-kpi-grid > :not(.dash-kpi-card) { grid-column: 1 / -1; }
+
+    #view-daily-summary .ds-bento #daily-kpi-grid > .dash-kpi-card:nth-child(1) { grid-column: span 12; }
+    #view-daily-summary .ds-bento #daily-kpi-grid > .dash-kpi-card:nth-child(2) { grid-column: span 10; }
+    #view-daily-summary .ds-bento #daily-kpi-grid > .dash-kpi-card:nth-child(3) { grid-column: span 8; }
+
+    #view-daily-summary .ds-bento > .ds-card-bills { grid-column: span 19; grid-row: span 2; }
+    #view-daily-summary .ds-bento > .ds-card-pay,
+    #view-daily-summary .ds-bento > .ds-card-emp { grid-column: span 11; }
+
+    #view-daily-summary .ds-bento #daily-kpi-grid > .dash-kpi-card:nth-child(n+2) .dash-kpi-value { font-size: 34px; }
+    #view-daily-summary .ds-bento #daily-kpi-grid > .dash-kpi-card[data-kpi-hero] .dash-kpi-value { font-size: 48px; }
+}
+
+@media (max-width: 1279px) {
+    #view-daily-summary .ds-bento { display: flex; flex-direction: column; gap: 16px; }
+    #view-daily-summary .ds-bento .dash-kpi-card[data-kpi-hero] .dash-kpi-value { font-size: 40px; }
+    #view-daily-summary #daily-payment-body .dash-donut-wrap { flex-direction: column; }
+}
+
+/* ===== หน้าสรุปยอดขายรายวัน: การ์ดตัวเลข 3 ใบขนาดเท่ากัน (ไม่มีใบเหลืองเด่น) ===== */
+@media (min-width: 1280px) {
+    #view-daily-summary .ds-bento #daily-kpi-grid > .dash-kpi-card,
+    #view-daily-summary .ds-bento #daily-kpi-grid > .dash-kpi-card:nth-child(1),
+    #view-daily-summary .ds-bento #daily-kpi-grid > .dash-kpi-card:nth-child(2),
+    #view-daily-summary .ds-bento #daily-kpi-grid > .dash-kpi-card:nth-child(3) {
+        grid-column: span 10;
+    }
+
+    #view-daily-summary .ds-bento #daily-kpi-grid > .dash-kpi-card .dash-kpi-value {
+        font-size: 34px;
+    }
+}
+
+#view-daily-summary .dash-filters .page-filter-control[type="date"] {
+    padding-left: 14px;
+    padding-right: 14px;
+}
+
+/* แก้บัค: หัวตารางบิลที่ติดบน มีแถวโผล่เหนือหัวตาราง (เพราะกล่องเลื่อนมี padding บน 14px)
+   ย้ายช่องว่างบนไปไว้ในตัวหัวตารางเอง ให้หัวตารางชิดขอบบนของกล่องเลื่อนพอดี */
+#view-daily-summary div.bg-panel\/40 > div.overflow-x-auto.ds-bills-scroll {
+    padding-top: 0;
+}
+
+#view-daily-summary .ds-bills-scroll thead th {
+    padding-top: 16px;
+    background: var(--color-canvas-elevated);
+}
+
+/* ===== การ์ดตัวเลขหน้าสรุปยอดขายรายวัน: กะทัดรัด โครงเท่ากันทุกใบ =====
+   ป้ายชื่อ+ไอคอนเล็ก / ตัวเลข / รายละเอียด 2 บรรทัดคั่นเส้นบาง (ติดล่างของการ์ด) */
+#view-daily-summary .ds-bento #daily-kpi-grid > .dash-kpi-card,
+#view-daily-summary #daily-kpi-grid > .dash-kpi-card {
+    min-height: 0;
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 18px 22px 16px;
+    border-radius: 24px;
+}
+
+#view-daily-summary #daily-kpi-grid .dash-kpi-label {
+    font-size: 13.5px;
+}
+
+#view-daily-summary #daily-kpi-grid .dash-kpi-icon {
+    width: 34px;
+    height: 34px;
+}
+
+#view-daily-summary #daily-kpi-grid .dash-kpi-icon i {
+    font-size: 15px;
+}
+
+#view-daily-summary .ds-bento #daily-kpi-grid > .dash-kpi-card .dash-kpi-value,
+#view-daily-summary #daily-kpi-grid > .dash-kpi-card .dash-kpi-value {
+    font-size: 30px;
+    margin: 2px 0 6px;
+}
+
+#view-daily-summary .ds-detail {
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid var(--dash-line);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+#view-daily-summary .ds-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0;
+    font-size: 13px;
+    color: var(--dash-text-3);
+}
+
+#view-daily-summary .ds-row span:last-child {
+    color: var(--dash-text-2);
+    font-variant-numeric: tabular-nums;
+}
+
+#view-daily-summary .ds-row b {
+    font-weight: 600;
+    color: var(--color-ink);
+}
+
+/* ==========================================================================
+   สีสถานะ (ใช้ทั้งระบบ): แคปซูลพื้นจางจากสีสถานะ + ตัวอักษรสีเดียวกันอ่อนลง + จุดสีนำหน้า
+   ok = เขียว (สำเร็จ/ชำระแล้ว) · warn = เหลือง (กำลังดำเนินการ) · danger = แดง (ยกเลิก) · muted = เทา (รอ/อื่นๆ)
+   ใช้: <span class="st-pill st-pill--ok"><i class="st-dot"></i>ข้อความ</span>
+   ========================================================================== */
+.st-pill {
+    --st: var(--color-ink);
+    --st-text: color-mix(in srgb, var(--color-ink) 70%, transparent);
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 3px 12px 3px 10px;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--st) 14%, transparent);
+    color: var(--st-text);
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.5;
+    white-space: nowrap;
+}
+
+.st-pill .st-dot {
+    width: 7px;
+    height: 7px;
+    flex: none;
+    border-radius: 9999px;
+    background: var(--st);
+}
+
+.st-pill--ok {
+    --st: var(--color-state-ok);
+    --st-text: color-mix(in srgb, var(--color-state-ok) 60%, var(--color-ink));
+}
+
+.st-pill--warn {
+    --st: var(--color-primary);
+    --st-text: var(--color-accent-ink);
+}
+
+.st-pill--danger {
+    --st: var(--color-state-danger);
+    --st-text: color-mix(in srgb, var(--color-state-danger) 60%, var(--color-ink));
+}
+
+.st-pill--muted {
+    --st: var(--color-ink);
+    --st-text: color-mix(in srgb, var(--color-ink) 68%, transparent);
+}
+
+/* navbar: ปุ่มกลมเส้นขอบจางลง · ไอคอนหนาขึ้นเล็กน้อย */
+#app-navbar #toggle-sidebar,
+#app-navbar #btn-theme-toggle {
+    border: 1px solid color-mix(in srgb, var(--color-ink) 22%, transparent);
+}
+
+#app-navbar #toggle-sidebar:hover,
+#app-navbar #btn-theme-toggle:hover {
+    border-color: color-mix(in srgb, var(--color-ink) 38%, transparent);
+}
+
+#app-navbar #icon-hamburger .hb-bar {
+    stroke: currentColor;
+    stroke-width: 3.5;
+}
+
+#app-navbar #icon-theme-toggle {
+    -webkit-text-stroke: 0.7px currentColor;
+}
+
+/* แดชบอร์ด: ไม่ให้เหลือที่ว่างด้านล่างการ์ด
+   - กราฟยอดขายรายปียืดสูงตามการ์ดข้างเคียง (JS วัดความสูงแล้ววาด SVG ให้เต็ม)
+   - การ์ดแถวที่ 3 เนื้อหาไหลเต็มการ์ด หมายเหตุท้ายการ์ดติดขอบล่าง */
+#view-dashboard .dash-chart-card {
+    display: flex;
+    flex-direction: column;
+}
+
+#view-dashboard .dash-chart-card > div.p-6.pt-4 {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+#view-dashboard #dash-sales-chart {
+    flex: 1;
+    min-height: 236px;
+}
+
+#view-dashboard #dash-sales-chart > svg {
+    display: block;
+}
+
+#view-dashboard .dash-bento > .lg\:grid-cols-12 > div {
+    display: flex;
+    flex-direction: column;
+}
+
+#view-dashboard #dash-category-body,
+#view-dashboard #dash-cashflow-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+#view-dashboard #dash-cashflow-body .dash-footnote {
+    margin-top: auto;
+    padding-top: 18px;
+}
+
+#view-dashboard #dash-category-body > .dash-donut-wrap {
+    margin: auto 0;
+}
+
+#view-dashboard .dash-bento > .lg\:grid-cols-12 > div > div.overflow-x-auto {
+    flex: 1;
+}
+
+/* ตารางสาขา: แถวกระชับขึ้น ให้การ์ดข้างกราฟไม่สูงเกินจำเป็น */
+#view-dashboard #dash-branch-tbody td {
+    padding-top: 9px;
+    padding-bottom: 9px;
+}
+
+#view-dashboard #dash-branch-tbody .dash-rowbar {
+    margin-top: 5px;
+}
+
+#view-dashboard div.bg-panel\/40 > div.px-6.py-4.text-right {
+    padding: 10px 0 16px;
+}
+
+#view-dashboard div.bg-panel\/40 > div.overflow-x-auto {
+    padding-top: 10px;
+}
+
+/* ตารางผลการดำเนินการรายสาขา: เลื่อนดูสาขาอื่นได้ในการ์ด (สูงสุด ~5 แถว) หัวตารางติดบน */
+#view-dashboard div.bg-panel\/40 > div.overflow-x-auto.dash-branch-scroll {
+    padding-top: 0;
+    padding-bottom: 16px;
+    max-height: 330px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--dash-line) transparent;
+}
+
+#view-dashboard .dash-branch-scroll thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding-top: 16px;
+    background: var(--color-canvas-elevated);
+}
+
+/* ยอดขายรายปี และ ผลการดำเนินการรายสาขา: กว้างเท่ากัน (15 : 15) */
+@media (min-width: 1280px) {
+    #view-dashboard .dash-bento > .xl\:grid-cols-2 > :first-child { grid-column: span 15; }
+    #view-dashboard .dash-bento > .xl\:grid-cols-2 > :last-child { grid-column: span 15; }
+}
+
+/* ==========================================================================
+   ตารางผลการดำเนินการรายสาขา: ยอดเดือนนี้เทียบเป้าหมาย (ความคืบหน้า · ส่วนต่าง · สถานะ)
+   ========================================================================== */
+#view-dashboard .dash-bname {
+    display: block;
+    font-size: 14.5px;
+    font-weight: 500;
+    color: var(--color-ink);
+}
+
+#view-dashboard .dash-bamt {
+    display: block;
+    font-size: 14.5px;
+    font-weight: 600;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+}
+
+#view-dashboard .dash-bsub {
+    display: block;
+    margin-top: 2px;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--dash-text-3);
+    font-variant-numeric: tabular-nums;
+}
+
+#view-dashboard .dash-goal {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 150px;
+}
+
+#view-dashboard .dash-goal-bar {
+    flex: 1;
+    height: 6px;
+    border-radius: 9999px;
+    background: var(--dash-fill);
+    overflow: hidden;
+}
+
+#view-dashboard .dash-goal-bar i {
+    display: block;
+    height: 100%;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--color-ink) 55%, transparent);
+}
+
+#view-dashboard .dash-goal.is-hit .dash-goal-bar i {
+    background: var(--color-primary);
+}
+
+#view-dashboard .dash-goal-pct {
+    min-width: 40px;
+    text-align: right;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+}
+
+/* แถวรวมท้ายตาราง ติดล่างขณะเลื่อน */
+#view-dashboard #dash-branch-tfoot td {
+    position: sticky;
+    bottom: 0;
+    background: var(--color-canvas-elevated);
+    border-top: 1px solid var(--dash-line);
+    font-size: 14px;
+    vertical-align: middle;
+}
+
+#view-dashboard #dash-branch-tbody td:nth-child(n+2) {
+    font-weight: 400;
+}
+
+/* ==========================================================================
+   แดชบอร์ด: สไตล์ iOS แบบเรียบ — ตัวอักษรน้อย อ่านแล้วเข้าใจทันที
+   · การ์ดพื้นเทาเข้มบนดำ ไม่มีกรอบ (เหมือนกลุ่มรายการของ iOS)
+   · หัวการ์ดมีแต่ชื่อ · ซ่อนคำอธิบายซ้ำ ๆ
+   · ตารางสาขาเป็นรายการ: ชื่อ + ยอดจากเป้า + เปอร์เซ็นต์ + แถบ
+   ========================================================================== */
+#view-dashboard div.bg-panel\/40.rounded-2xl:not([data-kpi-hero]) {
+    box-shadow: none;
+}
+
+/* คำอธิบายใต้ชื่อการ์ดซ่อน (ชื่อการ์ดสื่อความหมายอยู่แล้ว) · ยกเว้นการ์ดสาขาที่ใช้บอกเดือนที่เทียบเป้า */
+#view-dashboard .dash-sub {
+    display: none;
+}
+
+#view-dashboard #dash-branch-sub {
+    display: block;
+}
+
+/* หมายเหตุ/คำอธิบายรอง */
+#view-dashboard .dash-footnote,
+#view-dashboard .dash-stat-caption {
+    display: none;
+}
+
+/* การ์ดสต็อก: เหลือ ไอคอน + ชื่อ + ตัวเลข */
+#view-dashboard .dash-kpi-card.dash-stat {
+    padding: 16px 22px;
+}
+
+/* ตารางผลการดำเนินการรายสาขา (เทียบเป้าจำนวนเครื่อง) */
+#view-dashboard .dash-units {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+#view-dashboard .dash-units b {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--color-ink);
+}
+
+#view-dashboard .dash-units i {
+    font-style: normal;
+    font-size: 14px;
+    color: var(--dash-text-3);
+}
+
+#view-dashboard #dash-branch-tbody td:nth-child(n+2) {
+    font-weight: 400;
+}
+
+#view-dashboard #dash-branch-tfoot tr.dash-total td {
+    position: sticky;
+    bottom: 0;
+    background: var(--color-canvas-elevated);
+    border-top: 1px solid var(--dash-line);
+    font-size: 14px;
+    vertical-align: middle;
+}
+
+#view-dashboard #dash-branch-tfoot .dash-bname {
+    font-weight: 600;
+}
+
+/* ===== ประวัติการมัดจำ — iOS เรียบ + bento =====
+   การ์ดตัวเลข 5 ใบ (10/5/5/5/5 จาก 30 ช่อง) · แถบกรองแคปซูล · รายการเป็นแถว หัวติดบน
+   ใช้ตัวแปรธีม ไม่ใส่สีใหม่ · ย้อนกลับ: ลบทั้งบล็อกนี้ */
+#view-deposit-history:not(.hidden) { display: flex; flex-direction: column; gap: 16px; }
+
+#view-deposit-history .dh-ghost-btn,
+#view-deposit-history #btn-dh-refresh {
+    height: 40px;
+    border-radius: 9999px;
+    background: var(--color-field);
+}
+#view-deposit-history .dh-ghost-btn:hover { background: color-mix(in srgb, var(--color-ink) 12%, transparent); }
+
+/* ---- การ์ดตัวเลข ---- */
+#view-deposit-history .dh-kpis {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+#view-deposit-history .dh-kpi {
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 18px;
+    min-height: 124px;
+    padding: 20px 24px;
+    border-radius: 24px;
+    background: var(--color-canvas-elevated);
+    min-width: 0;
+}
+#view-deposit-history .dh-kpi--lead { grid-column: 1 / -1; }
+#view-deposit-history .dh-kpi-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+#view-deposit-history .dh-kpi-label {
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 500;
+    line-height: 1.35;
+    color: color-mix(in srgb, var(--color-ink) 66%, transparent);
+}
+#view-deposit-history .dh-kpi-icon {
+    width: 34px;
+    height: 34px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--color-ink) 7%, transparent);
+    color: var(--color-ink);
+    font-size: 15px;
+}
+#view-deposit-history .dh-kpi-value {
+    margin: 0;
+    font-size: clamp(20px, 11cqi, 30px);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.025em;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+#view-deposit-history .dh-kpi--lead .dh-kpi-value { font-size: clamp(30px, 14cqi, 48px); }
+
+@media (min-width: 1280px) {
+    #view-deposit-history .dh-kpis { grid-template-columns: repeat(30, minmax(0, 1fr)); }
+    #view-deposit-history .dh-kpi { grid-column: span 5; }
+    #view-deposit-history .dh-kpi--lead { grid-column: span 10; }
+}
+
+/* ---- แถบกรองแคปซูล ---- */
+#view-deposit-history .dh-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 24px 24px 0;
+}
+#view-deposit-history .dh-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 14px;
+    border-radius: 9999px;
+    background: var(--color-field);
+    color: var(--color-ink);
+    font-size: 14px;
+    min-width: 0;
+}
+#view-deposit-history .dh-pill > label:not(.sr-only) {
+    font-size: 12.5px;
+    color: color-mix(in srgb, var(--color-ink) 48%, transparent);
+    white-space: nowrap;
+}
+#view-deposit-history .dh-pill input,
+#view-deposit-history .dh-pill select {
+    background: transparent;
+    border: 0;
+    outline: 0;
+    color: var(--color-ink);
+    font-size: 14px;
+    min-width: 0;
+    cursor: pointer;
+}
+#view-deposit-history .dh-pill select option { background: var(--color-canvas-elevated); color: var(--color-ink); }
+#view-deposit-history .dh-pill:focus-within { box-shadow: 0 0 0 1px var(--color-primary); }
+#view-deposit-history .dh-pill--search { flex: 1 1 260px; max-width: 360px; }
+#view-deposit-history .dh-pill--search input { flex: 1; cursor: text; }
+#view-deposit-history .dh-pill--search i { color: color-mix(in srgb, var(--color-ink) 55%, transparent); }
+#view-deposit-history .dh-pill--search:focus-within i { color: var(--color-accent-ink); }
+#view-deposit-history .dh-load-btn { height: 40px; border-radius: 9999px; }
+#view-deposit-history .dh-count {
+    padding: 12px 24px 0;
+    font-size: 12.5px;
+    color: color-mix(in srgb, var(--color-ink) 48%, transparent);
+    min-height: 28px;
+}
+
+/* ---- รายการ ---- */
+#view-deposit-history .dh-scroll {
+    margin-top: 8px;
+    max-height: min(68vh, 760px);
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+#view-deposit-history .dh-grid {
+    display: grid;
+    grid-template-columns: minmax(150px, 1.1fr) minmax(180px, 1.5fr) minmax(170px, 1.4fr) minmax(130px, 1fr) minmax(130px, 0.9fr);
+    column-gap: 20px;
+    align-items: center;
+    padding: 0 24px;
+}
+#view-deposit-history .dh-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    background: var(--color-canvas-elevated);
+    border-bottom: 0.5px solid var(--color-hairline);
+    font-size: 12px;
+    font-weight: 500;
+    color: color-mix(in srgb, var(--color-ink) 48%, transparent);
+}
+#view-deposit-history .dh-row {
+    padding-top: 16px;
+    padding-bottom: 16px;
+    border-bottom: 0.5px solid var(--color-hairline);
+    transition: background-color 0.15s;
+}
+#view-deposit-history .dh-row:last-child { border-bottom: 0; }
+#view-deposit-history .dh-row:hover { background: color-mix(in srgb, var(--color-ink) 5%, transparent); }
+#view-deposit-history .dh-grid > * { min-width: 0; }
+#view-deposit-history .dh-right { text-align: right; }
+#view-deposit-history .dh-grid p { margin: 0; }
+#view-deposit-history .dh-main { font-size: 14px; font-weight: 600; color: var(--color-ink); font-variant-numeric: tabular-nums; }
+#view-deposit-history .dh-main-sm { font-size: 13.5px; color: var(--color-ink); font-variant-numeric: tabular-nums; }
+#view-deposit-history .dh-phone { font-size: 12.5px; font-weight: 400; color: color-mix(in srgb, var(--color-ink) 48%, transparent); font-variant-numeric: tabular-nums; }
+#view-deposit-history .dh-sub { margin-top: 3px; font-size: 12.5px; color: color-mix(in srgb, var(--color-ink) 48%, transparent); }
+#view-deposit-history .dh-sub b { font-weight: 600; color: color-mix(in srgb, var(--color-ink) 66%, transparent); }
+#view-deposit-history .dh-trunc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#view-deposit-history .dh-warn { color: var(--color-state-danger); }
+#view-deposit-history .dh-c-out .st-pill { margin-bottom: 1px; }
+#view-deposit-history .dh-amount {
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+}
+#view-deposit-history .dh-state {
+    padding: 48px 24px;
+    text-align: center;
+    font-size: 14px;
+    color: color-mix(in srgb, var(--color-ink) 48%, transparent);
+}
+#view-deposit-history .dh-state--err { color: var(--color-state-danger); }
+
+/* จอเล็ก (< 1024px): หนึ่งใบเรียงลงมา — ซ้ายเลขที่/ลูกค้า ขวายอด */
+@media (max-width: 1023px) {
+    #view-deposit-history .dh-head { display: none; }
+    #view-deposit-history .dh-row {
+        grid-template-columns: minmax(0, 1fr) auto;
+        row-gap: 8px;
+        padding-left: 20px;
+        padding-right: 20px;
+    }
+    #view-deposit-history .dh-row .dh-c-no { grid-column: 1; grid-row: 1; }
+    #view-deposit-history .dh-row .dh-c-amt { grid-column: 2; grid-row: 1; }
+    #view-deposit-history .dh-row .dh-c-cust { grid-column: 1 / -1; grid-row: 2; }
+    #view-deposit-history .dh-row .dh-c-out { grid-column: 1 / -1; grid-row: 3; }
+    #view-deposit-history .dh-row .dh-c-end { grid-column: 1 / -1; grid-row: 4; text-align: left; }
+    #view-deposit-history .dh-filters { padding: 20px 20px 0; }
+    #view-deposit-history .dh-pill--search { max-width: none; flex-basis: 100%; }
+}

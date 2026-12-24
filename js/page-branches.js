@@ -13,6 +13,8 @@
     const branchNameInput = document.getElementById('branch-name');
     const branchAddressInput = document.getElementById('branch-address');
     const branchPhoneInput = document.getElementById('branch-phone');
+    const branchTargetInput = document.getElementById('branch-target');
+    const branchTargetUnitsInput = document.getElementById('branch-target-units');
     const branchModalTitle = document.getElementById('branch-modal-title');
     const submitBranchBtn = document.getElementById('submit-branch-btn');
 
@@ -125,7 +127,15 @@
                         </button>
                     </div>
                 </div>
-                <p class="text-sm text-ink/70 mt-4 flex items-start gap-2 flex-1">
+                <p class="text-xs text-ink/70 mt-3 flex items-center gap-1.5">
+                    <i class="fa-solid fa-bullseye text-[10px]"></i>
+                    ${branch.monthly_target_units > 0
+                ? `เป้าเครื่อง <span class="font-mono text-ink">${Number(branch.monthly_target_units).toLocaleString('th-TH')}</span> เครื่อง / เดือน`
+                : '<span class="text-ink/50 italic">ยังไม่ตั้งเป้าจำนวนเครื่อง</span>'}${branch.monthly_target > 0
+                ? ` · <span class="font-mono text-ink">฿${Number(branch.monthly_target).toLocaleString('th-TH')}</span>`
+                : ''}
+                </p>
+                <p class="text-sm text-ink/70 mt-3 flex items-start gap-2 flex-1">
                     <i class="fa-solid fa-location-dot text-[11px] mt-1 shrink-0"></i>
                     <span class="line-clamp-2">${branch.address ? brEsc(branch.address) : '<span class="text-ink/50 italic">ไม่มีรายละเอียดที่อยู่</span>'}</span>
                 </p>
@@ -225,7 +235,7 @@
         if (editBtn) {
             editBtn.onclick = () => {
                 closeDetailModal('modal-branch-view');
-                openBranchModal(branch._id, branch.name, branch.address || '', branch.phone || '');
+                openBranchModal(branch._id, branch.name, branch.address || '', branch.phone || '', branch.monthly_target || '', branch.monthly_target_units || '');
             };
         }
     };
@@ -236,11 +246,13 @@
     const closeBranchBtnBottom = document.getElementById('close-branch-view-btn-bottom');
     if (closeBranchBtnBottom) closeBranchBtnBottom.onclick = () => closeDetailModal('modal-branch-view');
 
-    const openBranchModal = (id = '', name = '', address = '', phone = '') => {
+    const openBranchModal = (id = '', name = '', address = '', phone = '', target = '', targetUnits = '') => {
         branchIdInput.value = id;
         branchNameInput.value = name;
         branchAddressInput.value = address;
         if (branchPhoneInput) branchPhoneInput.value = phone;
+        if (branchTargetInput) branchTargetInput.value = target;
+        if (branchTargetUnitsInput) branchTargetUnitsInput.value = targetUnits;
 
         if (id) {
             branchModalTitle.innerHTML = `<i class="fa-solid fa-pen-to-square text-accent-ink"></i> แก้ไขสาขา`;
@@ -274,6 +286,9 @@
             const name = branchNameInput.value.trim();
             const address = branchAddressInput.value.trim();
             const phone = branchPhoneInput ? branchPhoneInput.value.trim() : '';
+            // ว่าง = 0 (ยังไม่ตั้งเป้า) · ฟอร์มแสดงค่าปัจจุบันอยู่แล้ว จึงไม่ทำให้เป้าเดิมหายโดยไม่ตั้งใจ
+            const monthly_target = branchTargetInput && branchTargetInput.value !== '' ? Number(branchTargetInput.value) : 0;
+            const monthly_target_units = branchTargetUnitsInput && branchTargetUnitsInput.value !== '' ? Number(branchTargetUnitsInput.value) : 0;
 
             const originalText = submitBranchBtn.innerHTML;
             submitBranchBtn.disabled = true;
@@ -286,7 +301,7 @@
                 const response = await authFetch(url, {
                     method: method,
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ name, address, phone })
+                    body: JSON.stringify({ name, address, phone, monthly_target, monthly_target_units })
                 });
 
                 const result = await response.json();

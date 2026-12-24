@@ -1,29 +1,16 @@
 <div id="view-deposits">
-    <!-- [1] หัวหน้า — DESIGN.md ข้อ 11.2 -->
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div class="flex items-center gap-4">
-            <i class="hidden md:block bi bi-wallet text-ink w-5 text-2xl text-center"></i>
-            <h3 class="hidden md:block text-2xl text-ink">การมัดจำและจองสินค้า</h3>
-        </div>
-        <button id="btn-open-create-deposit" type="button"
-            class="px-4 py-2 bg-primary hover:bg-[#E2B93C] text-on-primary font-medium rounded-xl transition-all flex items-center gap-2 w-fit cursor-pointer">
-            <i class="fa-solid fa-plus"></i>
-            บันทึกเงินมัดจำใหม่
-        </button>
-    </div>
-
-    <!-- [2] การ์ดพาเนล — แถบควบคุม + ชิปตัวกรอง + ตาราง อยู่ในใบเดียว (ข้อ 11.1) -->
+    <!-- [2] การ์ดควบคุม (bento) — แถบควบคุม + ชิปตัวกรอง (ข้อ 11.1) -->
     <div class="bg-panel/40 rounded-2xl shadow-lg overflow-hidden backdrop-blur-sm">
         <!-- 2a แถบควบคุม (ข้อ 11.4) -->
         <div class="p-6 pb-0 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <h3 class="text-lg text-ink flex items-center gap-2">
-                <i class="fa-solid fa-wallet text-accent-ink"></i>
+                <i class="bi bi-wallet2 text-accent-ink"></i>
                 <span id="deposit-branch-header">สาขา: ทุกสาขา</span>
             </h3>
             <div class="flex flex-wrap items-center gap-2.5 relative w-full lg:w-auto">
                 <div class="relative group w-full sm:w-64 rounded-[0.5rem]">
                     <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                        <i class="fa-solid fa-search text-ink group-focus-within:text-accent-ink transition-colors"></i>
+                        <i class="bi bi-search text-ink group-focus-within:text-accent-ink transition-colors"></i>
                     </div>
                     <input type="text" id="deposit-filter-search" placeholder="ค้นหาลูกค้า/เบอร์โทร..."
                         aria-label="ค้นหารายการมัดจำ ด้วยชื่อลูกค้าหรือเบอร์โทร"
@@ -43,43 +30,45 @@
                 </select>
                 <button id="btn-deposit-filter" type="button"
                     class="page-filter-control px-3 py-2 bg-panel/40 cursor-pointer text-ink flex items-center justify-center gap-1.5 rounded-[0.5rem] text-sm hover:bg-skeleton transition-colors w-full sm:w-auto">
-                    <i class="fa-solid fa-filter"></i>
+                    <i class="bi bi-funnel"></i>
                     <span id="btn-deposit-filter-text">เพิ่มเติม</span>
                 </button>
+                <div class="flex items-center gap-1 shrink-0">
+                    <button type="button" id="deposit-view-list" aria-label="มุมมองรายการ" aria-pressed="true"
+                        class="w-9 h-9 rounded-md flex items-center justify-center transition-colors bg-primary text-on-primary">
+                        <i class="bi bi-list-ul text-base"></i>
+                    </button>
+                    <button type="button" id="deposit-view-card" aria-label="มุมมองการ์ด" aria-pressed="false"
+                        class="w-9 h-9 rounded-md flex items-center justify-center transition-colors bg-surface-chip text-body-muted hover:text-ink">
+                        <i class="bi bi-grid text-base"></i>
+                    </button>
+                </div>
                 <div id="deposit-export-wrap" class="relative w-full sm:w-auto">
                     <button data-export-btn type="button" aria-haspopup="true" aria-expanded="false" aria-label="ส่งออกเป็นตาราง"
                         class="h-10 px-4 w-full sm:w-auto flex items-center justify-center gap-2 rounded-xl bg-primary hover:bg-[#E2B93C] text-on-primary text-sm font-semibold transition-colors cursor-pointer">
                         <img src="icons_img/icons8-export-100 2.png" alt="" width="16" height="16"> ส่งออก
-                        <i class="fa-solid fa-chevron-down text-[10px]" aria-hidden="true"></i>
+                        <i class="bi bi-chevron-down text-[10px]" aria-hidden="true"></i>
                     </button>
                     <div data-export-menu class="hidden absolute right-0 top-12 z-30 min-w-[11rem] p-1.5 rounded-xl bg-elevated border border-line-strong shadow-lg">
                         <button type="button" data-export="xlsx" class="w-full text-left px-3 py-2 rounded-lg text-sm text-ink hover:bg-field cursor-pointer">ไฟล์ Excel (.xlsx)</button>
                         <button type="button" data-export="pdf" class="w-full text-left px-3 py-2 rounded-lg text-sm text-ink hover:bg-field cursor-pointer">ไฟล์ PDF</button>
                     </div>
                 </div>
+                <button id="btn-open-create-deposit" type="button" class="h-10 px-4 bg-primary hover:bg-[#E2B93C] text-on-primary font-medium rounded-xl transition-all flex items-center gap-2 w-full sm:w-auto justify-center cursor-pointer"> <i class="bi bi-plus-lg"></i> บันทึกเงินมัดจำใหม่ </button>
             </div>
         </div>
 
-        <!-- 2b ชิปตัวกรองที่ใช้อยู่ + ตัวนับผลลัพธ์ + สลับมุมมอง (ข้อ 11.5) -->
+        <!-- 2b ชิปตัวกรองที่ใช้อยู่ (ลบตัวนับผลลัพธ์แล้ว · ปุ่มสลับมุมมองย้ายขึ้นแถบควบคุม) -->
         <div class="px-6 py-4">
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div id="deposit-active-filters" class="flex flex-wrap gap-2"></div>
-                <div class="flex items-center gap-3">
-                    <div id="deposit-result-count" class="text-xs text-ink font-medium"></div>
-                    <div class="flex items-center gap-1 shrink-0">
-                        <button type="button" id="deposit-view-list" aria-label="มุมมองรายการ" aria-pressed="true"
-                            class="w-9 h-9 rounded-md flex items-center justify-center transition-colors bg-primary text-on-primary">
-                            <i class="fa-solid fa-list text-sm"></i>
-                        </button>
-                        <button type="button" id="deposit-view-card" aria-label="มุมมองการ์ด" aria-pressed="false"
-                            class="w-9 h-9 rounded-md flex items-center justify-center transition-colors bg-surface-chip text-body-muted hover:text-ink">
-                            <i class="fa-solid fa-table-cells-large text-sm"></i>
-                        </button>
-                    </div>
-                </div>
             </div>
         </div>
 
+    </div>
+
+    <!-- [3] การ์ดตาราง (bento) -->
+    <div class="bg-panel/40 rounded-2xl shadow-lg overflow-hidden backdrop-blur-sm">
         <!-- 2c ตาราง (ข้อ 11.6) -->
         <div id="deposit-view-list-wrap" class="overflow-x-auto" tabindex="0">
             <table class="w-full text-left text-sm whitespace-nowrap border-collapse">

@@ -2937,16 +2937,28 @@ const withBranchWriteLock = (task) => {
     return run;
 };
 
+// เป้าหมายยอดขายต่อเดือน: ไม่ส่งมา/ว่าง = ไม่แก้ค่าเดิม (undefined) · ต้องเป็นเลข ≥ 0 ไม่เช่นนั้นคืน NaN
+const parseBranchTarget = (v) => {
+    if (v === undefined || v === null || v === '') return undefined;
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 ? Math.round(n) : NaN;
+};
+
 // POST /api/branches
 router.post('/branches', requirePerm('manage_branches'), async (req, res) => {
     try {
         const { address, phone } = req.body;
         const name = String(req.body.name || '').trim();
         if (!name) return res.status(400).json({ success: false, message: 'กรุณาระบุชื่อสาขา' });
+        const target = parseBranchTarget(req.body.monthly_target);               // เป้ายอดขาย (บาท) — เสริม
+        const targetUnits = parseBranchTarget(req.body.monthly_target_units);    // เป้าจำนวนเครื่อง — หลัก
+        if (Number.isNaN(target) || Number.isNaN(targetUnits)) return res.status(400).json({ success: false, message: 'เป้าหมายต้องเป็นตัวเลขตั้งแต่ 0 ขึ้นไป' });
 
         const savedBranch = await withBranchWriteLock(async () => {
             if (await isBranchNameTaken(name)) return null;
-            return new Branch({ name, address, phone }).save();
+            return new Branch({ name, address, phone,
+                ...(target !== undefined ? { monthly_target: target } : {}),
+                ...(targetUnits !== undefined ? { monthly_target_units: targetUnits } : {}) }).save();
         });
         if (!savedBranch) return res.status(400).json({ success: false, message: `มีสาขาชื่อ "${name}" อยู่แล้ว กรุณาใช้ชื่ออื่น` });
 
@@ -2965,6 +2977,9 @@ router.put('/branches/:id', requirePerm('manage_branches'), async (req, res) => 
         const { address, phone } = req.body;
         const name = String(req.body.name || '').trim();
         if (!name) return res.status(400).json({ success: false, message: 'กรุณาระบุชื่อสาขา' });
+        const target = parseBranchTarget(req.body.monthly_target);               // เป้ายอดขาย (บาท) — เสริม
+        const targetUnits = parseBranchTarget(req.body.monthly_target_units);    // เป้าจำนวนเครื่อง — หลัก
+        if (Number.isNaN(target) || Number.isNaN(targetUnits)) return res.status(400).json({ success: false, message: 'เป้าหมายต้องเป็นตัวเลขตั้งแต่ 0 ขึ้นไป' });
 
         let duplicated = false;
         const updatedBranch = await withBranchWriteLock(async () => {
@@ -2977,7 +2992,9 @@ router.put('/branches/:id', requirePerm('manage_branches'), async (req, res) => 
             }
             return Branch.findByIdAndUpdate(
                 req.params.id,
-                { name, address, phone },
+                { name, address, phone,
+                    ...(target !== undefined ? { monthly_target: target } : {}),
+                    ...(targetUnits !== undefined ? { monthly_target_units: targetUnits } : {}) },
                 { returnDocument: 'after' }
             );
         });
@@ -2986,7 +3003,7 @@ router.put('/branches/:id', requirePerm('manage_branches'), async (req, res) => 
         if (!updatedBranch) return res.status(404).json({ success: false, message: 'ไม่พบสาขาที่ระบุ' });
 
         mdCache.invalidate();
-        await logActivity(req, 'UPDATE', 'BRANCH', `แก้ไขข้อมูลสาขา ${updatedBranch.name}`, null, updatedBranch._id, { name, address, phone });
+        await logActivity(req, 'UPDATE', 'BRANCH', `แก้ไขข้อมูลสาขา ${updatedBranch.name}`, null, updatedBranch._id, { name, address, phone, monthly_target: target, monthly_target_units: targetUnits });
         res.status(200).json({ success: true, message: 'แก้ไขข้อมูลสาขาสำเร็จ', data: updatedBranch });
     } catch (error) {
         console.error('API Error PUT /api/branches:', error);
@@ -5974,18 +5991,50 @@ router.get('/sales/daily-summary', async (req, res) => {
             });
         }
 
-        const branchId = req.user.branch_id;
+        // ---------- ช่วงเวลา (ค่าเริ่มต้น = วันนี้) ----------
+        const parseDay = (str, endOfDay) => {
+            if (str !== undefined && str !== null && str !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(String(str))) return null;
+            const d = str ? new Date(`${str}T00:00:00`) : new Date();
+            if (isNaN(d.getTime())) return null;
+            if (endOfDay) d.setHours(23, 59, 59, 999); else d.setHours(0, 0, 0, 0);
+            return d;
+        };
+        const todayStart = parseDay(req.query.start, false);
+        const todayEnd = parseDay(req.query.end || req.query.start, true);
+        if (!todayStart || !todayEnd || todayEnd < todayStart) {
+            return res.status(400).json({ success: false, message: 'ช่วงวันที่ไม่ถูกต้อง' });
+        }
+        if ((todayEnd - todayStart) > 366 * 24 * 3600 * 1000) {
+            return res.status(400).json({ success: false, message: 'เลือกช่วงวันที่ได้ไม่เกิน 1 ปี' });
+        }
+        const isSingleDay = todayStart.toDateString() === todayEnd.toDateString();
 
-        // กำหนดช่วงเวลาวันนี้ (00:00 - 23:59)
-        const todayStart = new Date();
-        todayStart.setHours(0, 0, 0, 0);
-        const todayEnd = new Date();
-        todayEnd.setHours(23, 59, 59, 999);
+        // ---------- ขอบเขตสาขา ----------
+        // ผ่าน getRequestedBranchId เสมอ (ดู CLAUDE.md) · คงพฤติกรรมเดิม: ไม่ระบุสาขา = สาขาของผู้ใช้
+        // Admin/ผู้จัดการ/ผู้มีสิทธิ์ filter_stock_branch เลือก "ทุกสาขา" ได้ด้วย branch_id=ALL
+        const perms = req.user.permissions || {};
+        const canFilterBranch = !!(perms.filter_stock_branch || req.user.role === 'Administrator' || req.user.role === 'ผู้จัดการ');
+        const requestedBranch = getRequestedBranchId(req);
+        let branchId;
+        if (requestedBranch === 'ALL') {
+            branchId = req.query.branch_id === 'ALL' ? null : (req.user.branch_id || null);
+        } else {
+            branchId = requestedBranch || null;
+        }
+        if (branchId && !mongoose.Types.ObjectId.isValid(branchId)) {
+            return res.status(400).json({ success: false, message: 'สาขาไม่ถูกต้อง' });
+        }
 
-        // ดึงรายการขายวันนี้ (กรองตามสาขาถ้าระบุไว้) และไม่ยกเลิก
+        // ---------- สถานะบิล ----------
+        // ค่าเริ่มต้น = ไม่รวมบิลที่ยกเลิก (เหมือนเดิม) · "ยกเลิกแล้ว" = ดูบิลที่ยกเลิก (ไม่นับเป็นเงินที่รับจริง)
+        const statusParam = String(req.query.status || '');
+        const cancelledView = statusParam === 'ยกเลิกแล้ว';
+        const statusFilter = !statusParam ? { $ne: 'ยกเลิกแล้ว' } : statusParam;
+
+        // ดึงรายการขายในช่วงที่เลือก (กรองตามสาขาถ้าระบุไว้)
         const query = {
             created_at: { $gte: todayStart, $lte: todayEnd },
-            status: { $ne: 'ยกเลิกแล้ว' }
+            status: statusFilter
         };
         if (branchId) {
             query.branch_id = branchId;
@@ -6106,16 +6155,30 @@ router.get('/sales/daily-summary', async (req, res) => {
 
         await attachDepositCustomer(todayTransactions);
 
+        // บิลที่ยกเลิกไม่ใช่เงินที่รับจริง: มุมมอง "ยกเลิกแล้ว" แสดงยอดบิลกับรายการ แต่ตัวเลขเงินสด/โอน/ดาวน์เป็น 0
         res.json({
             success: true,
             data: {
                 total_sales: totalSales,
-                cash_received: cashReceived,
-                transfer_received: transferReceived,
-                finance_downpayment: financeDownpayment,
+                cash_received: cancelledView ? 0 : cashReceived,
+                transfer_received: cancelledView ? 0 : transferReceived,
+                finance_downpayment: cancelledView ? 0 : financeDownpayment,
                 devices_sold: devicesSold,
-                cash_disbursed: cashDisbursed,
-                bills: todayTransactions
+                cash_disbursed: cancelledView ? 0 : cashDisbursed,
+                bills: todayTransactions,
+                period: {
+                    start: todayStart.toISOString(),
+                    end: todayEnd.toISOString(),
+                    isSingleDay
+                },
+                cancelled_view: cancelledView,
+                branches: md.lists.branches
+                    .map(b => ({ _id: b._id, name: b.name }))
+                    .sort((a, b) => a.name.localeCompare(b.name, 'th')),
+                scope: {
+                    branchId: branchId ? String(branchId) : '',
+                    canFilter: canFilterBranch
+                }
             }
         });
     } catch (error) {
@@ -6203,7 +6266,7 @@ router.get('/dashboard-stats', async (req, res) => {
             Transaction.find({
                 created_at: { $gte: yearStart, $lte: yearEnd },
                 ...branchFilter, ...statusFilter
-            }, 'items total_amount created_at').lean(),
+            }, 'branch_id items total_amount created_at').lean(),
 
             // สต็อก: จำนวนชิ้นรวม + มูลค่าตามราคาทุน (คิดจาก stock_balances เท่านั้น
             // เพราะ Product ไม่มี quantity ระดับบนสุดแล้วหลัง migrateProductsToERP)
@@ -6310,25 +6373,59 @@ router.get('/dashboard-stats', async (req, res) => {
             monthly[m].total += t.total_amount || 0;
         }
 
-        // ---------- ผลการดำเนินการรายสาขา ----------
-        // ไม่มีคอลัมน์ "เป้าหมาย/บรรลุ" เพราะ Branch ไม่มี field เก็บเป้ายอดขาย
+        // ---------- ผลการดำเนินการรายสาขา (เทียบเป้าหมายรายเดือน) ----------
+        // เป้าหมายคือค่า Branch.monthly_target (บาท/เดือน · 0 = ยังไม่ตั้งเป้า) ที่ผู้ดูแลตั้งเองในหน้าจัดการสาขา
+        // ยอดเทียบเป้า = ยอดสะสมตั้งแต่ต้นเดือนของ "วันที่สิ้นสุด" ที่เลือก ถึงวันที่สิ้นสุดนั้น
+        // (ไม่ขึ้นกับความยาวของช่วงที่เลือก เพราะเป้าเป็นรายเดือน) · ตัวเลขทุกตัวมาจากบิลจริง ไม่มีค่าสมมติ
         const branchMap = cache.maps.branches;
+        const monthStart = new Date(periodEnd.getFullYear(), periodEnd.getMonth(), 1, 0, 0, 0, 0);
+        const monthSalesByBranch = new Map();
+        const monthDevicesByBranch = new Map();
+        // จำนวนเครื่องในบิล: นับเฉพาะสินค้าที่หน่วยนับเป็น "เครื่อง" (เหมือนการนับเครื่องที่ขายได้ของหน้าสรุปยอดขายรายวัน)
+        const devicesOfTxn = (t) => (t.items || []).reduce((a, it) => {
+            const info = it.product_id ? productInfo.get(String(it.product_id)) : null;
+            return a + (info && info.isDevice ? (it.quantity || 0) : 0);
+        }, 0);
+        for (const t of yearTxns) {
+            const ts = new Date(t.created_at);
+            if (ts < monthStart || ts > periodEnd) continue;
+            const key = t.branch_id ? String(t.branch_id) : 'unknown';
+            monthSalesByBranch.set(key, (monthSalesByBranch.get(key) || 0) + (t.total_amount || 0));
+            monthDevicesByBranch.set(key, (monthDevicesByBranch.get(key) || 0) + devicesOfTxn(t));
+        }
+
         const byBranch = new Map();
+        // แสดงทุกสาขา (ตามขอบเขตที่ดูได้) แม้ช่วงนี้ยังไม่มียอด — ผู้บริหารต้องเห็นสาขาที่ยังเงียบอยู่ด้วย
+        for (const b of cache.lists.branches) {
+            const key = String(b._id);
+            if (branchFilter.branch_id && key !== String(branchFilter.branch_id)) continue;
+            byBranch.set(key, { branch_id: key, branch: b.name, sales: 0, profit: 0, orders: 0, devices: 0 });
+        }
         for (const t of periodTxns) {
             const key = t.branch_id ? String(t.branch_id) : 'unknown';
             if (!byBranch.has(key)) {
                 const b = t.branch_id ? branchMap.get(key) : null;
-                byBranch.set(key, { branch: b ? b.name : 'ไม่ระบุสาขา', sales: 0, profit: 0, orders: 0 });
+                byBranch.set(key, { branch_id: key, branch: b ? b.name : 'ไม่ระบุสาขา', sales: 0, profit: 0, orders: 0, devices: 0 });
             }
             const row = byBranch.get(key);
             row.sales += t.total_amount || 0;
             row.orders += 1;
+            row.devices += devicesOfTxn(t);
             for (const item of (t.items || [])) {
                 const info = item.product_id ? productInfo.get(String(item.product_id)) : null;
                 if (info) row.profit += ((item.price || 0) - info.cost) * (item.quantity || 0);
             }
         }
-        const branchPerformance = [...byBranch.values()].sort((a, b) => b.sales - a.sales);
+        const branchPerformance = [...byBranch.values()].map(row => {
+            const b = branchMap.get(row.branch_id);
+            return {
+                ...row,
+                target: b && b.monthly_target ? b.monthly_target : 0,                    // เป้ายอดขาย (บาท) — เสริม
+                targetUnits: b && b.monthly_target_units ? b.monthly_target_units : 0,   // เป้าจำนวนเครื่อง — หลัก
+                monthSales: monthSalesByBranch.get(row.branch_id) || 0,
+                monthDevices: monthDevicesByBranch.get(row.branch_id) || 0
+            };
+        }).sort((a, b) => b.sales - a.sales || a.branch.localeCompare(b.branch, 'th'));
 
         // ---------- สินค้าขายดี ----------
         const productSales = new Map();
@@ -6400,6 +6497,7 @@ router.get('/dashboard-stats', async (req, res) => {
                     stockQty: stockAgg.length ? stockAgg[0].totalQty : 0,
                     stockValue: stockAgg.length ? stockAgg[0].totalValue : 0
                 },
+                targetMonth: monthStart.toISOString(),
                 monthlySales: monthly,
                 branchPerformance,
                 categoryMix: {

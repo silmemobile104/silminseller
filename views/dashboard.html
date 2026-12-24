@@ -1,11 +1,12 @@
 <div id="view-dashboard">
+<div class="dash-bento">
     <!-- [1] หัวหน้า + ตัวกรองช่วงเวลา/สาขา/สถานะ -->
-    <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
-        <div class="flex items-center gap-4">
-            <i class="hidden md:block bi bi-bar-chart text-ink w-5 text-2xl text-center"></i>
-            <h3 class="hidden md:block text-2xl text-ink">แดชบอร์ดผู้บริหาร</h3>
+    <div class="dash-head flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+        <div class="dash-greet">
+            <h2 class="dash-greet-title">ภาพรวมธุรกิจ</h2>
+            <p class="dash-greet-sub">สรุปยอดขาย กำไร และสต็อก ตามช่วงเวลาที่เลือก</p>
         </div>
-        <div class="flex flex-wrap items-center gap-2.5">
+        <div class="dash-filters flex flex-wrap items-center gap-2">
             <select id="dash-filter-status" aria-label="กรองตามสถานะบิล"
                 class="page-filter-control elev-card bg-transparent rounded-[10px] cursor-pointer text-sm px-3 py-2 text-ink focus:outline-none focus:ring-1 focus:ring-accent-ink [&>option]:bg-panel [&>option:checked]:bg-primary [&>option:checked]:text-on-primary">
                 <option value="">สถานะทั้งหมด</option>
@@ -22,7 +23,7 @@
                 class="page-filter-control elev-chip bg-transparent rounded-[10px] text-sm px-3 py-2 text-ink focus:outline-none focus:ring-1 focus:ring-accent-ink">
             <button id="dash-filter-reset" type="button"
                 class="page-filter-control px-3 py-2 bg-panel/40 cursor-pointer text-ink flex items-center justify-center gap-1.5 rounded-[0.5rem] text-sm hover:bg-skeleton transition-colors">
-                <i class="fa-solid fa-rotate"></i> วันนี้
+                <i class="bi bi-arrow-repeat"></i> วันนี้
             </button>
         </div>
     </div>
@@ -33,15 +34,18 @@
     <!-- [3] กราฟยอดขายรายปี + ตารางผลการดำเนินการรายสาขา -->
     <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
         <!-- กราฟยอดขายรายปี -->
-        <div class="bg-panel/40 rounded-2xl shadow-lg overflow-hidden backdrop-blur-sm">
+        <div class="dash-chart-card bg-panel/40 rounded-2xl shadow-lg overflow-hidden backdrop-blur-sm">
             <div class="p-6 pb-0 flex flex-wrap items-center justify-between gap-3">
-                <h3 class="text-lg text-ink flex items-center gap-2">
-                    <i class="fa-solid fa-chart-area text-accent-ink"></i>
-                    ยอดขายรายปี <span id="dash-chart-year" class="text-sm text-ink/70"></span>
-                </h3>
+                <div>
+                    <h3 class="text-lg text-ink flex items-center gap-2">
+                        <i class="bi bi-graph-up text-accent-ink"></i>
+                        ยอดขายรายปี <span id="dash-chart-year" class="text-sm text-ink/70"></span>
+                    </h3>
+                    <p class="dash-sub">ยอดขายรายเดือนตลอดปี แยกเครื่องกับอุปกรณ์เสริม</p>
+                </div>
                 <div class="flex flex-wrap items-center gap-4 text-xs text-ink">
                     <span class="flex items-center gap-2">
-                        <span class="w-2.5 h-2.5 rounded-full bg-state-ok shrink-0"></span> ยอดขายเฉพาะเครื่อง
+                        <span class="w-2.5 h-2.5 rounded-full bg-ink shrink-0"></span> ยอดขายเฉพาะเครื่อง
                     </span>
                     <span class="flex items-center gap-2">
                         <span class="w-2.5 h-2.5 rounded-full bg-primary shrink-0"></span> ยอดขายอุปกรณ์เสริม
@@ -59,29 +63,26 @@
         <div class="bg-panel/40 rounded-2xl shadow-lg overflow-hidden backdrop-blur-sm flex flex-col">
             <div class="p-6 pb-0">
                 <h3 class="text-lg text-ink flex items-center gap-2">
-                    <i class="fa-solid fa-code-branch text-accent-ink"></i>
+                    <i class="bi bi-diagram-3 text-accent-ink"></i>
                     ผลการดำเนินการรายสาขา
                     <span id="dash-branch-period" class="text-sm text-ink/70"></span>
                 </h3>
+                <p id="dash-branch-sub" class="dash-sub">เทียบยอดสะสมของเดือนกับเป้าหมายของแต่ละสาขา</p>
             </div>
-            <div class="mt-4 overflow-x-auto flex-1" tabindex="0">
+            <div class="dash-branch-scroll mt-4 overflow-x-auto flex-1" tabindex="0">
                 <table class="w-full text-left text-sm whitespace-nowrap border-collapse">
                     <thead class="bg-panel/40 text-ink">
                         <tr>
                             <th class="px-6 py-3.5 font-semibold text-[15px] w-full">สาขา</th>
+                            <th class="px-6 py-3.5 font-semibold text-[15px] text-right">เครื่องที่ขาย / เป้า</th>
+                            <th class="px-6 py-3.5 font-semibold text-[15px]">ความคืบหน้า</th>
                             <th class="px-6 py-3.5 font-semibold text-[15px] text-right">ยอดขาย (บาท)</th>
-                            <th class="px-6 py-3.5 font-semibold text-[15px] text-right">กำไรขั้นต้น (บาท)</th>
-                            <th class="px-6 py-3.5 font-semibold text-[15px] text-center">ออเดอร์</th>
+                            <th class="px-6 py-3.5 font-semibold text-[15px]">สถานะ</th>
                         </tr>
                     </thead>
                     <tbody id="dash-branch-tbody" class="divide-y divide-divider"></tbody>
+                    <tfoot id="dash-branch-tfoot"></tfoot>
                 </table>
-            </div>
-            <div class="px-6 py-4 text-right">
-                <button type="button" id="dash-branch-more"
-                    class="text-sm text-accent-ink hover:text-[#E2B93C] transition-colors cursor-pointer">
-                    ดูรายละเอียดเพิ่มเติม <i class="fa-solid fa-chevron-right text-[10px] ml-0.5"></i>
-                </button>
             </div>
         </div>
     </div>
@@ -92,9 +93,10 @@
         <div class="lg:col-span-3 bg-panel/40 rounded-2xl shadow-lg overflow-hidden backdrop-blur-sm">
             <div class="p-6 pb-0">
                 <h3 class="text-lg text-ink flex items-center gap-2">
-                    <i class="fa-solid fa-chart-pie text-accent-ink"></i> ยอดขายหมวดหมู่สินค้า
+                    <i class="bi bi-pie-chart text-accent-ink"></i> ยอดขายหมวดหมู่สินค้า
                     <span id="dash-cat-period" class="text-sm text-ink/70"></span>
                 </h3>
+                <p class="dash-sub">สัดส่วนยอดขายแยกตามประเภทสินค้า</p>
             </div>
             <div id="dash-category-body" class="p-6"></div>
         </div>
@@ -103,9 +105,10 @@
         <div class="lg:col-span-5 bg-panel/40 rounded-2xl shadow-lg overflow-hidden backdrop-blur-sm">
             <div class="p-6 pb-0">
                 <h3 class="text-lg text-ink flex items-center gap-2">
-                    <i class="fa-solid fa-money-bill-transfer text-accent-ink"></i>
+                    <i class="bi bi-arrow-left-right text-accent-ink"></i>
                     รายรับ - รายจ่าย <span id="dash-cash-period" class="text-sm text-ink/70"></span>
                 </h3>
+                <p class="dash-sub">เงินเข้าและเงินออกในช่วงที่เลือก</p>
             </div>
             <div id="dash-cashflow-body" class="p-6"></div>
         </div>
@@ -114,9 +117,10 @@
         <div class="lg:col-span-4 bg-panel/40 rounded-2xl shadow-lg overflow-hidden backdrop-blur-sm">
             <div class="p-6 pb-0">
                 <h3 class="text-lg text-ink flex items-center gap-2">
-                    <i class="fa-solid fa-ranking-star text-accent-ink"></i> สินค้าขายดี
+                    <i class="bi bi-trophy text-accent-ink"></i> สินค้าขายดี
                     <span class="text-sm text-ink/70">(Top 5)</span>
                 </h3>
+                <p class="dash-sub">5 อันดับที่ขายได้มากที่สุด</p>
             </div>
             <div class="mt-4 overflow-x-auto" tabindex="0">
                 <table class="w-full text-left text-sm whitespace-nowrap border-collapse">
@@ -138,8 +142,9 @@
     <div class="bg-panel/40 rounded-2xl shadow-lg overflow-hidden backdrop-blur-sm">
         <div class="p-6 pb-0">
             <h3 class="text-lg text-ink flex items-center gap-2">
-                <i class="fa-solid fa-file-invoice text-accent-ink"></i> รายการสั่งซื้อล่าสุด
+                <i class="bi bi-file-text text-accent-ink"></i> รายการสั่งซื้อล่าสุด
             </h3>
+                <p class="dash-sub">ใบสั่งซื้อที่เพิ่งสร้างและสถานะปัจจุบัน</p>
         </div>
         <div class="mt-4 overflow-x-auto" tabindex="0">
             <table class="w-full text-left text-sm whitespace-nowrap border-collapse">
@@ -156,4 +161,5 @@
             </table>
         </div>
     </div>
+</div>
 </div>

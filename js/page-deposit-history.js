@@ -3,7 +3,6 @@
 // ข้อมูลจาก GET /api/deposits/history · พึ่งพา window.authFetch, window.showToast, API_BASE_URL (global จาก script.js)
 (function () {
     const PAGE_SIZE = 100;
-    const COLS = 9;
 
     let dhBound = false;
     let dhBranchesLoaded = false;
@@ -15,31 +14,26 @@
     const esc = (s) => String(s == null ? '' : s)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-    const money = (n) => '฿' + Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const moneyOrDash = (n) => (Number(n) > 0 ? money(n) : '<span class="text-ink/40">-</span>');
+    // เงินแบบสั้น: ไม่ใส่ .00 ถ้าเป็นจำนวนเต็ม (อ่านง่ายกว่า) · ส่งออกไฟล์ยังใช้ค่าตัวเลขเต็มเหมือนเดิม
+    const money = (n) => '฿' + Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
     const fmtDate = (v) => (v ? new Date(v).toLocaleDateString('th-TH') : '-');
     const fmtDateTime = (v) => (v ? new Date(v).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' }) + ' น.' : '-');
 
-    const stateRow = (message, extra = 'text-ink/50 italic') =>
-        `<tr><td colspan="${COLS}" class="px-6 py-8 text-center ${extra}">${message}</td></tr>`;
+    const stateRow = (message, extra = '') =>
+        `<div class="dh-state ${extra}" role="row"><span role="cell">${message}</span></div>`;
 
-    // ป้ายผลลัพธ์: จุดสี + พื้น tint 12% (ตามตารางสถานะใน DESIGN.md ข้อ 11.6)
-    const OUTCOME_STYLE = {
-        'รับเครื่อง': ['bg-state-ok', 'bg-state-ok-tint/[0.12]', 'text-state-ok'],
-        'เปลี่ยนเป็นอุปกรณ์เสริม': ['bg-state-ok', 'bg-state-ok-tint/[0.12]', 'text-state-ok'],
-        'ยกเลิก (คืนเงิน)': ['bg-state-danger', 'bg-state-danger/[0.12]', 'text-state-danger'],
-        'ยกเลิก (ไม่คืนเงิน)': ['bg-ink/40', 'bg-chip/60', 'text-ink'],
-        'รอดำเนินการ': ['bg-orange-500', 'bg-orange-500/[0.12]', 'text-orange-400'],
-        'ยึดมัดจำ': ['bg-ink/40', 'bg-chip/60', 'text-ink'],
-        'สำเร็จ (ไม่พบบิลขาย)': ['bg-ink/40', 'bg-chip/60', 'text-ink']
+    // แคปซูลผลลัพธ์: ใช้คลาสกลาง st-pill (ok เขียว · warn เหลือง · danger แดง · muted เทา)
+    const OUTCOME_TONE = {
+        'รับเครื่อง': 'ok',
+        'เปลี่ยนเป็นอุปกรณ์เสริม': 'ok',
+        'ยึดมัดจำ': 'warn',
+        'ยกเลิก (คืนเงิน)': 'danger',
+        'ยกเลิก (ไม่คืนเงิน)': 'muted',
+        'รอดำเนินการ': 'muted',
+        'สำเร็จ (ไม่พบบิลขาย)': 'muted'
     };
-    const outcomeBadge = (outcome) => {
-        const [dot, bg, text] = OUTCOME_STYLE[outcome] || OUTCOME_STYLE['ยึดมัดจำ'];
-        return `<div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] ${bg}">
-            <div class="w-2 h-2 rounded-full ${dot}"></div>
-            <span class="${escHtml(text)} font-medium text-xs">${esc(outcome)}</span>
-        </div>`;
-    };
+    const outcomeBadge = (outcome) =>
+        `<span class="st-pill st-pill--${OUTCOME_TONE[outcome] || 'muted'}"><i class="st-dot"></i>${esc(outcome)}</span>`;
 
     async function loadBranches() {
         if (dhBranchesLoaded) return;
@@ -53,6 +47,17 @@
                 dhBranchesLoaded = true;
             }
         } catch (e) { /* ใช้ตัวเลือก "ทุกสาขา" ต่อไป */ }
+    }
+
+    // โหมดดูตัวอย่าง: ใส่ ?mock=1 ใน URL จะโหลดข้อมูลจำลอง (ไม่แตะฐานข้อมูล) — ดู js/dev-dashboard-mock.js
+    function dhEnsureMock() {
+        if (!/[?&]mock=1\b/.test(location.search) || window.__dashMockInstalled) return Promise.resolve();
+        return new Promise((resolve) => {
+            const sc = document.createElement('script');
+            sc.src = 'js/dev-dashboard-mock.js?v=' + Date.now();
+            sc.onload = sc.onerror = () => resolve();
+            document.head.appendChild(sc);
+        });
     }
 
     function params() {
@@ -79,38 +84,54 @@
     }
 
     function rowHtml(r) {
+        const applied = Number(r.applied_amount) || 0;
         const income = (Number(r.excess_amount) || 0) + (Number(r.forfeited_amount) || 0);
-        const reason = r.reason ? `<p class="text-xs text-ink/60 mt-1 max-w-[16rem] truncate" title="${esc(r.reason)}">เหตุผล: ${esc(r.reason)}</p>` : '';
+        const refunded = Number(r.refunded_amount) || 0;
+        // บรรทัดแยกยอด: แสดงเฉพาะส่วนที่มีค่า
+        const parts = [];
+        if (applied > 0) parts.push(`หักในบิล ${money(applied)}`);
+        if (income > 0) parts.push(`เป็นรายได้ ${money(income)}`);
+        if (refunded > 0) parts.push(`คืนเงิน ${money(refunded)}`);
+
         const bill = r.bill_number
-            ? `<span class="font-mono font-semibold text-accent-ink">${esc(r.bill_number)}</span>${r.bill_cancelled ? '<p class="text-xs text-state-danger mt-1">บิลถูกยกเลิกแล้ว</p>' : ''}`
-            : '<span class="text-ink/40">-</span>';
+            ? `<p class="dh-sub">บิล <b>${esc(r.bill_number)}</b>${r.bill_cancelled ? ' · <span class="dh-warn">บิลถูกยกเลิกแล้ว</span>' : ''}</p>`
+            : '';
+        const reason = r.reason ? `<p class="dh-sub dh-trunc" title="${esc(r.reason)}">เหตุผล: ${esc(r.reason)}</p>` : '';
         const closed = r.closed_at
-            ? `<p class="text-ink">${fmtDateTime(r.closed_at)}</p><p class="text-xs text-ink/70 mt-0.5">${esc(r.closed_by_name || '-')}</p>`
-            : `<p class="text-xs text-ink/70">รับมัดจำโดย ${esc(r.created_by_name || '-')}</p>`;
-        return `<tr class="hover:bg-divider transition-colors">
-            <td class="px-6 py-4">
-                <p class="font-mono font-semibold text-accent-ink">${esc(r.deposit_number)}</p>
-                <p class="text-xs text-ink/70 mt-0.5">รับ ${fmtDate(r.created_at)}${r.branch_name ? ' · ' + esc(r.branch_name) : ''}</p>
-            </td>
-            <td class="px-6 py-4">
-                <p class="font-medium text-ink">${esc(r.customer_name)} <span class="font-mono text-xs text-ink/70">${esc(r.customer_phone)}</span></p>
-                <p class="text-xs text-ink/70 mt-0.5">${esc(r.product_name)}</p>
-            </td>
-            <td class="px-6 py-4 text-right font-mono text-ink">${money(r.deposit_amount)}</td>
-            <td class="px-6 py-4">${outcomeBadge(r.outcome)}${reason}</td>
-            <td class="px-6 py-4">${bill}</td>
-            <td class="px-6 py-4 text-right font-mono text-ink">${moneyOrDash(r.applied_amount)}</td>
-            <td class="px-6 py-4 text-right font-mono ${income > 0 ? 'text-state-ok' : 'text-ink'}">${moneyOrDash(income)}</td>
-            <td class="px-6 py-4 text-right font-mono ${r.refunded_amount > 0 ? 'text-state-danger' : 'text-ink'}">${moneyOrDash(r.refunded_amount)}</td>
-            <td class="px-6 py-4">${closed}</td>
-        </tr>`;
+            ? `<p class="dh-main-sm">${fmtDateTime(r.closed_at)}</p><p class="dh-sub">${esc(r.closed_by_name || '-')}</p>`
+            : `<p class="dh-sub">รับมัดจำโดย ${esc(r.created_by_name || '-')}</p>`;
+        const phone = r.customer_phone ? ` <span class="dh-phone">${esc(r.customer_phone)}</span>` : '';
+
+        return `<div class="dh-grid dh-row" role="row">
+            <div role="cell" class="dh-c-no">
+                <p class="dh-main">${esc(r.deposit_number)}</p>
+                <p class="dh-sub">รับ ${fmtDate(r.created_at)}${r.branch_name ? ' · ' + esc(r.branch_name) : ''}</p>
+            </div>
+            <div role="cell" class="dh-c-cust">
+                <p class="dh-main">${esc(r.customer_name)}${phone}</p>
+                <p class="dh-sub dh-trunc">${esc(r.product_name)}</p>
+            </div>
+            <div role="cell" class="dh-c-out">${outcomeBadge(r.outcome)}${bill}${reason}</div>
+            <div role="cell" class="dh-c-amt dh-right">
+                <p class="dh-amount">${money(r.deposit_amount)}</p>
+                ${parts.length ? `<p class="dh-sub">${parts.join(' · ')}</p>` : ''}
+            </div>
+            <div role="cell" class="dh-c-end dh-right">${closed}</div>
+        </div>`;
+    }
+
+    function updateCount() {
+        const count = $('dh-result-count');
+        if (!count) return;
+        count.textContent = `แสดง ${Math.min(dhShown, dhRows.length).toLocaleString('th-TH')} จาก ${dhRows.length.toLocaleString('th-TH')} ใบ`
+            + (dhTruncated ? ' (สูงสุด 1,000 ใบล่าสุด — จำกัดช่วงวันที่เพื่อดูใบอื่น)' : '');
     }
 
     function renderRows() {
         const body = $('dh-table-body');
         if (!body) return;
         if (!dhRows.length) {
-            body.innerHTML = stateRow('ไม่พบรายการมัดจำตามเงื่อนไขที่เลือก');
+            body.innerHTML = stateRow('ยังไม่มีข้อมูลในช่วงที่เลือก');
             $('dh-more-wrap')?.classList.add('hidden');
             return;
         }
@@ -124,6 +145,7 @@
         if (body) body.innerHTML = stateRow('กำลังโหลดข้อมูล...');
         if (count) count.textContent = '';
         try {
+            await dhEnsureMock();
             const res = await authFetch(`${API_BASE_URL}/deposits/history?${params()}`);
             const data = await res.json();
             if (!data.success) throw new Error(data.message || 'โหลดประวัติการมัดจำไม่สำเร็จ');
@@ -132,14 +154,11 @@
             dhTruncated = !!data.truncated;
             renderSummary(data.summary || {});
             renderRows();
-            if (count) {
-                count.textContent = `พบ ${dhRows.length.toLocaleString('th-TH')} ใบ`
-                    + (dhTruncated ? ' (แสดงสูงสุด 1,000 ใบล่าสุด — จำกัดช่วงวันที่เพื่อดูใบอื่น)' : '');
-            }
+            updateCount();
         } catch (e) {
             dhRows = [];
             renderSummary({});
-            if (body) body.innerHTML = stateRow(`โหลดประวัติการมัดจำไม่สำเร็จ: ${esc(e.message)}`, 'text-state-danger');
+            if (body) body.innerHTML = stateRow(`โหลดประวัติการมัดจำไม่สำเร็จ: ${esc(e.message)}`, 'dh-state--err');
             $('dh-more-wrap')?.classList.add('hidden');
         }
     }
@@ -167,9 +186,10 @@
             $('btn-dh-more')?.addEventListener('click', () => {
                 dhShown = Math.min(dhShown + PAGE_SIZE, dhRows.length);
                 renderRows();
+                updateCount();
             });
         }
-        loadBranches();
+        dhEnsureMock().then(loadBranches);
         return loadDepositHistory();
     }
 

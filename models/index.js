@@ -8,7 +8,9 @@ mongoose.plugin(require('../utils/accountHooks').plugin);
 const branchSchema = new mongoose.Schema({
     name: { type: String, required: true }, // ชื่อสาขา
     address: { type: String }, // ที่อยู่
-    phone: { type: String } // เบอร์โทรติดต่อ
+    phone: { type: String }, // เบอร์โทรติดต่อ
+    monthly_target_units: { type: Number, default: 0, min: 0 }, // เป้าหมายจำนวนเครื่องที่ขายได้ต่อเดือน (หลัก) · 0 = ยังไม่ตั้งเป้า
+    monthly_target: { type: Number, default: 0, min: 0 } // เป้าหมายยอดขายต่อเดือน (บาท) — ข้อมูลเสริม · 0 = ยังไม่ตั้งเป้า
 }, { timestamps: true });
 const Branch = mongoose.model('Branch', branchSchema, 'branch');
 

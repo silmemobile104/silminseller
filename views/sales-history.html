@@ -207,67 +207,51 @@
 </div>
 
 <div id="view-daily-summary">
-    <!-- [1] หัวหน้า — ดีไซน์ชุดเดียวกับหน้าแดชบอร์ดผู้บริหาร -->
-    <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
-        <div class="flex items-center gap-4">
-            <i class="hidden md:block bi bi-file-earmark-text text-ink w-5 text-2xl text-center"></i>
-            <h3 class="hidden md:block text-2xl text-ink">สรุปยอดขายรายวัน</h3>
+<div class="ds-bento">
+    <!-- [1] หัวหน้า — สไตล์เดียวกับหน้าแดชบอร์ดผู้บริหาร -->
+    <div class="dash-head flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+        <div class="dash-greet">
+            <h2 class="dash-greet-title">ภาพรวมการขาย</h2>
+            <!-- ข้อความช่วงวันที่ของข้อมูล เขียนจาก JS ตามตัวกรอง -->
+            <p id="daily-summary-date" class="dash-greet-sub">ภาพรวมยอดขาย เงินสด และบิลตามช่วงเวลาที่เลือก</p>
         </div>
-        <div class="flex flex-wrap items-center gap-2.5">
-            <!-- วันที่ของข้อมูล เขียนจาก JS (endpoint คิดจาก "วันนี้" ของเซิร์ฟเวอร์เสมอ) -->
-            <span id="daily-summary-date" class="elev-chip px-3 py-2 rounded-[10px] text-sm text-ink"></span>
+        <div class="dash-filters flex flex-wrap items-center gap-2">
+            <select id="daily-filter-status" aria-label="กรองตามสถานะบิล"
+                class="page-filter-control bg-transparent cursor-pointer text-sm px-3 py-2 text-ink focus:outline-none [&>option]:bg-panel">
+                <option value="">ไม่รวมบิลที่ยกเลิก</option>
+                <option value="เสร็จสิ้น">เสร็จสิ้น</option>
+                <option value="ยกเลิกแล้ว">ยกเลิกแล้ว</option>
+            </select>
+            <select id="daily-filter-branch" aria-label="กรองตามสาขา"
+                class="page-filter-control bg-transparent cursor-pointer text-sm px-3 py-2 text-ink focus:outline-none [&>option]:bg-panel">
+                <option value="ALL">ทุกสาขา</option>
+            </select>
+            <input type="date" id="daily-filter-start" aria-label="วันที่เริ่มต้น"
+                class="page-filter-control bg-transparent text-sm px-3 py-2 text-ink focus:outline-none">
+            <input type="date" id="daily-filter-end" aria-label="วันที่สิ้นสุด"
+                class="page-filter-control bg-transparent text-sm px-3 py-2 text-ink focus:outline-none">
             <button id="btn-refresh-daily-summary" type="button"
-                class="page-filter-control px-3 py-2 bg-panel/40 cursor-pointer text-ink flex items-center justify-center gap-1.5 rounded-[0.5rem] text-sm hover:bg-skeleton transition-colors">
-                <i class="fa-solid fa-arrows-rotate"></i> รีเฟรชข้อมูล
+                class="page-filter-control px-3 py-2 cursor-pointer text-ink flex items-center justify-center gap-1.5 text-sm transition-colors">
+                <i class="bi bi-arrow-repeat"></i> วันนี้
             </button>
         </div>
     </div>
 
     <!-- [2] การ์ดตัวเลขหลัก — เนื้อในถูกเขียนจาก js/page-sales-history.js -->
-    <div id="daily-kpi-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-4"></div>
+    <div id="daily-kpi-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
 
-    <!-- [3] สัดส่วนช่องทางชำระเงิน + ยอดขายรายพนักงาน -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div class="lg:col-span-4 bg-panel/40 rounded-2xl shadow-lg overflow-hidden backdrop-blur-sm">
-            <div class="p-6 pb-0">
-                <h3 class="text-lg text-ink flex items-center gap-2">
-                    <i class="fa-solid fa-chart-pie text-accent-ink"></i> ช่องทางชำระเงิน
-                </h3>
-            </div>
-            <div id="daily-payment-body" class="p-6"></div>
-        </div>
-
-        <div class="lg:col-span-8 bg-panel/40 rounded-2xl shadow-lg overflow-hidden backdrop-blur-sm flex flex-col">
-            <div class="p-6 pb-0">
-                <h3 class="text-lg text-ink flex items-center gap-2">
-                    <i class="fa-solid fa-user-tie text-accent-ink"></i> ยอดขายรายพนักงาน
-                </h3>
-            </div>
-            <div class="mt-4 overflow-x-auto flex-1" tabindex="0">
-                <table class="w-full text-left text-sm whitespace-nowrap border-collapse">
-                    <thead class="bg-panel/40 text-ink">
-                        <tr>
-                            <th class="px-6 py-3.5 font-semibold text-[15px] w-full">พนักงานขาย</th>
-                            <th class="px-6 py-3.5 font-semibold text-[15px] text-center">บิล</th>
-                            <th class="px-6 py-3.5 font-semibold text-[15px] text-center">เครื่อง</th>
-                            <th class="px-6 py-3.5 font-semibold text-[15px] text-right">ยอดขาย (บาท)</th>
-                        </tr>
-                    </thead>
-                    <tbody id="daily-employee-tbody" class="divide-y divide-divider"></tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-
-    <!-- [4] รายการบิลขายวันนี้ -->
-    <div class="bg-panel/40 rounded-2xl shadow-lg overflow-hidden backdrop-blur-sm">
+    <!-- [3] รายการบิลขายวันนี้ — ใบหลักของหน้า (ซ้าย กว้างสองแถว) -->
+    <div class="ds-card-bills bg-panel/40 rounded-2xl shadow-lg overflow-hidden backdrop-blur-sm">
         <div class="p-6 pb-0 flex flex-wrap items-center justify-between gap-3">
-            <h3 class="text-lg text-ink flex items-center gap-2">
-                <i class="fa-solid fa-receipt text-accent-ink"></i> รายการบิลขายวันนี้
-            </h3>
-            <div id="daily-bill-count" class="text-xs text-ink font-medium"></div>
+            <div>
+                <h3 class="text-lg text-ink flex items-center gap-2">
+                    <i class="bi bi-receipt text-accent-ink"></i> รายการบิลขาย
+                </h3>
+                <p class="dash-sub">บิลล่าสุดอยู่บนสุด ตามตัวกรองด้านบน</p>
+            </div>
+            <div id="daily-bill-count" class="dash-count-chip"></div>
         </div>
-        <div class="mt-4 overflow-x-auto" tabindex="0">
+        <div class="ds-bills-scroll mt-4 overflow-x-auto" tabindex="0">
             <table class="w-full text-left text-sm whitespace-nowrap border-collapse">
                 <thead class="bg-panel/40 text-ink">
                     <tr>
@@ -283,4 +267,39 @@
             </table>
         </div>
     </div>
+
+    <!-- [4] ช่องทางชำระเงิน (ขวาบน) -->
+    <div class="ds-card-pay bg-panel/40 rounded-2xl shadow-lg overflow-hidden backdrop-blur-sm">
+        <div class="p-6 pb-0">
+            <h3 class="text-lg text-ink flex items-center gap-2">
+                <i class="bi bi-pie-chart text-accent-ink"></i> ช่องทางชำระเงิน
+            </h3>
+            <p class="dash-sub">สัดส่วนยอดขายแยกตามวิธีชำระ</p>
+        </div>
+        <div id="daily-payment-body" class="p-6"></div>
+    </div>
+
+    <!-- [5] ยอดขายรายพนักงาน (ขวาล่าง) -->
+    <div class="ds-card-emp bg-panel/40 rounded-2xl shadow-lg overflow-hidden backdrop-blur-sm flex flex-col">
+        <div class="p-6 pb-0">
+            <h3 class="text-lg text-ink flex items-center gap-2">
+                <i class="bi bi-person-badge text-accent-ink"></i> ยอดขายรายพนักงาน
+            </h3>
+            <p class="dash-sub">จัดอันดับตามยอดขายในช่วงที่เลือก</p>
+        </div>
+        <div class="mt-4 overflow-x-auto flex-1" tabindex="0">
+            <table class="w-full text-left text-sm whitespace-nowrap border-collapse">
+                <thead class="bg-panel/40 text-ink">
+                    <tr>
+                        <th class="px-6 py-3.5 font-semibold text-[15px] w-full">พนักงานขาย</th>
+                        <th class="px-6 py-3.5 font-semibold text-[15px] text-center">บิล</th>
+                        <th class="px-6 py-3.5 font-semibold text-[15px] text-center">เครื่อง</th>
+                        <th class="px-6 py-3.5 font-semibold text-[15px] text-right">ยอดขาย (บาท)</th>
+                    </tr>
+                </thead>
+                <tbody id="daily-employee-tbody" class="divide-y divide-divider"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
 </div>
