@@ -800,6 +800,15 @@
                                         <i class="fa-solid fa-barcode text-lg"></i>
                                     </button>
                                 </div>
+                                <!-- เลือกสาขาที่ขาย — แสดงเฉพาะแอดมิน/พนักงานบัญชี (script.js setupPosBranchPicker) · เปลี่ยนสาขา = โหลดสินค้าใหม่ + ล้างตะกร้า -->
+                                <div id="pos-branch-wrap" class="hidden relative shrink-0">
+                                    <label for="pos-branch-select" class="sr-only">สาขาที่ขาย</label>
+                                    <i class="fa-solid fa-store absolute left-4 top-1/2 -translate-y-1/2 text-body-muted pointer-events-none" aria-hidden="true"></i>
+                                    <select id="pos-branch-select"
+                                        class="h-full min-h-[48px] w-full sm:w-auto bg-canvas-elevated rounded-full pl-10 pr-4 py-3 text-[15px] text-ink font-medium cursor-pointer focus:ring-2 focus:ring-primary-focus [&>option]:bg-panel">
+                                        <option value="">สาขาของฉัน</option>
+                                    </select>
+                                </div>
                             </div>
                             <!-- Category tabs -->
                             <div id="pos-category-tabs" class="flex gap-1 overflow-x-auto p-1 bg-canvas-elevated rounded-full xl:max-w-[55%] shrink-0">
@@ -3924,6 +3933,19 @@
                 <div class="ios-pay-right w-full lg:w-[480px] flex flex-col min-h-0" style="width: 400px;">
                     <div class="ios-pay-scroll flex-1 min-h-0 overflow-auto flex flex-col gap-4 pb-4" tabindex="0">
 
+                    <!-- สาขาและวันเวลาขาย — แสดงเฉพาะแอดมิน/พนักงานบัญชี · เลือกได้เฉพาะเวลาที่ผ่านมาแล้ว -->
+                    <div id="pos-sale-meta" class="hidden elev-chip space-y-3 bg-hairline rounded-sm p-3">
+                        <div class="flex items-center justify-between gap-3">
+                            <span class="text-sm text-body-muted">สาขาที่ขาย</span>
+                            <span id="pos-sale-branch-name" class="text-sm font-semibold text-ink text-right">สาขาของฉัน</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-3">
+                            <label for="pos-sale-datetime" class="text-sm text-body-muted whitespace-nowrap">วันเวลาขาย</label>
+                            <input type="datetime-local" id="pos-sale-datetime"
+                                class="min-w-0 bg-transparent text-sm text-ink text-right focus:outline-none focus:ring-1 focus:ring-accent-ink rounded-lg px-1 py-1">
+                        </div>
+                    </div>
+
                     <!-- Member Selection Section -->
                     <div class="elev-chip space-y-3 bg-hairline rounded-sm p-3">
                         <div class="flex items-center justify-between gap-3">
@@ -6157,7 +6179,7 @@
     <!-- defer: ปล่อยให้ parse HTML จบก่อนค่อย execute
          ปลอดภัยเพราะทั้งไฟล์ห่ออยู่ใน DOMContentLoaded listener อยู่แล้ว
          และสคริปต์ defer จะ execute ก่อน event DOMContentLoaded ยิงเสมอ -->
-    <script defer src="script.js?v=apple_active_v461"></script>
+    <script defer src="script.js?v=apple_active_v465"></script>
     <script>
         // ลงทะเบียน Service Worker เพื่อแคช asset คงที่ (css/js/font/icon/รูป) ไว้ฝั่งเครื่อง
         // เข้าเว็บครั้งถัดไปเร็วขึ้นมาก โดยเฉพาะตอนเน็ตช้าหรือหลุดชั่วคราว — ดูรายละเอียดที่ sw.js

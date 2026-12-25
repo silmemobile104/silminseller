@@ -292,6 +292,11 @@ const getRequestedBranchId = (req) => {
     return userBranchId;
 };
 
+// ขายแทนสาขาอื่น + เลือกวันเวลาขายย้อนหลังได้ (การตัดสินใจของเจ้าของ): เฉพาะแอดมินและพนักงานบัญชี
+// ตรวจจากบทบาทใน token เท่านั้น — หน้าเว็บแค่ซ่อน/แสดงช่องเลือกให้ตรงกัน (canSellForAnyBranch ใน script.js)
+const SELL_ANY_BRANCH_ROLES = ['Administrator', 'แอดมิน', 'พนักงานบัญชี'];
+const canSellForAnyBranch = (req) => SELL_ANY_BRANCH_ROLES.includes(req.user && req.user.role);
+
 // ==========================================
 // ตรวจสอบออเดอร์ (#order-verification) — ตัวช่วยของฝ่ายบัญชี
 // ==========================================
@@ -1201,7 +1206,13 @@ router.get('/products', async (req, res) => {
 
         // หน้าขาย (#transactions ส่ง ?pos=1): เห็นเฉพาะสินค้าของสาขาตัวเอง ยกเว้นสำนักงานใหญ่ที่เห็นได้ทุกสาขา
         // แม้ผู้ใช้จะมีสิทธิ์ดูหลายสาขา (filter_stock_branch/แอดมิน) หน้าขายก็ล็อกตามสาขาที่ผู้ใช้สังกัด — หน้าสต็อกไม่ส่ง pos จึงไม่กระทบ
-        if (req.query.pos === '1' && req.user && req.user.branch_id) {
+        // แอดมิน/พนักงานบัญชีเลือกสาขาที่จะขายแทนได้ (?pos=1&branch_id=) — ต้องเป็นสาขาที่มีอยู่จริง
+        const posBranchPick = req.query.pos === '1' && canSellForAnyBranch(req) && req.query.branch_id
+            ? String(req.query.branch_id) : '';
+        if (posBranchPick) {
+            if (!md.maps.branches.get(posBranchPick)) return res.status(400).json({ success: false, message: 'ไม่พบสาขาที่เลือก' });
+            branchId = posBranchPick;
+        } else if (req.query.pos === '1' && req.user && req.user.branch_id) {
             const own = md.maps.branches.get(String(req.user.branch_id));
             const isHq = !!own && String(own.name || '').trim() === 'สำนักงานใหญ่';
             if (!isHq) branchId = String(req.user.branch_id);
@@ -3878,6 +3889,193 @@ async function restoreBranchStock(productId, branchId, { imei = '', quantity = 1
     throw new Error(`restoreBranchStock: คืนสต็อกไม่สำเร็จ (product ${productId}, branch ${branchId})`);
 }
 
+// ==========================================
+// แก้บิลทั้งใบ (แอดมิน/พนักงานบัญชี) — หัวบิล + รายการสินค้า/IMEI
+// ใช้กับ PUT /transactions/:id เมื่อส่ง full_edit: true
+// ==========================================
+const WARRANTY_MONTHS = { '1 เดือน': 1, '2 เดือน': 2, '3 เดือน': 3, '1 ปี': 12 };
+const warrantyExpiryFrom = (start, period) => {
+    const m = WARRANTY_MONTHS[period];
+    if (!m) return null;
+    const d = new Date(start);
+    d.setMonth(d.getMonth() + m);
+    return d;
+};
+// ลายเซ็นของรายการที่มีผลกับสต็อก — เทียบว่ารายการเปลี่ยนจริงไหม (ราคาเปลี่ยนอย่างเดียวไม่ต้องสลับสต็อก)
+const stockSignature = (items) => (items || [])
+    .map(it => `${String(it.product_id || '')}|${(it.imei_sold || '').trim()}|${Number(it.quantity) || 1}`)
+    .sort().join(',');
+
+// ตรวจและเตรียมหัวบิล + รายการใหม่ (ยังไม่แตะสต็อก) · คืน { error } หรือ { fe }
+async function parseFullEdit(b, txn) {
+    const md = await mdCache.get();
+    const fe = { changes: [] };
+
+    // วันเวลาขาย — เลือกได้เฉพาะเวลาที่ผ่านมาแล้ว
+    fe.createdAt = txn.created_at ? new Date(txn.created_at) : new Date();
+    if (b.created_at !== undefined && b.created_at !== null && b.created_at !== '') {
+        const d = new Date(b.created_at);
+        if (isNaN(d.getTime())) return { error: 'วันเวลาขายไม่ถูกต้อง' };
+        if (d.getTime() > Date.now() + 2 * 60 * 1000) return { error: 'วันเวลาขายต้องไม่เกินเวลาปัจจุบัน' };
+        fe.createdAt = d;
+    }
+    const oldAt = txn.created_at ? new Date(txn.created_at).getTime() : 0;
+    fe.dateChanged = Math.abs(fe.createdAt.getTime() - oldAt) >= 60 * 1000;
+    if (fe.dateChanged) fe.changes.push('วันเวลาขาย');
+
+    // สาขา
+    fe.branchId = txn.branch_id ? String(txn.branch_id) : '';
+    if (b.branch_id) {
+        if (!md.maps.branches.get(String(b.branch_id))) return { error: 'ไม่พบสาขาที่เลือก' };
+        fe.branchId = String(b.branch_id);
+    }
+    if (!fe.branchId) return { error: 'กรุณาเลือกสาขา' };
+    fe.branchChanged = fe.branchId !== String(txn.branch_id || '');
+    if (fe.branchChanged) {
+        const from = txn.branch_id ? md.maps.branches.get(String(txn.branch_id)) : null;
+        const to = md.maps.branches.get(fe.branchId);
+        fe.changes.push(`สาขา ${from ? from.name : '-'} → ${to ? to.name : '-'}`);
+    }
+
+    // พนักงานขาย
+    fe.employeeId = txn.employee_id ? String(txn.employee_id) : '';
+    if (b.employee_id) {
+        if (!mongoose.Types.ObjectId.isValid(b.employee_id) || !(await Employee.exists({ _id: b.employee_id }))) {
+            return { error: 'ไม่พบพนักงานขายที่เลือก' };
+        }
+        fe.employeeId = String(b.employee_id);
+    }
+    if (fe.employeeId !== String(txn.employee_id || '')) fe.changes.push('พนักงานขาย');
+
+    // รายการสินค้า
+    if (!Array.isArray(b.items) || b.items.length === 0) return { error: 'บิลต้องมีสินค้าอย่างน้อย 1 รายการ' };
+    if (b.items.length > 200) return { error: 'รายการสินค้าในบิลมากเกินไป' };
+    const ids = [];
+    for (const it of b.items) {
+        if (!it || !mongoose.Types.ObjectId.isValid(it.product_id)) return { error: 'มีรายการสินค้าที่ไม่ถูกต้อง' };
+        ids.push(String(it.product_id));
+    }
+    const products = await Product.find({ _id: { $in: [...new Set(ids)] } }).select('cost_price selling_price unit_id').lean();
+    const productMap = new Map(products.map(p => [String(p._id), p]));
+    const oldByProduct = new Map();
+    (txn.items || []).forEach(it => { if (it.product_id && !oldByProduct.has(String(it.product_id))) oldByProduct.set(String(it.product_id), it); });
+
+    const seenImei = new Set();
+    fe.items = [];
+    for (const it of b.items) {
+        const pid = String(it.product_id);
+        const product = productMap.get(pid);
+        const old = oldByProduct.get(pid);
+        const name = (typeof it.product_name === 'string' && it.product_name.trim())
+            ? it.product_name.trim().slice(0, 200)
+            : (old ? old.product_name : '');
+        if (!product) return { error: `ไม่พบสินค้า ${name || ''} ในระบบ`.trim() };
+        const imei = (it.imei_sold == null ? '' : String(it.imei_sold)).trim().slice(0, 100);
+        const qty = Number(it.quantity);
+        if (!isPositiveIntQty(qty) || qty > MAX_QTY) return { error: `จำนวนของ ${name} ไม่ถูกต้อง (ต้องเป็นจำนวนเต็มตั้งแต่ 1 ถึง ${MAX_QTY.toLocaleString('th-TH')})` };
+        if (imei && qty !== 1) return { error: `${name} มี IMEI จึงขายได้ครั้งละ 1 ชิ้นต่อรายการ` };
+        if (imei) {
+            if (seenImei.has(imei)) return { error: `IMEI ${imei} ซ้ำกันในบิล` };
+            seenImei.add(imei);
+        }
+        const price = Number(it.price);
+        if (!Number.isFinite(price) || price < 0 || price > MAX_MONEY) return { error: `ราคาของ ${name} ไม่ถูกต้อง` };
+        const isGift = it.is_gift === true;
+        const unitDoc = product.unit_id ? md.maps.productUnits.get(String(product.unit_id)) : null;
+        const period = (old && old.warranty_period) || '1 เดือน';
+        fe.items.push({
+            product_id: product._id,
+            product_name: name,
+            imei_sold: imei,
+            quantity: qty,
+            price: Math.round(price * 100) / 100,
+            // ราคาทุน/ราคาตั้ง ณ วันขาย: สินค้าเดิมในบิลคงค่าเดิมไว้ สินค้าที่เพิ่มใหม่ใช้ค่าปัจจุบัน
+            cost_price: old && old.cost_price != null ? old.cost_price : (Number(product.cost_price) || 0),
+            list_price: old && old.list_price != null ? old.list_price : (Number(product.selling_price) || 0),
+            warranty_period: period,
+            warranty_expiry: warrantyExpiryFrom(fe.createdAt, period),
+            is_gift: isGift,
+            is_device: !isGift && !!unitDoc && unitDoc.name === 'เครื่อง'
+            // stock_mode ใส่ตอนตัดสต็อกจริง (swapSaleStock)
+        });
+    }
+    fe.itemsChanged = stockSignature(txn.items) !== stockSignature(fe.items);
+    if (fe.itemsChanged) fe.changes.push('รายการสินค้า/IMEI');
+    const priceSig = (items) => (items || []).map(it => `${String(it.product_id)}|${(it.imei_sold || '').trim()}|${Number(it.price) || 0}|${it.is_gift === true}`).sort().join(',');
+    if (!fe.itemsChanged && priceSig(txn.items) !== priceSig(fe.items)) fe.changes.push('ราคาสินค้า');
+    fe.needSwap = fe.itemsChanged || fe.branchChanged;
+    return { fe };
+}
+
+// สลับสต็อก: คืนของบิลเดิมเข้าสาขาเดิม แล้วตัดรายการใหม่จากสาขาใหม่ · พลาดตรงไหนย้อนกลับทั้งหมด
+// คืน { ok, message, restored, deducted } — ใส่ stock_mode ให้ fe.items เมื่อสำเร็จ
+async function swapSaleStock(txn, fe) {
+    const restored = [];
+    const deducted = [];
+    const undo = async () => {
+        for (const d of deducted) {
+            await restoreBranchStock(d.productId, d.branchId, d.opts).catch(err => console.error('[แก้บิล] ย้อนการตัดสต็อกไม่สำเร็จ:', err));
+        }
+        for (const r of restored) {
+            const ok = await deductBranchStock(r.productId, r.branchId, r.opts).catch(() => false);
+            if (!ok) console.error(`[แก้บิล] ย้อนการคืนสต็อกไม่สำเร็จ (product ${r.productId}) ต้องตรวจสต็อกเอง`);
+        }
+    };
+    const oldBranch = txn.branch_id;
+    try {
+        // 1) คืนของเดิม (วิธีเดียวกับยกเลิกบิล)
+        if (oldBranch) {
+            for (const item of txn.items || []) {
+                if (!item.product_id) continue;
+                const soldImei = (item.imei_sold || '').trim();
+                const opts = (soldImei && item.stock_mode !== 'qty') ? { imei: soldImei } : { quantity: Number(item.quantity) };
+                if (!opts.imei && !isPositiveIntQty(opts.quantity)) continue;
+                const outcome = await restoreBranchStock(item.product_id, oldBranch, opts);
+                if (outcome === 'restored') restored.push({ productId: item.product_id, branchId: oldBranch, opts, name: item.product_name });
+            }
+        }
+        // 2) ตัดรายการใหม่จากสาขาที่เลือก — อ่านสต็อกหลังคืนแล้ว (query เดียว)
+        const branchObj = new mongoose.Types.ObjectId(fe.branchId);
+        const products = await Product.find({ _id: { $in: fe.items.map(i => i.product_id) } })
+            .select({ stock_balances: { $elemMatch: { branch_id: branchObj } } }).lean();
+        const balOf = new Map(products.map(p => [String(p._id), (p.stock_balances || [])[0] || null]));
+        for (const item of fe.items) {
+            const bal = balOf.get(String(item.product_id));
+            if (!bal) {
+                await undo();
+                return { ok: false, message: `สินค้า ${item.product_name} ไม่มีอยู่ในคลังของสาขาที่เลือก` };
+            }
+            const hasImeis = Array.isArray(bal.imeis) && bal.imeis.length > 0;
+            let opts;
+            if (hasImeis && item.imei_sold) {
+                if (!bal.imeis.includes(item.imei_sold)) {
+                    await undo();
+                    return { ok: false, message: `ไม่พบ IMEI ${item.imei_sold} ของ ${item.product_name} ในคลังสาขาที่เลือก` };
+                }
+                opts = { imei: item.imei_sold, quantity: 1 };
+            } else {
+                opts = { quantity: item.quantity };
+            }
+            if (!(await deductBranchStock(item.product_id, branchObj, opts))) {
+                await undo();
+                return {
+                    ok: false,
+                    message: opts.imei
+                        ? `IMEI ${item.imei_sold} ของ ${item.product_name} ถูกขายหรือย้ายไปแล้ว`
+                        : `สินค้า ${item.product_name} ในสาขาที่เลือกมีไม่พอ (คงเหลือ ${Number(bal.quantity) || 0})`
+                };
+            }
+            deducted.push({ productId: item.product_id, branchId: branchObj, opts, name: item.product_name });
+            item.stock_mode = opts.imei ? 'imei' : 'qty';
+        }
+        return { ok: true, restored, deducted, undo };
+    } catch (err) {
+        console.error('[แก้บิล] สลับสต็อกไม่สำเร็จ:', err);
+        await undo();
+        return { ok: false, message: 'ปรับสต็อกไม่สำเร็จ ระบบคืนสต็อกกลับเหมือนเดิมแล้ว กรุณาลองใหม่' };
+    }
+}
+
 // POST /api/transactions
 // หน้าที่: บันทึกรายการขายและหักสต็อกอัตโนมัติ
 router.post('/transactions', async (req, res) => {
@@ -3918,7 +4116,8 @@ router.post('/transactions', async (req, res) => {
             finance_fee_cash, finance_fee_transfer, finance_extra_cash, finance_extra_transfer,
             contract_fee, icloud_fee, applied_deposit_id, applied_deposit_amount, discount_amount, discount_device,
             vat_type,
-            payment_proof_photos, payment_proof_kind: chosenProofKind
+            payment_proof_photos, payment_proof_kind: chosenProofKind,
+            sale_branch_id, sale_datetime
         } = req.body;
 
         // ตรวจสอบข้อมูลเบื้องต้น
@@ -3933,10 +4132,37 @@ router.post('/transactions', async (req, res) => {
         // (หน้าเว็บอ่านจาก localStorage ซึ่งผู้ใช้แก้เองได้ จะกลายเป็นตัดสต็อกสาขาอื่นแล้วลงบิลเป็นของสาขานั้น)
         // หน้าเว็บยังส่ง branch_id มาได้ ใช้แค่จับกรณีหน้าจอแสดงคนละสาขากับบัญชี แล้วปฏิเสธก่อนอัปโหลดรูป/จองมัดจำ
         const userBranchId = req.user && req.user.branch_id ? req.user.branch_id.toString() : '';
-        if (!userBranchId) {
+        // ข้อยกเว้น: แอดมิน/พนักงานบัญชีขายแทนสาขาอื่นได้ (sale_branch_id) และเลือกวันเวลาขายย้อนหลังได้ (sale_datetime)
+        // ส่งมาจากบัญชีอื่น = ปฏิเสธ ไม่เงียบๆ ใช้สาขาตัวเอง (จะได้ไม่ตัดสต็อกผิดสาขาโดยไม่รู้ตัว)
+        let saleBranchOverride = '';
+        let saleDateOverride = null;
+        if (sale_branch_id || sale_datetime) {
+            if (!canSellForAnyBranch(req)) {
+                return res.status(403).json({ success: false, message: 'เฉพาะแอดมินและพนักงานบัญชีที่ขายแทนสาขาอื่นหรือเลือกวันเวลาขายได้ (ยังไม่ได้บันทึกการขาย)' });
+            }
+            if (sale_branch_id) {
+                const mdBranch = await mdCache.get();
+                if (!mongoose.isValidObjectId(String(sale_branch_id)) || !mdBranch.maps.branches.get(String(sale_branch_id))) {
+                    return res.status(400).json({ success: false, message: 'ไม่พบสาขาที่เลือกขาย (ยังไม่ได้บันทึกการขาย)' });
+                }
+                saleBranchOverride = String(sale_branch_id);
+            }
+            if (sale_datetime) {
+                const d = new Date(sale_datetime);
+                if (isNaN(d.getTime())) {
+                    return res.status(400).json({ success: false, message: 'วันเวลาขายไม่ถูกต้อง (ยังไม่ได้บันทึกการขาย)' });
+                }
+                // เลือกได้เฉพาะเวลาที่ผ่านมาแล้ว (เผื่อนาฬิกาเครื่องลูกค้าเร็วกว่าเซิร์ฟเวอร์ 2 นาที)
+                if (d.getTime() > Date.now() + 2 * 60 * 1000) {
+                    return res.status(400).json({ success: false, message: 'เลือกวันเวลาขายในอนาคตไม่ได้ (ยังไม่ได้บันทึกการขาย)' });
+                }
+                saleDateOverride = d;
+            }
+        }
+        if (!userBranchId && !saleBranchOverride) {
             return res.status(400).json({ success: false, message: 'บัญชีนี้ยังไม่ได้ผูกกับสาขา จึงทำรายการขายไม่ได้ กรุณาติดต่อผู้ดูแลระบบ' });
         }
-        if (branch_id && branch_id.toString() !== userBranchId) {
+        if (!saleBranchOverride && branch_id && branch_id.toString() !== userBranchId) {
             return res.status(403).json({ success: false, message: 'สาขาบนหน้าจอไม่ตรงกับสาขาของบัญชีที่เข้าสู่ระบบ กรุณารีเฟรชหน้าแล้วลองใหม่ (ยังไม่ได้บันทึกการขาย)' });
         }
 
@@ -4061,7 +4287,8 @@ router.post('/transactions', async (req, res) => {
         }
 
         // สร้างเลขที่ใบเสร็จอัตโนมัติ: INV-วันที่-สุ่ม
-        const now = new Date();
+        // วันเวลาขาย = ตอนนี้ หรือเวลาที่แอดมิน/พนักงานบัญชีเลือก — ใช้ค่าเดียวกันทั้งบิล (เลขใบเสร็จ ประกัน เงินเข้า ยอดบัญชี)
+        const now = saleDateOverride || new Date();
         const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
         const randomStr = Math.random().toString(36).substring(2, 7).toUpperCase();
         const receipt_number = `INV-${dateStr}-${randomStr}`;
@@ -4191,7 +4418,7 @@ router.post('/transactions', async (req, res) => {
         // ==========================================
         // CRITICAL: Stock Deduction Logic (หักสต็อกแยกตามสาขา)
         // ==========================================
-        const targetBranchId = userBranchId; // ตรวจไว้แล้วตอนต้น: สาขาจาก token เท่านั้น
+        const targetBranchId = saleBranchOverride || userBranchId; // ตรวจไว้แล้วตอนต้น: สาขาจาก token หรือสาขาที่แอดมิน/บัญชีเลือก
         const mdItems = await mdCache.get(); // ชื่อหน่วยสินค้า (RAM) สำหรับบันทึก is_device
         for (const item of normalizedItems) {
             const product = await Product.findById(item.product_id).lean();
@@ -4424,7 +4651,12 @@ router.post('/transactions', async (req, res) => {
         if (applied_deposit_id) queueAcctRefresh('deposit', applied_deposit_id); // ใบมัดจำเพิ่งเปลี่ยนเป็น "สำเร็จ" และผูกกับบิลนี้
 
         // Log successful transaction
-        await logActivity(req, 'CREATE', 'POS', `ทำรายการขายสำเร็จ เลขที่ใบเสร็จ ${receipt_number} ยอดรวม ฿${total_amount}`, receipt_number, savedTransaction._id);
+        // ขายแทนสาขาอื่น / เลือกวันเวลาขาย — ระบุไว้ในประวัติให้ตรวจย้อนได้ว่าใครทำแทนใคร
+        const overrideNote = [
+            saleBranchOverride && saleBranchOverride !== userBranchId ? `ขายแทนสาขา ${((await mdCache.get()).maps.branches.get(saleBranchOverride) || {}).name || saleBranchOverride}` : '',
+            saleDateOverride ? `วันเวลาขาย ${saleDateOverride.toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' })}` : ''
+        ].filter(Boolean).join(' · ');
+        await logActivity(req, 'CREATE', 'POS', `ทำรายการขายสำเร็จ เลขที่ใบเสร็จ ${receipt_number} ยอดรวม ฿${total_amount}${overrideNote ? ` (${overrideNote})` : ''}`, receipt_number, savedTransaction._id);
 
         // ราคาที่ขายจริงไม่ตรงกับราคาตั้ง (แคชเชียร์แก้ราคา หรือกดเป็นของแถม = 0) — เก็บร่องรอยแยกไว้ให้ตรวจย้อนหลังได้
         const priceOverrides = normalizedItems.filter(it => Math.abs((Number(it.price) || 0) - (Number(it.list_price) || 0)) > 0.005);
@@ -5450,7 +5682,13 @@ router.put('/transactions/:id', async (req, res) => {
         const userPerms = req.user && req.user.permissions ? req.user.permissions : {};
         const userRole = req.user ? req.user.role : '';
         const isAdminOrManager = userRole === 'Administrator' || userRole === 'ผู้จัดการ' || userRole === 'แอดมิน';
-        if (!isAdminOrManager && !userPerms.edit_sale) {
+        // แก้ทั้งใบ (หัวบิล + สินค้า/IMEI) ได้เฉพาะแอดมิน/พนักงานบัญชี — กลุ่มเดียวกับที่ขายแทนสาขาได้
+        const fullEdit = req.body && req.body.full_edit === true;
+        const anyBranch = canSellForAnyBranch(req);
+        if (fullEdit && !anyBranch) {
+            return res.status(403).json({ success: false, message: 'แก้ไขบิลทั้งใบได้เฉพาะแอดมินและพนักงานบัญชี' });
+        }
+        if (!fullEdit && !isAdminOrManager && !userPerms.edit_sale) {
             return res.status(403).json({ success: false, message: 'คุณไม่มีสิทธิ์แก้ไขบิลขาย' });
         }
         if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
@@ -5462,13 +5700,14 @@ router.put('/transactions/:id', async (req, res) => {
         }
 
         // แก้ได้เฉพาะบิลของสาขาตัวเอง (กฎเดียวกับการยกเลิกบิล — ยึดสาขาของผู้ใช้ก่อนสิทธิ์)
+        // แอดมิน/พนักงานบัญชีแก้บิลของสาขาไหนก็ได้
         const userBranchId = req.user && req.user.branch_id ? req.user.branch_id.toString() : '';
-        if (!userBranchId) {
+        if (!userBranchId && !anyBranch) {
             return res.status(403).json({ success: false, message: 'บัญชีนี้ยังไม่ได้ผูกกับสาขา จึงแก้ไขบิลขายไม่ได้' });
         }
         const txn = await Transaction.findById(req.params.id);
         if (!txn) return res.status(404).json({ success: false, message: 'ไม่พบรายการที่ต้องการ' });
-        if (!txn.branch_id || String(txn.branch_id) !== userBranchId) {
+        if (!anyBranch && (!txn.branch_id || String(txn.branch_id) !== userBranchId)) {
             return res.status(403).json({ success: false, message: 'แก้ไขได้เฉพาะบิลขายของสาขาตัวเองเท่านั้น' });
         }
         if (txn.status === 'ยกเลิกแล้ว') {
@@ -5477,6 +5716,15 @@ router.put('/transactions/:id', async (req, res) => {
 
         const b = req.body;
         const has = (k) => b[k] !== undefined;
+
+        // แก้ทั้งใบ: ตรวจหัวบิล + รายการใหม่ก่อน (ยังไม่แตะสต็อก) — สูตรเงินด้านล่างคิดจากรายการใหม่
+        let fe = null;
+        if (fullEdit) {
+            const parsed = await parseFullEdit(b, txn);
+            if (parsed.error) return res.status(400).json({ success: false, message: parsed.error });
+            fe = parsed.fe;
+        }
+        const calcItems = fe ? fe.items : (txn.items || []);
 
         // ตรวจตัวเลขเงินทุกช่องที่ส่งมา
         const moneyKeys = {
@@ -5524,7 +5772,7 @@ router.put('/transactions/:id', async (req, res) => {
         const receivableSettled = !!receivable && ['ชำระแล้ว', 'ได้รับเงินครบแล้ว'].includes(receivable.status);
 
         // ค่าใหม่ของบิล (ช่องที่ไม่ได้ส่งมา = คงเดิม)
-        const itemsSubtotal = (txn.items || []).reduce((s, it) => s + (Number(it.price) || 0) * (Number(it.quantity) || 1), 0);
+        const itemsSubtotal = calcItems.reduce((s, it) => s + (Number(it.price) || 0) * (Number(it.quantity) || 1), 0);
         const discount = numOr('discount_amount', txn.discount_amount != null ? txn.discount_amount : 0);
         const contractFee = numOr('contract_fee', txn.contract_fee);
         const icloudFee = numOr('icloud_fee', txn.icloud_fee);
@@ -5545,7 +5793,7 @@ router.put('/transactions/:id', async (req, res) => {
         // บิลผ่อนที่ไฟแนนซ์โอนเงินมาแล้ว: เงินเข้าจริงไปแล้ว ห้ามเปลี่ยนยอด/ประเภท/บริษัทไฟแนนซ์ ไม่งั้นบัญชีกับเงินที่รับจริงไม่ตรงกัน
         if (receivableSettled) {
             const companyChanged = has('finance_company') && String(b.finance_company || '') !== String(txn.finance_company || '');
-            if (!isFinance || Math.abs(newTotal - oldTotal) > 0.005 || companyChanged) {
+            if (!isFinance || Math.abs(newTotal - oldTotal) > 0.005 || companyChanged || (fe && fe.needSwap)) {
                 return res.status(409).json({ success: false, message: 'บิลนี้ไฟแนนซ์โอนเงินมาแล้ว จึงเปลี่ยนยอดบิล วิธีชำระเงิน หรือบริษัทไฟแนนซ์ไม่ได้ (แก้ได้เฉพาะสมาชิกและ VAT)' });
             }
         }
@@ -5616,15 +5864,15 @@ router.put('/transactions/:id', async (req, res) => {
         if (isFinance) {
             const units = await ProductUnit.find({}).lean();
             const unitMap = new Map(units.map(u => [String(u._id), u.name]));
-            const products = await Product.find({ _id: { $in: txn.items.map(i => i.product_id).filter(Boolean) } }).select('unit_id').lean();
+            const products = await Product.find({ _id: { $in: calcItems.map(i => i.product_id).filter(Boolean) } }).select('unit_id').lean();
             const unitOf = new Map(products.map(p => [String(p._id), unitMap.get(String(p.unit_id)) || '']));
             // ค่าเครื่องกฎเดียวกับ POST /transactions (financeDevicesTotal) — ใช้ทั้งตัวกันอุปกรณ์เสริมและยอดไฟแนนซ์
             // (ถ้าตัวกันนับแบบ isDeviceItem สินค้าไม่มีหน่วยแต่มี IMEI จะผ่านตัวกัน แต่ไม่ถูกนับในยอดไฟแนนซ์ → เงินหาย)
-            const financeDevices = financeDevicesTotal(txn.items, unitLookup(unitOf));
+            const financeDevices = financeDevicesTotal(calcItems, unitLookup(unitOf));
             // เปลี่ยนบิลซื้อสดเป็นจัดไฟแนนซ์ไม่ได้ถ้ามีอุปกรณ์เสริมปนอยู่ — ระบบไม่รู้ว่าเงินที่ลูกค้าจ่ายไปแล้วแบ่งเป็นดาวน์เท่าไร
             // และเป็นค่าอุปกรณ์เท่าไร (ยอดเงินที่รับหน้าร้านเพิ่มจะหายจากบัญชี) · ต้องยกเลิกบิลแล้วขายใหม่เป็นไฟแนนซ์
             // เปลี่ยนเป็นจัดไฟแนนซ์ได้เฉพาะบิล 1 เครื่อง (บิลไฟแนนซ์เก่าที่มีหลายเครื่องอยู่แล้วยังแก้ข้อมูลอื่นได้ตามเดิม)
-            const editDeviceCount = txn.items.reduce((n, it) => {
+            const editDeviceCount = calcItems.reduce((n, it) => {
                 const unitName = it.product_id ? (unitOf.get(String(it.product_id)) || '') : '';
                 return n + (!it.is_gift && unitName === 'เครื่อง' ? (Number(it.quantity) || 1) : 0); // นับแบบเดียวกับหน้าขาย
             }, 0);
@@ -5689,6 +5937,7 @@ router.put('/transactions/:id', async (req, res) => {
         if ((Number(txn.finance_down_payment_cash) || 0) !== finDownCash || (Number(txn.finance_down_payment_transfer) || 0) !== finDownTransfer
             || (Number(txn.finance_fee_cash) || 0) !== finFeeCash || (Number(txn.finance_fee_transfer) || 0) !== finFeeTransfer) changes.push('เงินดาวน์/ค่าธรรมเนียมไฟแนนซ์');
         if ((Number(txn.finance_extra_cash) || 0) !== extraCash || (Number(txn.finance_extra_transfer) || 0) !== extraTransfer) changes.push('เงินที่รับหน้าร้านเพิ่ม (ปรับตามยอดใหม่)');
+        if (fe) changes.unshift(...fe.changes);
         if (changes.length === 0) {
             return res.status(200).json({ success: true, message: 'ไม่มีข้อมูลที่เปลี่ยนแปลง', data: txn });
         }
@@ -5701,6 +5950,12 @@ router.put('/transactions/:id', async (req, res) => {
             finance_extra_cash: txn.finance_extra_cash != null ? txn.finance_extra_cash : null,
             finance_extra_transfer: txn.finance_extra_transfer != null ? txn.finance_extra_transfer : null
         };
+        if (fe) {
+            before.created_at = txn.created_at;
+            before.branch_id = txn.branch_id || null;
+            before.employee_id = txn.employee_id || null;
+            before.items = (txn.items || []).map(it => ({ product_id: it.product_id, product_name: it.product_name, imei_sold: it.imei_sold, quantity: it.quantity, price: it.price, is_gift: it.is_gift }));
+        }
         const typeChanged = oldType !== newType;
         const companyChangedAny = String(txn.finance_company || '') !== financeCompany;
 
@@ -5755,7 +6010,44 @@ router.put('/transactions/:id', async (req, res) => {
         txn.edited_by = req.user.employee_id;
         txn.edited_at = new Date();
         txn.edit_count = (Number(txn.edit_count) || 0) + 1;
-        await txn.save();
+
+        let swap = null;
+        if (fe) {
+            if (fe.needSwap) {
+                swap = await swapSaleStock(txn, fe);
+                if (!swap.ok) return res.status(409).json({ success: false, message: `${swap.message} (ยังไม่ได้บันทึกการแก้ไข สต็อกเหมือนเดิม)` });
+            } else {
+                // รายการเดิม ไม่ได้ตัดสต็อกใหม่ — คงวิธีตัดสต็อกเดิมของแต่ละรายการไว้ (ยกเลิกบิลทีหลังต้องคืนแบบเดิม)
+                const modeOf = new Map((txn.items || []).map(it => [`${String(it.product_id)}|${(it.imei_sold || '').trim()}`, it.stock_mode]));
+                fe.items.forEach(it => { const m = modeOf.get(`${String(it.product_id)}|${it.imei_sold}`); if (m) it.stock_mode = m; });
+            }
+            txn.items = fe.items;
+            txn.branch_id = fe.branchId;
+            txn.employee_id = fe.employeeId;
+            txn.created_at = fe.createdAt;
+        }
+        try {
+            await txn.save();
+        } catch (saveErr) {
+            if (swap && swap.undo) await swap.undo();
+            throw saveErr;
+        }
+
+        // บันทึกการเคลื่อนไหวสต็อกของการแก้บิล (สต็อกเปลี่ยนแล้ว ถ้าบันทึกพลาดแค่แจ้งใน log)
+        if (swap) {
+            await Promise.all([
+                ...swap.restored.map(r => createMovementsForItem({
+                    productId: r.productId, action: 'ยกเลิกการขาย', fromBranch: null, toBranch: r.branchId,
+                    referenceNo: txn.receipt_number, createdBy: req.user.employee_id, transitHours: 0,
+                    imeis: r.opts.imei ? [r.opts.imei] : [], quantity: r.opts.imei ? 1 : r.opts.quantity
+                })),
+                ...swap.deducted.map(d => createMovementsForItem({
+                    productId: d.productId, action: 'ขายออก', fromBranch: d.branchId, toBranch: null,
+                    referenceNo: txn.receipt_number, createdBy: req.user.employee_id, transitHours: 0,
+                    imeis: d.opts.imei ? [d.opts.imei] : [], quantity: d.opts.imei ? 1 : d.opts.quantity
+                }))
+            ]).catch(err => console.error(`[POS] แก้บิล ${txn.receipt_number}: บันทึก movement ไม่สำเร็จ:`, err));
+        }
 
         // ---- ปรับเอกสารที่ผูกกับบิล: ลูกหนี้ไฟแนนซ์ + เงินสดรับ ----
         const warnings = [];
@@ -5785,6 +6077,7 @@ router.put('/transactions/:id', async (req, res) => {
                 }
                 if (saleIncome) {
                     saleIncome.amount = immediateCash;
+                    if (fe && fe.dateChanged) saleIncome.created_at = fe.createdAt;
                     await saleIncome.save();
                 } else {
                     const at = new Date();
@@ -5815,7 +6108,8 @@ router.put('/transactions/:id', async (req, res) => {
         await logActivity(req, 'UPDATE', 'POS',
             `แก้ไขบิลขาย ${txn.receipt_number}: ${changes.join(', ')} · เหตุผล: ${reason}`,
             txn.receipt_number, txn._id,
-            { reason, changes, before, after: { member_id: newMemberId, vat_type: vatType, vat_amount: vatAmount, discount_amount: discount, contract_fee: contractFee, icloud_fee: icloudFee, total_amount: newTotal, payment_type: newType, cash_amount: saleCash, transfer_amount: saleTransfer, finance_company: financeCompany, finance_extra_cash: usesExtra ? extraCash : null, finance_extra_transfer: usesExtra ? extraTransfer : null } });
+            { reason, changes, before, after: { member_id: newMemberId, vat_type: vatType, vat_amount: vatAmount, discount_amount: discount, contract_fee: contractFee, icloud_fee: icloudFee, total_amount: newTotal, payment_type: newType, cash_amount: saleCash, transfer_amount: saleTransfer, finance_company: financeCompany, finance_extra_cash: usesExtra ? extraCash : null, finance_extra_transfer: usesExtra ? extraTransfer : null,
+                ...(fe ? { created_at: fe.createdAt, branch_id: fe.branchId, employee_id: fe.employeeId, items: fe.items.map(it => ({ product_id: it.product_id, product_name: it.product_name, imei_sold: it.imei_sold, quantity: it.quantity, price: it.price, is_gift: it.is_gift })) } : {}) } });
         if (warnings.length) {
             await logActivity(req, 'UPDATE', 'POS', `แก้ไขบิล ${txn.receipt_number} แล้ว แต่${warnings.join(', ')}`, txn.receipt_number, txn._id);
         }

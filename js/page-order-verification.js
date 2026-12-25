@@ -284,6 +284,12 @@
                         class="text-ink hover:text-indigo-400 transition-colors p-2">
                         <i class="fa-solid fa-eye"></i>
                     </button>
+                    ${row.status !== 'ยกเลิกแล้ว' && ovCanFullEdit() ? `
+                    <button type="button" data-edit="${row._id}" title="แก้ไขบิล"
+                        aria-label="แก้ไขบิล ${ovEsc(row.receipt_number)}"
+                        class="text-ink hover:text-accent-ink transition-colors p-2">
+                        <i class="fa-solid fa-pen"></i>
+                    </button>` : ''}
                 </div>
             </td>
         `;
@@ -356,6 +362,12 @@
                     class="h-10 w-10 rounded-xl bg-chip hover:bg-skeleton text-ink hover:text-accent-ink transition-colors inline-flex items-center justify-center cursor-pointer">
                     <i class="fa-solid fa-print" aria-hidden="true"></i>
                 </button>
+                ${row.status !== 'ยกเลิกแล้ว' && ovCanFullEdit() ? `
+                <button type="button" data-edit="${row._id}" title="แก้ไขบิล"
+                    aria-label="แก้ไขบิล ${ovEsc(row.receipt_number)}"
+                    class="h-10 w-10 rounded-xl bg-chip hover:bg-skeleton text-ink hover:text-accent-ink transition-colors inline-flex items-center justify-center cursor-pointer">
+                    <i class="fa-solid fa-pen" aria-hidden="true"></i>
+                </button>` : ''}
             </div>
         `;
         return card;
@@ -1150,6 +1162,8 @@
         [ovDetailPaymentStatus, ovDetailVerifyStatus, ovDetailNote, ovDetailDownCash, ovDetailDownTransfer, ovDetailExtraCash, ovDetailExtraTransfer, ovDetailFeeCash, ovDetailFeeTransfer, btnOvDetailSave].forEach(el => {
             if (el) el.disabled = cancelled;
         });
+        const editBtn = document.getElementById('btn-order-detail-edit');
+        if (editBtn) editBtn.classList.toggle('hidden', cancelled || !ovCanFullEdit());
 
         // ราคาดาวน์มีความหมายเฉพาะบิลผ่อน บิลซื้อสดจึงซ่อนช่องนี้ไปเลย
         const downWrap = document.getElementById('order-detail-down-input-wrap');
@@ -1195,6 +1209,9 @@
         ovDetailModal.classList.add('opacity-0', 'pointer-events-none');
         const content = ovDetailModal.querySelector('.modal-content');
         if (content) content.classList.add('scale-95');
+        if (ovEditMode) ovSetEditMode(false);
+        ovEditDirect = false;
+        ovEditTxn = null;
         ovCurrentOrder = null;
     };
 
@@ -1297,6 +1314,485 @@
     }
 
     // ==========================================
+    // แก้ไขบิลทั้งใบ (แอดมิน/พนักงานบัญชี) — หัวบิล, รายการสินค้า/IMEI, เงิน
+    // ส่ง PUT /transactions/:id พร้อม full_edit: true · เซิร์ฟเวอร์ตรวจสิทธิ์และสต็อกซ้ำทั้งหมด
+    // ==========================================
+    const ovViewBody = document.getElementById('order-detail-view-body');
+    const ovEditBody = document.getElementById('order-detail-edit-body');
+    const ovEditForm = document.getElementById('order-detail-edit-form');
+    const btnOvDetailEdit = document.getElementById('btn-order-detail-edit');
+    let ovEditMode = false;
+    let ovEditTxn = null;          // บิลดิบจาก GET /transactions/:id
+    let ovEditItems = [];          // รายการที่กำลังแก้
+    let ovEditInit = null;         // ค่าตั้งต้นของช่องที่ส่งเฉพาะเมื่อเปลี่ยน
+    let ovEditLists = null;        // { branches, employees, financeCompanies } โหลดครั้งเดียว
+    const ovBranchProducts = new Map(); // สินค้าของแต่ละสาขา (สำหรับเพิ่มรายการ)
+    let ovAddResults = [];
+    let ovAddTimer = null;
+    let ovEditSaving = false;
+    let ovEditDirect = false;      // เปิดจากปุ่มดินสอ = popup แก้ไขอย่างเดียว (ปุ่มยกเลิกปิดหน้าต่างเลย)
+
+    const OV_INPUT = 'w-full px-3 py-2 rounded-xl bg-field border border-line-strong text-ink focus:border-accent-ink focus:outline-none transition-all text-sm disabled:opacity-50';
+    const ovIdOf = (v) => (v && typeof v === 'object' ? String(v._id || '') : String(v || ''));
+    const ovNum = (id) => {
+        const el = document.getElementById(id);
+        const n = el ? Number(el.value || 0) : 0;
+        return Number.isFinite(n) ? n : NaN;
+    };
+    const ovVal = (id) => { const el = document.getElementById(id); return el ? el.value : ''; };
+    const ovLocalDT = (d) => {
+        const x = d ? new Date(d) : new Date();
+        x.setMinutes(x.getMinutes() - x.getTimezoneOffset());
+        return x.toISOString().slice(0, 16);
+    };
+    // บทบาทที่แก้ทั้งใบได้ — ตรงกับ SELL_ANY_BRANCH_ROLES ใน routes/api.js (ตรงนี้แค่ซ่อน/แสดงปุ่ม)
+    function ovCanFullEdit() {
+        try { return ['Administrator', 'แอดมิน', 'พนักงานบัญชี'].includes(JSON.parse(localStorage.getItem('silmin_user') || '{}').role); } catch (e) { return false; }
+    }
+
+    async function ovLoadEditLists() {
+        if (ovEditLists) return ovEditLists;
+        const getJson = (url) => authFetch(url).then(r => r.json()).catch(() => ({}));
+        const [b, e] = await Promise.all([getJson(`${API_BASE_URL}/branches`), getJson(`${API_BASE_URL}/employees`)]);
+        if (typeof window.ensureMasterDataLoaded === 'function') await window.ensureMasterDataLoaded();
+        ovEditLists = {
+            branches: Array.isArray(b.data) ? b.data : [],
+            employees: Array.isArray(e.data) ? e.data : [],
+            financeCompanies: (window.masterDataCache && window.masterDataCache.financeCompanies) || []
+        };
+        return ovEditLists;
+    }
+
+    async function ovLoadBranchProducts(branchId) {
+        if (!branchId) return [];
+        if (ovBranchProducts.has(branchId)) return ovBranchProducts.get(branchId);
+        const res = await authFetch(`${API_BASE_URL}/products?pos=1&branch_id=${encodeURIComponent(branchId)}`);
+        const json = await res.json();
+        const list = json.success && Array.isArray(json.data) ? json.data : [];
+        ovBranchProducts.set(branchId, list);
+        return list;
+    }
+
+    const ovField = (id, label, control, wide) => `
+        <div class="space-y-1.5${wide ? ' col-span-2' : ''}">
+            <label for="${id}" class="text-xs text-body-muted">${label}</label>
+            ${control}
+        </div>`;
+    const ovMoneyInput = (id, value) => `<input type="number" id="${id}" inputmode="decimal" min="0" step="0.01" value="${Number(value) || 0}" class="${OV_INPUT}">`;
+
+    const ovIsFinanceSelected = () => ovVal('ovx-type') === 'จัดไฟแนนซ์';
+    const ovShowExtra = () => ovIsFinanceSelected()
+        && (ovEditTxn.finance_extra_cash != null || ovEditTxn.finance_extra_transfer != null || !ovEditInit.wasFinance);
+
+    function ovEditTotal() {
+        const subtotal = ovEditItems.reduce((s, it) => s + (Number(it.price) || 0) * (Number(it.quantity) || 0), 0);
+        const deposit = Number(ovEditTxn.applied_deposit_amount) || 0;
+        const total = subtotal - (ovNum('ovx-discount') || 0) - deposit + (ovNum('ovx-contract') || 0) + (ovNum('ovx-icloud') || 0);
+        return Math.round(Math.max(0, total) * 100) / 100;
+    }
+
+    function ovRenderEditTotal() {
+        const total = ovEditTotal();
+        ovSetText('ovx-total', ovBaht(total));
+        const hint = document.getElementById('ovx-pay-hint');
+        if (!hint) return;
+        if (ovIsFinanceSelected()) {
+            hint.textContent = 'ยอดรับหน้าร้านเพิ่มต้องเท่ากับยอดบิล − ยอดไฟแนนซ์ − ดาวน์ − ค่าธรรมเนียม ถ้าไม่ตรงระบบจะบอกยอดที่ถูกต้องตอนบันทึก';
+        } else {
+            const paid = Math.round(((ovNum('ovx-cash') || 0) + (ovNum('ovx-transfer') || 0)) * 100) / 100;
+            const diff = Math.round((paid - total) * 100) / 100;
+            hint.textContent = Math.abs(diff) < 0.01
+                ? 'เงินสด + เงินโอน เท่ากับยอดสุทธิแล้ว'
+                : `เงินสด + เงินโอน ต้องเท่ากับยอดสุทธิ (ตอนนี้${diff > 0 ? 'เกิน' : 'ขาด'} ${ovBaht(Math.abs(diff))})`;
+        }
+    }
+
+    function ovSyncPayBlocks() {
+        const fin = ovIsFinanceSelected();
+        const toggle = (id, show) => { const el = document.getElementById(id); if (el) el.classList.toggle('hidden', !show); };
+        toggle('ovx-company-wrap', fin);
+        toggle('ovx-fin-wrap', fin);
+        toggle('ovx-cash-wrap', !fin);
+        toggle('ovx-extra-wrap', ovShowExtra());
+        ovRenderEditTotal();
+    }
+
+    function ovRenderEditItems() {
+        const box = document.getElementById('ovx-items');
+        if (!box) return;
+        if (ovEditItems.length === 0) {
+            box.innerHTML = '<p class="text-body-muted">ยังไม่มีรายการสินค้า เพิ่มจากช่องค้นหาด้านล่าง</p>';
+            ovRenderEditTotal();
+            return;
+        }
+        box.innerHTML = ovEditItems.map((it, i) => `
+            <div class="rounded-xl border border-hairline p-3 space-y-2">
+                <div class="flex items-start justify-between gap-3">
+                    <p class="min-w-0"><span class="font-medium">${ovEsc(it.product_name)}</span>${it.product_code ? ` <span class="text-xs text-body-muted">รหัส ${ovEsc(it.product_code)}</span>` : ''}</p>
+                    <button type="button" data-ovx-remove="${i}" aria-label="ลบ ${ovEsc(it.product_name)} ออกจากบิล"
+                        class="shrink-0 text-red-500 hover:text-red-400 transition-colors"><i class="fa-solid fa-trash"></i></button>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    ${ovField(`ovx-imei-${i}`, 'IMEI (ว่างได้ถ้าไม่มี)', `<input type="text" id="ovx-imei-${i}" data-ovx-field="imei_sold" data-ovx-i="${i}" value="${ovEsc(it.imei_sold)}" class="${OV_INPUT} font-mono">`, true)}
+                    ${ovField(`ovx-qty-${i}`, 'จำนวน', `<input type="number" id="ovx-qty-${i}" data-ovx-field="quantity" data-ovx-i="${i}" min="1" step="1" value="${it.quantity}" class="${OV_INPUT}">`)}
+                    ${ovField(`ovx-price-${i}`, 'ราคาต่อชิ้น', `<input type="number" id="ovx-price-${i}" data-ovx-field="price" data-ovx-i="${i}" min="0" step="0.01" inputmode="decimal" value="${it.price}" class="${OV_INPUT}">`)}
+                </div>
+                <label class="inline-flex items-center gap-2 text-xs text-ink">
+                    <input type="checkbox" data-ovx-field="is_gift" data-ovx-i="${i}"${it.is_gift ? ' checked' : ''}> ของแถม
+                </label>
+            </div>`).join('');
+        ovRenderEditTotal();
+    }
+
+    function ovRenderAddResults() {
+        const box = document.getElementById('ovx-add-results');
+        if (!box) return;
+        box.innerHTML = ovAddResults.map((r, i) => `
+            <button type="button" data-ovx-add="${i}"
+                class="w-full flex items-center justify-between gap-3 px-3 py-2 rounded-xl border border-hairline hover:border-accent-ink text-left transition-colors">
+                <span class="min-w-0"><span class="font-medium">${ovEsc(r.product.name)}</span>
+                    <span class="text-xs text-body-muted">${r.imei ? `IMEI ${ovEsc(r.imei)}` : `รหัส ${ovEsc(r.product.product_code || '-')} · คงเหลือ ${Number(r.product.quantity) || 0}`}</span></span>
+                <span class="shrink-0 text-xs text-body-muted"><i class="fa-solid fa-plus"></i> เพิ่ม</span>
+            </button>`).join('');
+    }
+
+    async function ovSearchAddItems() {
+        const q = ovVal('ovx-add-search').trim().toLowerCase();
+        ovAddResults = [];
+        if (q.length >= 2) {
+            try {
+                const list = await ovLoadBranchProducts(ovVal('ovx-branch'));
+                const used = new Set(ovEditItems.map(it => (it.imei_sold || '').trim()).filter(Boolean));
+                for (const p of list) {
+                    if (ovAddResults.length >= 8) break;
+                    const imeis = (Array.isArray(p.imeis) ? p.imeis : []).filter(x => !used.has(x));
+                    const exact = imeis.find(x => String(x).toLowerCase() === q);
+                    if (exact) { ovAddResults.unshift({ product: p, imei: exact }); continue; }
+                    const hay = `${p.name || ''} ${p.product_code || ''}`.toLowerCase();
+                    const imeiHit = imeis.filter(x => String(x).toLowerCase().includes(q));
+                    if (hay.includes(q)) {
+                        // สินค้ามี IMEI: แยกผลทีละเครื่องให้เลือก IMEI ได้เลย
+                        if (imeis.length) imeis.slice(0, 8 - ovAddResults.length).forEach(x => ovAddResults.push({ product: p, imei: x }));
+                        else if ((Number(p.quantity) || 0) > 0) ovAddResults.push({ product: p, imei: '' });
+                    } else if (imeiHit.length) {
+                        imeiHit.slice(0, 8 - ovAddResults.length).forEach(x => ovAddResults.push({ product: p, imei: x }));
+                    }
+                }
+                ovAddResults = ovAddResults.slice(0, 8);
+            } catch (err) {
+                console.error('[ORDER-VERIFICATION] ค้นสินค้าไม่สำเร็จ:', err);
+            }
+        }
+        ovRenderAddResults();
+        const empty = document.getElementById('ovx-add-empty');
+        if (empty) empty.classList.toggle('hidden', !(q.length >= 2 && ovAddResults.length === 0));
+    }
+
+    function renderOrderEditForm() {
+        const t = ovEditTxn;
+        const L = ovEditLists;
+        const opt = (v, label, sel) => `<option value="${ovEsc(v)}"${sel ? ' selected' : ''}>${ovEsc(label)}</option>`;
+        const branchId = ovIdOf(t.branch_id);
+        const empId = ovIdOf(t.employee_id);
+        const type = t.payment_type || t.payment_method || 'ซื้อสด';
+        const fcName = String(t.finance_company || '');
+        const fcMatch = L.financeCompanies.find(c => String(c._id) === fcName || c.name === fcName);
+        const row = ovCurrentOrder || {};
+        ovEditInit = {
+            date: ovLocalDT(t.created_at),
+            company: fcMatch ? String(fcMatch._id) : '',
+            wasFinance: type === 'จัดไฟแนนซ์'
+        };
+        const branchOpts = L.branches.some(b => String(b._id) === branchId) || !branchId
+            ? '' : opt(branchId, (t.branch_id && t.branch_id.name) || 'สาขาเดิม', true);
+        const empOpts = L.employees.some(e => String(e._id) === empId) || !empId
+            ? '' : opt(empId, (t.employee_id && t.employee_id.name) || 'พนักงานเดิม', true);
+        const discount = t.discount_display != null ? t.discount_display : (t.discount_amount || 0);
+
+        ovEditForm.innerHTML = `
+            <section class="space-y-3">
+                <h4 class="text-xs text-body-muted">ข้อมูลบิล</h4>
+                <div class="grid grid-cols-2 gap-3">
+                    ${ovField('ovx-date', 'วันเวลาขาย', `<input type="datetime-local" id="ovx-date" max="${ovLocalDT()}" value="${ovEditInit.date}" class="${OV_INPUT}">`)}
+                    ${ovField('ovx-branch', 'สาขา', `<select id="ovx-branch" class="${OV_INPUT}">${branchOpts}${L.branches.map(b => opt(b._id, b.name, String(b._id) === branchId)).join('')}</select>`)}
+                    ${ovField('ovx-employee', 'พนักงานขาย', `<select id="ovx-employee" class="${OV_INPUT}">${empOpts}${L.employees.map(e => opt(e._id, e.name, String(e._id) === empId)).join('')}</select>`)}
+                    ${ovField('ovx-type', 'รูปแบบการขาย', `<select id="ovx-type" class="${OV_INPUT}">${opt('ซื้อสด', 'ซื้อสด', type !== 'จัดไฟแนนซ์')}${opt('จัดไฟแนนซ์', 'จัดไฟแนนซ์', type === 'จัดไฟแนนซ์')}</select>`)}
+                    <div id="ovx-company-wrap" class="col-span-2">
+                        ${ovField('ovx-company', 'บริษัทไฟแนนซ์', `<select id="ovx-company" class="${OV_INPUT}"><option value="">เลือกบริษัทไฟแนนซ์</option>${L.financeCompanies.map(c => opt(c._id, c.name, fcMatch && String(c._id) === String(fcMatch._id))).join('')}</select>`)}
+                    </div>
+                    ${ovField('ovx-vat', 'VAT', `<select id="ovx-vat" class="${OV_INPUT}">${opt('NO_VAT', 'ไม่มี VAT', (t.vat_type || 'NO_VAT') === 'NO_VAT')}${opt('VAT_7', 'VAT 7% (รวมในราคา)', t.vat_type === 'VAT_7')}${opt('VAT_0', 'VAT 0%', t.vat_type === 'VAT_0')}</select>`)}
+                </div>
+            </section>
+
+            <section class="space-y-3">
+                <h4 class="text-xs text-body-muted">รายการขาย</h4>
+                <div id="ovx-items" class="space-y-2"></div>
+                ${ovField('ovx-add-search', 'เพิ่มสินค้า — พิมพ์ IMEI รหัส หรือชื่อสินค้าของสาขาที่เลือก', `<input type="search" id="ovx-add-search" autocomplete="off" placeholder="อย่างน้อย 2 ตัวอักษร" class="${OV_INPUT}">`)}
+                <div id="ovx-add-results" class="space-y-1.5"></div>
+                <p id="ovx-add-empty" class="hidden text-xs text-body-muted">ไม่พบสินค้าที่มีในสาขานี้</p>
+            </section>
+
+            <section class="space-y-3">
+                <h4 class="text-xs text-body-muted">ยอดเงิน</h4>
+                <div class="grid grid-cols-2 gap-3">
+                    ${ovField('ovx-discount', 'ส่วนลด', ovMoneyInput('ovx-discount', discount), true)}
+                    ${ovField('ovx-contract', 'ค่าใบสัญญา', ovMoneyInput('ovx-contract', t.contract_fee))}
+                    ${ovField('ovx-icloud', 'ค่าระบบ (iCloud)', ovMoneyInput('ovx-icloud', t.icloud_fee))}
+                </div>
+                <div id="ovx-cash-wrap" class="grid grid-cols-2 gap-3">
+                    ${ovField('ovx-cash', 'เงินสด', ovMoneyInput('ovx-cash', ovEditInit.wasFinance ? 0 : t.cash_amount))}
+                    ${ovField('ovx-transfer', 'เงินโอน', ovMoneyInput('ovx-transfer', ovEditInit.wasFinance ? 0 : t.transfer_amount))}
+                </div>
+                <div id="ovx-fin-wrap" class="grid grid-cols-2 gap-3">
+                    ${ovField('ovx-down-cash', 'ดาวน์ — เงินสด', ovMoneyInput('ovx-down-cash', row.down_payment_cash))}
+                    ${ovField('ovx-down-transfer', 'ดาวน์ — เงินโอน', ovMoneyInput('ovx-down-transfer', row.down_payment_transfer))}
+                    ${ovField('ovx-fee-cash', 'ค่าธรรมเนียม — เงินสด', ovMoneyInput('ovx-fee-cash', row.fee_cash))}
+                    ${ovField('ovx-fee-transfer', 'ค่าธรรมเนียม — เงินโอน', ovMoneyInput('ovx-fee-transfer', row.fee_transfer))}
+                    <div id="ovx-extra-wrap" class="col-span-2 grid grid-cols-2 gap-3">
+                        ${ovField('ovx-extra-cash', 'รับหน้าร้านเพิ่ม — เงินสด', ovMoneyInput('ovx-extra-cash', t.finance_extra_cash))}
+                        ${ovField('ovx-extra-transfer', 'รับหน้าร้านเพิ่ม — เงินโอน', ovMoneyInput('ovx-extra-transfer', t.finance_extra_transfer))}
+                    </div>
+                </div>
+                <div class="flex justify-between gap-4 pt-1">
+                    <span class="text-body-muted">ยอดสุทธิ${Number(t.applied_deposit_amount) > 0 ? ` (หักมัดจำ ${ovBaht(t.applied_deposit_amount)} แล้ว)` : ''}</span>
+                    <span id="ovx-total" class="font-mono font-semibold">฿0.00</span>
+                </div>
+                <p id="ovx-pay-hint" class="text-xs text-body-muted"></p>
+            </section>
+
+            <section class="space-y-2">
+                ${ovField('ovx-reason', 'เหตุผลที่แก้ไข (จำเป็น)', `<textarea id="ovx-reason" rows="2" placeholder="เช่น พนักงานกรอก IMEI ผิด" class="${OV_INPUT}"></textarea>`)}
+            </section>`;
+        ovRenderEditItems();
+        ovSyncPayBlocks();
+    }
+
+    function ovSetEditMode(on) {
+        ovEditMode = on;
+        if (ovViewBody) ovViewBody.classList.toggle('hidden', on);
+        if (ovEditBody) ovEditBody.classList.toggle('hidden', !on);
+        if (btnOvDetailSave) {
+            btnOvDetailSave.innerHTML = on
+                ? '<i class="fa-solid fa-floppy-disk"></i> บันทึกการแก้ไขบิล'
+                : '<i class="fa-solid fa-floppy-disk"></i> บันทึก';
+            if (!on && ovCurrentOrder) btnOvDetailSave.disabled = ovCurrentOrder.status === 'ยกเลิกแล้ว';
+            if (on) btnOvDetailSave.disabled = false;
+        }
+        if (btnOvDetailCancel) btnOvDetailCancel.textContent = on && !ovEditDirect ? 'กลับ' : 'ยกเลิก';
+        if (!on && ovEditForm) ovEditForm.innerHTML = '';
+        if (on && ovEditBody) ovEditBody.scrollTop = 0;
+    }
+
+    async function enterOrderEditMode({ direct = false } = {}) {
+        if (!ovCurrentOrder || !ovEditForm) return;
+        const orderId = String(ovCurrentOrder._id);
+        if (btnOvDetailEdit) btnOvDetailEdit.disabled = true;
+        if (direct) {
+            // ปุ่มดินสอ: เปิดเป็นหน้าแก้ไขทันที ระหว่างโหลดโชว์ข้อความแทนหน้ารายละเอียด
+            ovEditDirect = true;
+            ovSetText('order-detail-edit-receipt', ovCurrentOrder.receipt_number || '');
+            ovEditForm.innerHTML = '<p class="text-body-muted">กำลังโหลดข้อมูลบิล...</p>';
+            ovSetEditMode(true);
+            if (btnOvDetailSave) btnOvDetailSave.disabled = true;
+        }
+        try {
+            const [result] = await Promise.all([
+                authFetch(`${API_BASE_URL}/transactions/${orderId}`).then(r => r.json()),
+                ovLoadEditLists()
+            ]);
+            // ปิดหน้าต่างหรือเปิดบิลอื่นไประหว่างโหลด — ไม่ต้องวาดต่อ
+            if (!ovCurrentOrder || String(ovCurrentOrder._id) !== orderId) return;
+            if (!result.success || !result.data) {
+                showToast(result.message || 'โหลดข้อมูลบิลไม่สำเร็จ', 'error');
+                if (direct) closeOrderDetailModal();
+                return;
+            }
+            ovEditTxn = result.data;
+            ovEditItems = (ovEditTxn.items || []).map(it => ({
+                product_id: ovIdOf(it.product_id),
+                product_name: it.product_name || (it.product_id && it.product_id.name) || '',
+                product_code: (it.product_id && it.product_id.product_code) || '',
+                imei_sold: it.imei_sold || '',
+                original_imei: it.imei_sold || '',
+                quantity: Number(it.quantity) || 1,
+                price: Number(it.price) || 0,
+                is_gift: it.is_gift === true
+            }));
+            ovSetText('order-detail-edit-receipt', ovEditTxn.receipt_number || '');
+            ovBranchProducts.clear(); // สต็อกอาจเปลี่ยนตั้งแต่เปิดครั้งก่อน
+            ovAddResults = [];
+            renderOrderEditForm();
+            ovSetEditMode(true);
+        } catch (err) {
+            console.error('[ORDER-VERIFICATION] เปิดโหมดแก้ไขบิลไม่สำเร็จ:', err);
+            showToast('เปิดหน้าแก้ไขบิลไม่สำเร็จ กรุณาลองใหม่', 'error');
+            if (direct && ovCurrentOrder && String(ovCurrentOrder._id) === orderId) closeOrderDetailModal();
+        } finally {
+            if (btnOvDetailEdit) btnOvDetailEdit.disabled = false;
+        }
+    }
+
+    async function saveFullOrderEdit() {
+        if (!ovEditTxn || ovEditSaving) return;
+        const reason = ovVal('ovx-reason').trim();
+        if (!reason) { showToast('กรุณาระบุเหตุผลที่แก้ไขบิล', 'error'); document.getElementById('ovx-reason')?.focus(); return; }
+        if (ovEditItems.length === 0) { showToast('บิลต้องมีสินค้าอย่างน้อย 1 รายการ', 'error'); return; }
+        for (const it of ovEditItems) {
+            if (!Number.isInteger(Number(it.quantity)) || Number(it.quantity) < 1) { showToast(`จำนวนของ ${it.product_name} ต้องเป็นจำนวนเต็มตั้งแต่ 1`, 'error'); return; }
+            if (!Number.isFinite(Number(it.price)) || Number(it.price) < 0) { showToast(`ราคาของ ${it.product_name} ไม่ถูกต้อง`, 'error'); return; }
+            if (it.imei_sold && Number(it.quantity) !== 1) { showToast(`${it.product_name} มี IMEI จำนวนต้องเป็น 1`, 'error'); return; }
+        }
+        const dateVal = ovVal('ovx-date');
+        if (!dateVal) { showToast('กรุณาเลือกวันเวลาขาย', 'error'); return; }
+        if (new Date(dateVal).getTime() > Date.now() + 60 * 1000) { showToast('วันเวลาขายต้องไม่เกินเวลาปัจจุบัน', 'error'); return; }
+
+        const moneyIds = ['ovx-discount', 'ovx-contract', 'ovx-icloud', 'ovx-cash', 'ovx-transfer', 'ovx-down-cash', 'ovx-down-transfer', 'ovx-fee-cash', 'ovx-fee-transfer', 'ovx-extra-cash', 'ovx-extra-transfer'];
+        if (moneyIds.some(id => { const n = ovNum(id); return !Number.isFinite(n) || n < 0; })) {
+            showToast('ช่องยอดเงินต้องเป็นตัวเลขไม่ติดลบ', 'error');
+            return;
+        }
+        const fin = ovIsFinanceSelected();
+        const total = ovEditTotal();
+        if (!fin) {
+            const paid = Math.round((ovNum('ovx-cash') + ovNum('ovx-transfer')) * 100) / 100;
+            if (Math.abs(paid - total) > 0.01) {
+                showToast(`เงินสด + เงินโอน (${ovBaht(paid)}) ต้องเท่ากับยอดสุทธิ ${ovBaht(total)}`, 'error');
+                return;
+            }
+        } else if (!ovVal('ovx-company')) {
+            showToast('กรุณาเลือกบริษัทไฟแนนซ์', 'error');
+            return;
+        }
+
+        const payload = {
+            full_edit: true,
+            reason,
+            branch_id: ovVal('ovx-branch'),
+            employee_id: ovVal('ovx-employee'),
+            items: ovEditItems.map(it => ({
+                product_id: it.product_id,
+                product_name: it.product_name,
+                imei_sold: (it.imei_sold || '').trim(),
+                quantity: Number(it.quantity),
+                price: Number(it.price),
+                is_gift: it.is_gift === true
+            })),
+            vat_type: ovVal('ovx-vat'),
+            payment_type: fin ? 'จัดไฟแนนซ์' : 'ซื้อสด',
+            discount_amount: ovNum('ovx-discount'),
+            contract_fee: ovNum('ovx-contract'),
+            icloud_fee: ovNum('ovx-icloud')
+        };
+        // ส่งวันเวลาเฉพาะเมื่อแก้ — ไม่งั้นวินาทีเดิมของบิลจะถูกปัดทิ้ง
+        if (dateVal !== ovEditInit.date) payload.created_at = new Date(dateVal).toISOString();
+        if (fin) {
+            payload.finance_down_payment_cash = ovNum('ovx-down-cash');
+            payload.finance_down_payment_transfer = ovNum('ovx-down-transfer');
+            payload.finance_fee_cash = ovNum('ovx-fee-cash');
+            payload.finance_fee_transfer = ovNum('ovx-fee-transfer');
+            if (ovShowExtra()) {
+                payload.finance_extra_cash = ovNum('ovx-extra-cash');
+                payload.finance_extra_transfer = ovNum('ovx-extra-transfer');
+            }
+            // ส่งบริษัทไฟแนนซ์เฉพาะเมื่อเปลี่ยน (บิลเก่าเก็บเป็นชื่อ ถ้าส่ง id ไปจะนับว่าเปลี่ยนทั้งที่ไม่ได้แก้)
+            if (ovVal('ovx-company') !== ovEditInit.company || !ovEditInit.wasFinance) payload.finance_company = ovVal('ovx-company');
+            payload.cash_amount = 0;
+            payload.transfer_amount = 0;
+        } else {
+            payload.cash_amount = ovNum('ovx-cash');
+            payload.transfer_amount = ovNum('ovx-transfer');
+        }
+
+        ovEditSaving = true;
+        if (btnOvDetailSave) btnOvDetailSave.disabled = true;
+        try {
+            // PUT ห้ามลองซ้ำอัตโนมัติ (authFetch ลองซ้ำเฉพาะ GET) — กันสต็อกถูกสลับซ้ำ
+            const response = await authFetch(`${API_BASE_URL}/transactions/${ovEditTxn._id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const result = await response.json();
+            if (!result.success) {
+                showToast(result.message || 'บันทึกการแก้ไขไม่สำเร็จ', 'error');
+                return;
+            }
+            showToast(result.message || 'แก้ไขบิลแล้ว');
+            closeOrderDetailModal();
+            await loadOrderVerifications({ preserveRendered: true });
+        } catch (err) {
+            console.error('[ORDER-VERIFICATION] บันทึกการแก้ไขบิลไม่สำเร็จ:', err);
+            showToast('เกิดข้อผิดพลาดในการบันทึก กรุณาเปิดบิลดูอีกครั้งก่อนลองใหม่', 'error');
+        } finally {
+            ovEditSaving = false;
+            if (btnOvDetailSave && ovEditMode) btnOvDetailSave.disabled = false;
+        }
+    }
+
+    if (btnOvDetailEdit) btnOvDetailEdit.addEventListener('click', enterOrderEditMode);
+    if (ovEditForm) {
+        ovEditForm.addEventListener('input', (e) => {
+            const el = e.target;
+            if (el.dataset.ovxField) {
+                const it = ovEditItems[Number(el.dataset.ovxI)];
+                if (!it) return;
+                const f = el.dataset.ovxField;
+                it[f] = f === 'is_gift' ? el.checked : (f === 'imei_sold' ? el.value : Number(el.value));
+                ovRenderEditTotal();
+                return;
+            }
+            if (el.id === 'ovx-add-search') {
+                clearTimeout(ovAddTimer);
+                ovAddTimer = setTimeout(ovSearchAddItems, 250);
+                return;
+            }
+            ovRenderEditTotal();
+        });
+        ovEditForm.addEventListener('change', (e) => {
+            const el = e.target;
+            if (el.dataset.ovxField === 'is_gift') {
+                const it = ovEditItems[Number(el.dataset.ovxI)];
+                if (it) it.is_gift = el.checked;
+            }
+            if (el.id === 'ovx-type') ovSyncPayBlocks();
+            if (el.id === 'ovx-branch') {
+                // เปลี่ยนสาขา = ต้องเลือกสินค้าจากคลังสาขาใหม่ ล้างผลค้นหาเดิม
+                ovAddResults = [];
+                ovRenderAddResults();
+                showToast('เปลี่ยนสาขาแล้ว ตอนบันทึกระบบจะตัดสต็อกทุกรายการจากสาขานี้ ถ้าไม่มีของจะไม่บันทึก', 'info');
+            }
+        });
+        ovEditForm.addEventListener('click', (e) => {
+            const rm = e.target.closest('[data-ovx-remove]');
+            if (rm) {
+                ovEditItems.splice(Number(rm.dataset.ovxRemove), 1);
+                ovRenderEditItems();
+                return;
+            }
+            const add = e.target.closest('[data-ovx-add]');
+            if (add) {
+                const r = ovAddResults[Number(add.dataset.ovxAdd)];
+                if (!r) return;
+                ovEditItems.push({
+                    product_id: String(r.product._id),
+                    product_name: r.product.name || '',
+                    product_code: r.product.product_code || '',
+                    imei_sold: r.imei || '',
+                    original_imei: '',
+                    quantity: 1,
+                    price: Number(r.product.selling_price) || 0,
+                    is_gift: false
+                });
+                const search = document.getElementById('ovx-add-search');
+                if (search) search.value = '';
+                ovAddResults = [];
+                ovRenderAddResults();
+                ovRenderEditItems();
+            }
+        });
+    }
+
+    // ==========================================
     // พาเนลกรองละเอียด — เปิด/ปิดสองชั้นเหมือนหน้าอื่น (ข้อ 11.8)
     // ==========================================
     const openOvFilterPanel = () => {
@@ -1392,6 +1888,17 @@
             return;
         }
 
+        const editBtn = e.target.closest('[data-edit]');
+        if (editBtn) {
+            const row = ovCache.find(r => String(r._id) === String(editBtn.dataset.edit));
+            if (row) {
+                populateOrderDetail(row);
+                enterOrderEditMode({ direct: true }); // สลับเป็นหน้าแก้ไขก่อนเปิด ไม่ให้เห็นหน้ารายละเอียดแวบขึ้นมา
+                openOrderDetailModal();
+            }
+            return;
+        }
+
         const detailBtn = e.target.closest('[data-detail]');
         if (detailBtn) {
             const row = ovCache.find(r => String(r._id) === String(detailBtn.dataset.detail));
@@ -1436,8 +1943,9 @@
             if (e.target === ovDetailModal) closeOrderDetailModal();
         });
     }
-    if (btnOvDetailSave) btnOvDetailSave.addEventListener('click', saveOrderDetail);
-    if (btnOvDetailCancel) btnOvDetailCancel.addEventListener('click', closeOrderDetailModal);
+    // โหมดแก้ไขบิล: ปุ่มบันทึกส่งการแก้ทั้งใบ / ปุ่มยกเลิกกลับไปหน้ารายละเอียด
+    if (btnOvDetailSave) btnOvDetailSave.addEventListener('click', () => (ovEditMode ? saveFullOrderEdit() : saveOrderDetail()));
+    if (btnOvDetailCancel) btnOvDetailCancel.addEventListener('click', () => (ovEditMode && !ovEditDirect ? ovSetEditMode(false) : closeOrderDetailModal()));
 
     // ==========================================
     // รายงานสรุปผลการดำเนินงาน (รายงานรายละเอียดการขาย)

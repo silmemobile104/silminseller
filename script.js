@@ -173,7 +173,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // โหลดสคริปต์เฉพาะหน้า (js/page-<name>.js) แบบ dynamic ครั้งเดียว แล้ว cache ไว้
     // PAGE_SCRIPT_VERSION: บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน js/ เพื่อไม่ให้เบราว์เซอร์ใช้ของเก่าที่ cache ไว้
-    const PAGE_SCRIPT_VERSION = 'apple_active_v460';
+    const PAGE_SCRIPT_VERSION = 'apple_active_v463';
     const __loadedPageScripts = {};
     function loadPageScript(name) {
         if (__loadedPageScripts[name]) return __loadedPageScripts[name];
@@ -279,7 +279,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
     // ไม่ได้รอ init function ถ้า HTML ยังไม่ถูกแทรกเข้า DOM ก่อน ตัวแปรที่ query ไว้จะเป็น null ถาวร
     // ชื่อ name ต้องตรงกับชื่อที่ใช้ใน loadPageScript — ไฟล์เดียวอาจมีหลาย <div id="view-XXX"> รวมกัน
     // ถ้าหน้านั้นถูก share โดยสคริปต์เดียวกันหลาย view (ดูตาราง mapping ในแผน)
-    const VIEW_FRAGMENT_VERSION = 'v332'; // บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน views/
+    const VIEW_FRAGMENT_VERSION = 'v333'; // บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน views/
     const __loadedPageViews = {};
     function loadPageView(name) {
         if (__loadedPageViews[name]) return __loadedPageViews[name];
@@ -5025,8 +5025,50 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
     const transactionCancelledBy = document.getElementById('transaction-cancelled-by');
     const transactionCancelledAt = document.getElementById('transaction-cancelled-at');
 
+    // ---------- ขายแทนสาขาอื่น + เลือกวันเวลาขาย (แอดมิน/พนักงานบัญชีเท่านั้น) ----------
+    // เซิร์ฟเวอร์ตรวจบทบาทซ้ำเสมอ (canSellForAnyBranch ใน routes/api.js) — ตรงนี้แค่ซ่อน/แสดงช่องให้ตรงกัน
+    // ใช้ function declaration / var: fetchPosProducts ถูกเรียกได้ก่อนบรรทัดนี้รัน (ดูหมายเหตุ TDZ ใน fetchPosProducts)
+    function canSellForAnyBranch() {
+        try { return ['Administrator', 'แอดมิน', 'พนักงานบัญชี'].includes(JSON.parse(localStorage.getItem('silmin_user') || '{}').role); } catch (e) { return false; }
+    }
+    function posSaleBranchId() {
+        const sel = document.getElementById('pos-branch-select');
+        return (canSellForAnyBranch() && sel && sel.value) || '';
+    }
+    var posBranchesLoaded = false;
+    async function setupPosBranchPicker() {
+        const wrap = document.getElementById('pos-branch-wrap');
+        const sel = document.getElementById('pos-branch-select');
+        if (!wrap || !sel) return;
+        if (!canSellForAnyBranch()) { wrap.classList.add('hidden'); sel.value = ''; return; }
+        wrap.classList.remove('hidden');
+        if (posBranchesLoaded) return;
+        posBranchesLoaded = true;
+        try {
+            const res = await authFetch(`${API_BASE_URL}/branches`);
+            const data = await res.json();
+            if (data.success) {
+                sel.insertAdjacentHTML('beforeend', (data.data || [])
+                    .map(b => `<option value="${escHtml(String(b._id))}">${escHtml(b.name)}</option>`).join(''));
+            } else posBranchesLoaded = false;
+        } catch (e) { posBranchesLoaded = false; }
+        let prev = sel.value;
+        sel.addEventListener('change', () => {
+            // ตะกร้าเป็นของสาขาเดิม — เปลี่ยนสาขาต้องล้าง ไม่งั้นจะขายของที่ไม่มีในสาขาใหม่
+            if (Array.isArray(cart) && cart.length > 0 && !confirm('เปลี่ยนสาขาแล้วสินค้าในตะกร้าจะถูกล้าง ต้องการเปลี่ยนไหม?')) {
+                sel.value = prev;
+                return;
+            }
+            prev = sel.value;
+            if (Array.isArray(cart) && cart.length > 0) { cart = []; renderCart(); }
+            posProductsCache = [];
+            fetchPosProducts();
+        });
+    }
+
     // Fetch products for POS
     async function fetchPosProducts() {
+        setupPosBranchPicker();
         // ⚠️ switchView('transactions') ถูกเรียกได้ตั้งแต่ตอน restore หน้าล่าสุด ซึ่งเป็นจังหวะที่ยังรัน
         // body ของ DOMContentLoaded ไม่จบ — const ของหน้าขายที่ประกาศอยู่ท้ายไฟล์ (posProductsCache,
         // renderPosSkeleton ฯลฯ) จึงยังอยู่ใน TDZ แตะตรงๆ ตอนนี้จะได้ ReferenceError ทันที
@@ -5045,7 +5087,8 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
 
         try {
             // ?pos=1 = ให้เซิร์ฟเวอร์ล็อกรายการตามสาขาของผู้ใช้ (สำนักงานใหญ่เห็นทุกสาขา)
-            const response = await authFetch(`${API_BASE_URL}/products?pos=1`);
+            const pickBranch = posSaleBranchId();
+            const response = await authFetch(`${API_BASE_URL}/products?pos=1${pickBranch ? `&branch_id=${encodeURIComponent(pickBranch)}` : ''}`);
             const json = await response.json();
             if (json.success) {
                 posProductsCache = json.data;
@@ -7669,6 +7712,26 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
 
         updateModalTotals();
 
+        // สาขาและวันเวลาขาย (แอดมิน/พนักงานบัญชี) — ค่าเริ่มต้น = ตอนนี้ · เลือกเวลาอนาคตไม่ได้
+        const saleMeta = document.getElementById('pos-sale-meta');
+        if (saleMeta) {
+            const allowed = canSellForAnyBranch();
+            saleMeta.classList.toggle('hidden', !allowed);
+            if (allowed) {
+                const sel = document.getElementById('pos-branch-select');
+                const nameEl = document.getElementById('pos-sale-branch-name');
+                if (nameEl) nameEl.textContent = (sel && sel.value && sel.selectedOptions[0]) ? sel.selectedOptions[0].textContent : 'สาขาของฉัน';
+                const dt = document.getElementById('pos-sale-datetime');
+                if (dt) {
+                    const d = new Date();
+                    const local = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+                    dt.max = local;
+                    dt.value = local;
+                    dt.dataset.defaultValue = local; // ไม่ได้แก้ = ใช้เวลาตอนกดยืนยัน
+                }
+            }
+        }
+
         // Show Modal
         confirmPriceModal.classList.remove('opacity-0', 'pointer-events-none');
         const modalContent = confirmPriceModal.querySelector('.modal-content');
@@ -7846,7 +7909,25 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
                 branch_id = user.branch ? (user.branch._id || user.branch) : null;
             }
 
+            // ขายแทนสาขาอื่น / วันเวลาขาย — ส่งเฉพาะแอดมิน/พนักงานบัญชี และเฉพาะเมื่อเลือกต่างจากค่าเริ่มต้น
+            let saleBranchId = '';
+            let saleDatetime = '';
+            if (canSellForAnyBranch()) {
+                saleBranchId = posSaleBranchId();
+                const dt = document.getElementById('pos-sale-datetime');
+                if (dt && dt.value && dt.value !== dt.dataset.defaultValue) {
+                    const picked = new Date(dt.value);
+                    if (isNaN(picked.getTime()) || picked.getTime() > Date.now() + 60 * 1000) {
+                        showToast('เลือกวันเวลาขายในอนาคตไม่ได้', 'warning');
+                        return; // finally ด้านล่างคืนสถานะปุ่มให้
+                    }
+                    saleDatetime = picked.toISOString();
+                }
+            }
+
             const payload = {
+                ...(saleBranchId ? { sale_branch_id: saleBranchId } : {}),
+                ...(saleDatetime ? { sale_datetime: saleDatetime } : {}),
                 member_id: selectedMemberId ? (selectedMemberId.value || null) : null,
                 applied_deposit_id: appliedDepositId ? (appliedDepositId.value || null) : null,
                 applied_deposit_amount: depositVal,

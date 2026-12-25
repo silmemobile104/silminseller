@@ -374,11 +374,18 @@
                 <i class="fa-solid fa-xmark text-xl"></i>
             </button>
 
-            <div tabindex="0" class="flex-1 overflow-y-auto p-6">
+            <div id="order-detail-view-body" tabindex="0" class="flex-1 overflow-y-auto p-6">
                 <!-- หัวเรื่อง + วันที่/สาขา -->
                 <div class="pb-4 border-b border-hairline pr-8">
-                    <h3 class="text-lg font-bold text-ink">รายละเอียดออเดอร์:<span
-                            id="order-detail-receipt"></span></h3>
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+                        <h3 class="text-lg font-bold text-ink">รายละเอียดออเดอร์:<span
+                                id="order-detail-receipt"></span></h3>
+                        <!-- แก้ไขบิลทั้งใบ — แสดงเฉพาะแอดมิน/พนักงานบัญชี (เซิร์ฟเวอร์ตรวจสิทธิ์ซ้ำ) -->
+                        <button id="btn-order-detail-edit" type="button"
+                            class="hidden inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-line-strong text-ink text-xs font-medium hover:border-accent-ink transition-colors disabled:opacity-50">
+                            <i class="fa-solid fa-pen-to-square"></i> แก้ไขบิล
+                        </button>
+                    </div>
                     <div
                         class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 mt-1.5 text-sm text-body-muted">
                         <span>วันที่ <span id="order-detail-date">-</span></span>
@@ -618,6 +625,15 @@
                             class="w-full px-4 py-2.5 rounded-xl bg-field border border-line-strong text-ink focus:border-accent-ink focus:outline-none transition-all placeholder-body-muted text-sm"></textarea>
                     </div>
                 </div>
+            </div>
+
+            <!-- โหมดแก้ไขบิลทั้งใบ — ฟอร์มสร้างจาก js/page-order-verification.js -->
+            <div id="order-detail-edit-body" tabindex="0" class="hidden flex-1 overflow-y-auto p-6">
+                <div class="pb-4 border-b border-hairline pr-8">
+                    <h3 class="text-lg font-bold text-ink">แก้ไขบิล <span id="order-detail-edit-receipt"></span></h3>
+                    <p class="mt-1 text-xs text-body-muted">บันทึกแล้วระบบจะคืนสต็อกของบิลเดิมก่อน แล้วตัดสต็อกตามที่แก้จากสาขาที่เลือก ถ้าของไม่พอจะไม่บันทึกอะไรเลย</p>
+                </div>
+                <div id="order-detail-edit-form" class="pt-4 space-y-6 text-sm text-ink"></div>
             </div>
 
             <div class="p-6 pt-0 flex items-center justify-center gap-4">
