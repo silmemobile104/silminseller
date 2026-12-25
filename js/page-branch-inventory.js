@@ -305,7 +305,9 @@
     // ชื่อสินค้า + ความจุ/สี/สภาพ — ตารางกว้างแยกเป็นคอลัมน์ (.bv-spec) ตารางแคบรวมไว้ใต้ชื่อ (.bv-sub-sm) สลับด้วย CSS
     const nameCell = (p, transferring = false) => {
         const color = nameOf(p, 'color_id', '');
-        const cap = nameOf(p, 'capacity_id', ''), cond = nameOf(p, 'condition_id', ''), type = nameOf(p, 'type_id', '');
+        const cap = nameOf(p, 'capacity_id', ''), type = nameOf(p, 'type_id', '');
+        // เครื่องมือสองที่มาจากใบสั่งซื้อจะมีชนิดโมเดล (ไทย/นอก) ติดมาด้วย — แสดงต่อท้ายสภาพ
+        const cond = [nameOf(p, 'condition_id', ''), p.model_origin ? `โมเดล${p.model_origin}` : ''].filter(Boolean).join(' · ');
         const dot = colorDot(color, p.color_id);
         const sub = [cap, color, cond, type].filter(Boolean).join(' · ');
         return `
@@ -322,7 +324,8 @@
     // ทั้งสองแท็บแสดงราคาต้นทุน (useCost)
     const unitPrice = (p, useCost) => Number(useCost ? p.cost_price : p.selling_price) || 0;
     const priceCell = (p, useCost) => `<td class="bv-r">฿${unitPrice(p, useCost).toLocaleString()}</td>`;
-    const qtyCell = (qty, unit) => `<td class="bv-r"><b class="bv-qty">${Number(qty).toLocaleString()}</b> <span class="bv-sub">${esc(unit || 'ชิ้น')}</span></td>`;
+    // จำนวนคงเหลือ + คอลัมน์ "หน่วยนับ" แยกอีกช่อง (หัวตารางอยู่ใน views/branch-inventory.html ต้องมีคู่กันเสมอ)
+    const qtyCell = (qty, unit) => `<td class="bv-r"><b class="bv-qty">${Number(qty).toLocaleString()}</b></td><td class="bv-unit-col">${esc(unit || 'ชิ้น')}</td>`;
 
     const buildRow = (cells, searchText, p, qty, extra = {}) => {
         const tr = document.createElement('tr');
@@ -383,8 +386,13 @@
     };
 
     // กรองด้วยค่าจากลิ้นชัก — qty คือจำนวนที่ตารางแสดงจริงของแถวนั้น (แท็บ 2 คือจำนวนของสาขานั้น)
+    // ตัวกรองเดือน (YYYY-MM) ตามวันที่สินค้าถูกสร้างเข้าระบบ — ว่าง = ทุกเดือน ใช้ร่วมทั้งสองมุมมอง
+    const monthKey = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`;
+    const monthOf = (d) => { const x = new Date(d); return isNaN(x) ? '' : monthKey(x); };
+    let monthFilter = monthKey(new Date()); // ค่าเริ่มต้น = เดือนปัจจุบัน
     const matchesAdv = (p, qty, key, ignoreKind = false) => {
         const a = adv[key];
+        if (monthFilter && monthOf(p.createdAt) !== monthFilter) return false;
         if (!ignoreKind && a.kind && kindOf(p) !== a.kind) return false;
         if (a.model && String(p.name || '') !== a.model) return false;
         if (a.name && !String(p.name || '').toLowerCase().includes(a.name.toLowerCase())) return false;
@@ -521,7 +529,7 @@
         }
         const isGlobal = key === 'globalstock';
         const header = ['ลำดับ', 'กลุ่ม', 'รหัสสินค้า', 'ชื่อสินค้า', 'ประเภท', 'ความจุ', 'สี', 'สภาพ',
-            ...(isGlobal ? ['ที่จัดเก็บ'] : []), 'ราคาต้นทุน', 'คงเหลือ', 'หน่วย', 'IMEI'];
+            ...(isGlobal ? ['ที่จัดเก็บ'] : []), 'คงเหลือ', 'หน่วย', 'ราคาต้นทุน', 'IMEI'];
         let n = 0, lastGroup = '';
         const data = rows.map(tr => {
             const r = tr._rec;
@@ -532,7 +540,7 @@
                 p.type_id ? p.type_id.name : '', p.capacity_id ? p.capacity_id.name : '',
                 p.color_id ? p.color_id.name : '', p.condition_id ? p.condition_id.name : '',
                 ...(isGlobal ? [r.branch] : []),
-                unitPrice(p, true), r.qty, (p.unit_id && p.unit_id.name) || 'ชิ้น', (r.imeis || []).join(', ')];
+                r.qty, (p.unit_id && p.unit_id.name) || 'ชิ้น', unitPrice(p, true), (r.imeis || []).join(', ')];
         });
         const stamp = new Date().toISOString().slice(0, 10);
         if (format === 'pdf') {
@@ -777,23 +785,64 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
 
     window.initBranchInventory = () => {
         if (!isBranchInventoryInitialized) {
-            const views = [
-                { tab: 'tab-branch-mystock', content: 'content-branch-mystock', load: () => window.loadBranchInventoryMyStock() },
-                { tab: 'tab-branch-globalstock', content: 'content-branch-globalstock', load: () => window.loadBranchInventoryGlobalStock() },
-                { tab: 'tab-branch-dashboard', content: 'content-branch-dashboard', load: () => window.loadBranchInventoryDashboard() },
-            ].map(v => ({ ...v, tabEl: document.getElementById(v.tab), contentEl: document.getElementById(v.content) }));
-
-            const activateTab = (active) => {
-                views.forEach(v => {
-                    if (!v.tabEl || !v.contentEl) return;
-                    const on = v === active;
-                    v.tabEl.setAttribute('aria-pressed', on);
-                    v.contentEl.classList.toggle('hidden', !on);
-                });
+            // เลือกสาขาจาก dropdown: สาขาของฉัน = ตารางสต็อกสาขาตัวเอง · ทุกสาขา/รายสาขา = ตารางสต็อกทุกสาขา (กรองด้วย select ที่ซ่อนอยู่)
+            // (แท็บแดชบอร์ดเดิมถูกถอดออกจากหน้านี้แล้ว โค้ดแดชบอร์ดยังอยู่แต่ไม่มีทางเข้า)
+            const contents = {
+                mine: document.getElementById('content-branch-mystock'),
+                global: document.getElementById('content-branch-globalstock'),
+                dash: document.getElementById('content-branch-dashboard'),
             };
+            const showContent = (key) => Object.entries(contents).forEach(([k, el]) => el && el.classList.toggle('hidden', k !== key));
+            const branchSel = document.getElementById('branch-view-select');
+            const reloadCurrent = () => (branchSel && branchSel.value !== 'mine') ? window.loadBranchInventoryGlobalStock() : window.loadBranchInventoryMyStock();
+            // เมนูเลือกเดือน (ภาษาไทย พ.ศ.) แสดง 12 เดือนของปีนี้ และ 12 เดือนของปีที่แล้ว เลือกเดือนปัจจุบันไว้ก่อน
+            const monthSel = document.getElementById('branch-month-filter');
+            if (monthSel) {
+                const year = new Date().getFullYear();
+                const opts = ['<option value="">ทุกเดือน</option>'];
+                [year, year - 1].forEach(y => {
+                    for (let m = 11; m >= 0; m--) {
+                        const d = new Date(y, m, 1);
+                        const label = d.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' });
+                        opts.push(`<option value="${monthKey(d)}">${label}</option>`);
+                    }
+                }
+                );
+                monthSel.innerHTML = opts.join('');
+                monthSel.value = monthFilter;
+                monthSel.addEventListener('change', () => { monthFilter = monthSel.value || ''; reloadCurrent(); });
+            }
 
-            activateTab(views[0]);
-            views.forEach(v => v.tabEl?.addEventListener('click', () => { activateTab(v); v.load(); }));
+            // เติมชื่อสาขาจาก master data (ถ้ายังโหลดไม่เสร็จตอนเปิดหน้า จะเติมให้อีกครั้งตอนเปิดเมนู)
+            const fillBranchOptions = () => {
+                if (!branchSel) return;
+                const names = ((window.masterDataCache || {}).branches || []).map(x => x && x.name).filter(Boolean)
+                    .sort((x, y) => x.localeCompare(y, 'th'));
+                if (names.length === branchSel.options.length - 2) return;
+                const keep = branchSel.value;
+                branchSel.innerHTML = '<option value="mine">สาขาของฉัน</option><option value="all">ทุกสาขา</option>'
+                    + names.map(n => `<option value="b:${esc(n)}">${esc(n)}</option>`).join('');
+                if ([...branchSel.options].some(o => o.value === keep)) branchSel.value = keep;
+            };
+            fillBranchOptions();
+            branchSel?.addEventListener('mousedown', fillBranchOptions);
+            branchSel?.addEventListener('focus', fillBranchOptions);
+
+            showContent('mine');
+            branchSel?.addEventListener('change', () => {
+                const v = branchSel.value;
+                if (v === 'mine') { showContent('mine'); window.loadBranchInventoryMyStock(); return; }
+                const want = v.startsWith('b:') ? v.slice(2) : 'ALL';
+                const be = document.getElementById('filter-branch-globalstock-branch');
+                if (be) {
+                    if (want !== 'ALL' && ![...be.options].some(o => o.value === want)) {
+                        be.insertAdjacentHTML('beforeend', `<option value="${esc(want)}">ที่จัดเก็บ: ${esc(want)}</option>`);
+                    }
+                    be.value = want;
+                }
+                showContent('global');
+                window.loadBranchInventoryGlobalStock();
+            });
 
             document.getElementById('dash-scope-mine')?.addEventListener('click', () => { dash.scope = 'mine'; window.loadBranchInventoryDashboard(); });
             document.getElementById('dash-scope-all')?.addEventListener('click', () => { dash.scope = 'all'; window.loadBranchInventoryDashboard(); });
@@ -969,7 +1018,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
             const qty = myQty(p);
             const unit = (p.unit_id && p.unit_id.name) ? p.unit_id.name : 'ชิ้น';
             return buildRow(
-                idxCell() + nameCell(p, !!p.is_transferring) + codeCell(p) + priceCell(p, true) + qtyCell(qty, unit),
+                idxCell() + codeCell(p) + nameCell(p, !!p.is_transferring) + qtyCell(qty, unit) + priceCell(p, true),
                 [p.name, p.product_code, ...(p.imeis || [])].join(' '),
                 p, qty, { useCost: true }
             );
@@ -994,7 +1043,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
 
         try {
             if (!myBranchId()) {
-                tbody.innerHTML = stateRow(tbody, 'บัญชีนี้ยังไม่ได้ผูกกับสาขา ดูสินค้าได้ที่แท็บ "สาขาอื่น"');
+                tbody.innerHTML = stateRow(tbody, 'บัญชีนี้ยังไม่ได้ผูกกับสาขา ดูสินค้าสาขาอื่นได้ที่เมนูเลือกสาขาด้านบน');
                 setMyStockValue(null);
                 return;
             }
@@ -1032,6 +1081,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
         clearSummary('globalstock');
         renderChips('globalstock');
         renderSkeleton(tbody);
+        setMyStockValue(null);
 
         try {
             const products = await getJson(`${API_BASE_URL}/products/global-stock`);
@@ -1047,10 +1097,30 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
             const branchEl = document.getElementById('filter-branch-globalstock-branch');
             const branchFilter = branchEl?.value || 'ALL';
             if (branchEl) {
-                const names = [...new Set(expandBranchRows(baseItems).map(r => r.branch))].sort((a, b) => a.localeCompare(b, 'th'));
+                const names = [...new Set([...expandBranchRows(baseItems).map(r => r.branch), ...(branchFilter !== 'ALL' ? [branchFilter] : [])])].sort((a, b) => a.localeCompare(b, 'th'));
                 branchEl.innerHTML = '<option value="ALL">ที่จัดเก็บ: ทั้งหมด</option>'
                     + names.map(n => `<option value="${esc(n)}">ที่จัดเก็บ: ${esc(n)}</option>`).join('');
                 branchEl.value = names.includes(branchFilter) ? branchFilter : 'ALL';
+            }
+            // การ์ดสรุปด้านบน: นับเฉพาะสาขาที่เลือก (ไม่สนตัวกรอง "ชนิด" เหมือนแท็บสาขาของฉัน ไม่งั้นการ์ดอีกใบจะเป็น 0)
+            {
+                let totalValue = 0, totalPieces = 0;
+                const byGroup = { device: { pieces: 0, value: 0 }, accessory: { pieces: 0, value: 0 } };
+                allRows.filter(r => (branchFilter === 'ALL' || r.branch === branchFilter) && matchesAdv(r.p, r.qty, 'globalstock', true)).forEach(r => {
+                    const lineValue = r.qty * unitPrice(r.p, true);
+                    totalValue += lineValue;
+                    totalPieces += r.qty;
+                    const g = byGroup[kindOf(r.p)];
+                    g.pieces += r.qty;
+                    g.value += lineValue;
+                });
+                setMyStockValue(totalValue, totalPieces, byGroup, 0);
+            }
+            // ให้ dropdown เลือกสาขาตรงกับตัวกรองจริง (กรณีเปลี่ยนสาขาจากลิ้นชัก "กรอง")
+            const viewSel = document.getElementById('branch-view-select');
+            if (viewSel && viewSel.value !== 'mine') {
+                const want = branchFilter === 'ALL' ? 'all' : 'b:' + branchFilter;
+                if ([...viewSel.options].some(o => o.value === want)) viewSel.value = want;
             }
             const rows = allRows.filter(r => (branchFilter === 'ALL' || r.branch === branchFilter) && matchesAdv(r.p, r.qty, 'globalstock'))
                 .sort((a, b) => byName(a.p, b.p) || a.branch.localeCompare(b.branch, 'th'));
@@ -1065,9 +1135,9 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
             appendGrouped(frag, tbody, rows, (r) => kindOf(r.p), ({ p, qty, imeis, branch }) => {
                 const unit = (p.unit_id && p.unit_id.name) ? p.unit_id.name : 'ชิ้น';
                 return buildRow(
-                    idxCell() + nameCell(p) + codeCell(p)
+                    idxCell() + codeCell(p) + nameCell(p)
                     + `<td>${esc(branch)}</td>`
-                    + priceCell(p, true) + qtyCell(qty, unit),
+                    + qtyCell(qty, unit) + priceCell(p, true),
                     [p.name, p.product_code, branch, ...imeis].join(' '),
                     p, qty, { imeis, branch, useCost: true }
                 );
@@ -1078,6 +1148,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
             applySearch('globalstock');
         } catch (err) {
             console.error(err);
+            setMyStockValue(null);
             tbody.innerHTML = stateRow(tbody, 'โหลดข้อมูลไม่สำเร็จ กดรีเฟรชอีกครั้ง');
         }
     };

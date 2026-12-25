@@ -24,7 +24,9 @@
 
 /* Expanded (default) */
 #sidebar {
-    width: auto;
+    /* ความกว้างคงที่ ไม่ยืดหดตามชื่อเมนู (มือถือไม่ให้เกิน 85% ของจอ) — ตอน .collapsed ด้านล่างจะเหลือ 90px */
+    width: 280px;
+    max-width: 85vw;
     transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     overflow: hidden;
 }
@@ -5256,6 +5258,18 @@ html {
 #view-branch-inventory .bv-bar .bv-tools { flex: 0 1 580px; margin-left: auto; }
 #view-branch-inventory .bv-bar-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 #view-branch-inventory .bv-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 24px 12px; }
+#view-branch-inventory .bv-head-left { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; flex: none; }
+/* ตัวกรองแท็บ "สาขาของฉัน" อยู่แถวเดียวกับชื่อหน้า (เหมือนแดชบอร์ด) — ซ่อนเมื่อไม่ได้อยู่แท็บนั้น */
+#view-branch-inventory .bv-filterbar { flex: 1 1 480px; display: flex; justify-content: flex-end; }
+#view-branch-inventory .bv-filterbar .bv-tools { width: 100%; max-width: 640px; flex-wrap: wrap; }
+#view-branch-inventory .bv-filterbar .bv-search { flex: 1 1 160px; min-width: 160px; }
+#view-branch-inventory:has(#content-branch-mystock.hidden) .bv-filterbar:not(.bv-filterbar--global) { display: none; }
+#view-branch-inventory:has(#content-branch-globalstock.hidden) .bv-filterbar--global { display: none; }
+#view-branch-inventory .bv-head { align-items: center; }
+#view-branch-inventory .bv-monthsel, #view-branch-inventory .bv-branchsel { flex: none; }
+#view-branch-inventory .bv-branchsel select { min-width: 170px; }
+#content-branch-mystock > .bv-chips { padding: 0; margin-bottom: 4px; }
+#view-branch-inventory .bv-unit-col { text-align: left; padding-left: 4px; color: var(--bv-ink-66, inherit); width: 1%; }
 #view-branch-inventory .bv-chips:empty { display: none; }
 #view-branch-inventory .bv-chip { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 9999px; background: var(--color-field); color: var(--color-ink); font-size: 13px; cursor: pointer; }
 #view-branch-inventory .bv-chip i { font-size: 10px; }

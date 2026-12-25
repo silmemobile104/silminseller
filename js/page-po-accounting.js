@@ -958,6 +958,54 @@
         { value: 'มือ2', label: 'มือสอง' }
     ];
 
+    // ชนิดโมเดลของเครื่องมือสอง — value ตรงกับ PurchaseOrder.items.model_origin / Product.model_origin (ติดไปกับสินค้าตอนนำเข้าสต็อก)
+    const PO_MODEL_ORIGINS = [
+        { value: 'ไทย', label: 'โมเดลไทย' },
+        { value: 'นอก', label: 'โมเดลนอก' }
+    ];
+
+    // ===== วิธีจ่ายเงิน: ซื้อสด / เครดิต (7 · 15 · 30 วัน หรือกรอกเอง) =====
+    const PO_ACTIVE_CLS = ['ring-2', 'ring-accent-ink', 'text-accent-ink', 'apple-active-neutral'];
+    const setPoChipActive = (btn, on) => {
+        PO_ACTIVE_CLS.forEach(c => btn.classList.toggle(c, on));
+        btn.classList.toggle('text-body-muted', !on);
+        btn.setAttribute('aria-pressed', String(on));
+    };
+    const poLocalIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    // วาดปุ่ม/ช่องให้ตรงกับค่าจริงใน #po-payment-method และ #po-credit-days
+    const syncPoPaymentUI = () => {
+        const method = document.getElementById('po-payment-method')?.value === 'credit' ? 'credit' : 'cash';
+        const days = Number(document.getElementById('po-credit-days')?.value) || 0;
+        document.querySelectorAll('[data-pay-method]').forEach(b => setPoChipActive(b, b.dataset.payMethod === method));
+        document.getElementById('po-credit-wrap')?.classList.toggle('hidden', method !== 'credit');
+        document.querySelectorAll('[data-credit-days]').forEach(b => setPoChipActive(b, method === 'credit' && Number(b.dataset.creditDays) === days));
+    };
+    // เติม "กำหนดจ่ายวันที่" = วันนี้ + จำนวนวันเครดิต (ผู้ใช้แก้วันที่เองต่อได้)
+    const fillPoDueFromCredit = () => {
+        const days = Number(document.getElementById('po-credit-days')?.value);
+        const dueEl = document.getElementById('po-payment-due-date');
+        if (!dueEl || !Number.isInteger(days) || days < 1) return;
+        const d = new Date();
+        d.setDate(d.getDate() + days);
+        dueEl.value = poLocalIso(d);
+    };
+    // fillDue = false ตอนกางฟอร์มแก้ไข เพื่อไม่ทับวันที่กำหนดจ่ายเดิมของใบ
+    const setPoPayment = (method, days = 0, { fillDue = true } = {}) => {
+        const m = method === 'credit' ? 'credit' : 'cash';
+        const methodEl = document.getElementById('po-payment-method');
+        const daysEl = document.getElementById('po-credit-days');
+        if (methodEl) methodEl.value = m;
+        if (daysEl) daysEl.value = (m === 'credit' && days > 0) ? String(days) : '';
+        syncPoPaymentUI();
+        if (m === 'credit' && fillDue) fillPoDueFromCredit();
+    };
+    document.querySelectorAll('[data-pay-method]').forEach(b => b.addEventListener('click',
+        () => setPoPayment(b.dataset.payMethod, Number(document.getElementById('po-credit-days')?.value) || 0)));
+    document.querySelectorAll('[data-credit-days]').forEach(b => b.addEventListener('click',
+        () => setPoPayment('credit', Number(b.dataset.creditDays))));
+    document.getElementById('po-credit-days')?.addEventListener('input', () => { syncPoPaymentUI(); fillPoDueFromCredit(); });
+    syncPoPaymentUI();
+
     // ชื่อสินค้าของแถวมือถือ/แท็บเล็ต: เลือกหมวดหมู่ก่อน แล้วค่อยแสดงเฉพาะชื่อที่อยู่ในหมวดนั้น
     // ชื่อใน master data ผูกหมวดด้วย type_id — ชื่อที่ยังไม่ผูก (ไม่มี type_id) แสดงให้ทุกหมวด
     // ไม่งั้นชื่อที่เพิ่งเพิ่มใน master data จะเลือกไม่ได้เลยจนกว่าจะถูกผูกหมวด (ผูกให้เองตอนสร้างใบสั่งซื้อ)
@@ -1041,6 +1089,7 @@
                 <select name="po_item_color" class="hidden"><option value=""></option><option value="${PO_NO_COLOR}">ไม่ระบุสี</option>${colorSwatches.map(c => `<option value="${c}">${c}</option>`).join('')}</select>
                 <select name="po_item_capacity" class="hidden"><option value=""></option>${capacityChips.map(c => `<option value="${c}">${c}</option>`).join('')}</select>
                 <select name="po_item_condition" class="hidden">${PO_CONDITIONS.map(c => `<option value="${c.value}">${escHtml(c.label)}</option>`).join('')}</select>
+                <select name="po_item_origin" class="hidden"><option value=""></option>${PO_MODEL_ORIGINS.map(o => `<option value="${o.value}">${escHtml(o.label)}</option>`).join('')}</select>
                 <select name="po_item_unit" class="hidden"><option value=""></option>${unitChips.map(u => `<option value="${u}">${u}</option>`).join('')}</select>
                 <!-- แถวมือถือ/แท็บเล็ตบันทึก IMEI เสมอ จึงติ๊กไว้ตายตัว ไม่มีตัวเลือกให้ผู้ใช้กดแล้ว -->
                 <input type="checkbox" name="po_item_track_imei" class="hidden" id="track_imei_${id}" checked>
@@ -1112,6 +1161,14 @@
                     <label class="text-ink font-medium flex items-center gap-2 text-xs"><i class="fa-solid fa-box text-ink"></i> สภาพเครื่อง <span class="text-red-500">*</span></label>
                     <div class="flex gap-2 po-chip-group" data-target="po_item_condition">
                         ${PO_CONDITIONS.map(c => `<button type="button" class="elev-field px-4 py-2.5 rounded-xl bg-field text-body-muted text-sm hover:ring-1 hover:ring-accent-ink hover:text-ink transition-colors po-chip flex-1" data-value="${c.value}">${escHtml(c.label)}</button>`).join('')}
+                    </div>
+                </div>
+
+                <!-- ชนิดโมเดล — โผล่เฉพาะเมื่อเลือก "มือสอง" ต้องเลือกไทยหรือนอก (ติดไปกับสินค้าตอนนำเข้าสต็อก) -->
+                <div class="po-origin-wrap hidden space-y-2">
+                    <label class="text-ink font-medium flex items-center gap-2 text-xs"><i class="fa-solid fa-box text-ink"></i> ชนิดโมเดล <span class="text-red-500">*</span></label>
+                    <div class="flex gap-2 po-chip-group" data-target="po_item_origin">
+                        ${PO_MODEL_ORIGINS.map(o => `<button type="button" class="elev-field px-4 py-2.5 rounded-xl bg-field text-body-muted text-sm hover:ring-1 hover:ring-accent-ink hover:text-ink transition-colors po-chip flex-1" data-value="${o.value}">${escHtml(o.label)}</button>`).join('')}
                     </div>
                 </div>
 
@@ -1208,6 +1265,21 @@
 
         // สภาพเครื่องเริ่มต้น = มือหนึ่ง (ตอนกางฟอร์มแก้ไขจะถูกเขียนทับด้วยค่าของใบเดิม)
         row.querySelector('.po-chip-group[data-target="po_item_condition"] .po-chip')?.click();
+
+        // ชนิดโมเดลไทย/นอก: โชว์เฉพาะตอนเลือกมือสอง — กลับเป็นมือหนึ่งแล้วล้างค่าที่เลือกไว้
+        const condSelect = row.querySelector('[name="po_item_condition"]');
+        const originSelect = row.querySelector('[name="po_item_origin"]');
+        const originWrap = row.querySelector('.po-origin-wrap');
+        const syncOriginUI = () => {
+            const isUsed = condSelect.value === 'มือ2';
+            originWrap.classList.toggle('hidden', !isUsed);
+            if (!isUsed) {
+                originSelect.value = '';
+                originWrap.querySelectorAll('.po-chip').forEach(c => setPoChipActive(c, false));
+            }
+        };
+        condSelect.addEventListener('change', syncOriginUI);
+        syncOriginUI();
 
         // --- End of inline logic ---
 
@@ -1347,6 +1419,14 @@
                 return highlightPoInvalid(branchEl, branchEl, 'กรุณาเลือกสาขาปลายทาง', true);
             }
 
+            // วิธีจ่ายเงิน: เครดิตต้องระบุจำนวนวัน
+            const payMethod = document.getElementById('po-payment-method')?.value === 'credit' ? 'credit' : 'cash';
+            const creditDaysEl = document.getElementById('po-credit-days');
+            const creditDays = Number(creditDaysEl?.value);
+            if (payMethod === 'credit' && (!Number.isInteger(creditDays) || creditDays < 1 || creditDays > 365)) {
+                return highlightPoInvalid(creditDaysEl, creditDaysEl, 'กรุณาระบุจำนวนวันเครดิต (1-365 วัน)', false);
+            }
+
             const rows = document.querySelectorAll('.po-item-row');
 
             if (rows.length === 0) {
@@ -1396,6 +1476,14 @@
                     return highlightPoInvalid(unitContainer, unitEl, 'กรุณาเลือกหน่วยนับ', true);
                 }
 
+                // เครื่องมือสองต้องบอกว่าเป็นโมเดลไทยหรือโมเดลนอก
+                if (!isAccessory && row.querySelector('[name="po_item_condition"]')?.value === 'มือ2') {
+                    const originEl = row.querySelector('[name="po_item_origin"]');
+                    if (!originEl.value) {
+                        return highlightPoInvalid(row.querySelector('.po-chip-group[data-target="po_item_origin"]'), originEl, 'เครื่องมือสองต้องเลือกโมเดลไทยหรือโมเดลนอก', true);
+                    }
+                }
+
                 const codeEl = row.querySelector('[name="po_item_code"]');
                 let product_code = codeEl.value.trim();
                 if (!product_code) {
@@ -1418,6 +1506,7 @@
                     color: (isAccessory || colorEl.value === PO_NO_COLOR) ? '' : colorEl.value,
                     capacity: isAccessory ? '' : row.querySelector('[name="po_item_capacity"]').value,
                     condition: isAccessory ? '' : (row.querySelector('[name="po_item_condition"]')?.value || 'มือ1'),
+                    model_origin: isAccessory ? '' : (row.querySelector('[name="po_item_origin"]')?.value || ''),
                     unit: unitEl.value,
                     ordered_qty: Number(qtyEl.value),
                     cost_price: Number(costEl.value),
@@ -1450,6 +1539,10 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         supplier_name, branch_id, items, claim_ids,
+                        // ซื้อสด/เครดิต (credit_days มีค่าเฉพาะเครดิต) และหมายเหตุของใบ
+                        payment_method: payMethod,
+                        credit_days: payMethod === 'credit' ? creditDays : 0,
+                        remark: document.getElementById('po-remark')?.value || '',
                         // ว่าง = ไม่กำหนดวันจ่าย — ส่งไปเสมอ เพื่อให้ตอนแก้ไขลบวันที่ทิ้งได้ด้วย
                         payment_due_date: document.getElementById('po-payment-due-date')?.value || '',
                         // วันที่คาดว่าจะได้รับ — สาขาที่ขอเบิกจะเห็นว่ากำลังสั่งซื้อและคาดว่าจะได้รับวันไหน
@@ -1563,6 +1656,10 @@
         if (dueEl) dueEl.value = po.payment_due_date ? String(po.payment_due_date).slice(0, 10) : '';
         const arrivalEl = document.getElementById('po-expected-arrival');
         if (arrivalEl) arrivalEl.value = po.expected_arrival ? String(po.expected_arrival).slice(0, 10) : '';
+        // วิธีจ่ายเงิน/หมายเหตุ — ใบเก่าไม่มีค่า = ซื้อสด · ไม่เติมกำหนดจ่ายใหม่ทับวันเดิม
+        setPoPayment(po.payment_method === 'credit' ? 'credit' : 'cash', Number(po.credit_days) || 0, { fillDue: false });
+        const remarkEl = document.getElementById('po-remark');
+        if (remarkEl) remarkEl.value = po.remark || '';
 
         // Clear items container
         const container = document.getElementById('po-items-container');
@@ -1593,7 +1690,11 @@
                 row.querySelector('[name="po_item_category"]')?.dispatchEvent(new CustomEvent('change', { detail: { keepName: true } }));
                 setPoRowValue(row, 'po_item_color', item.color || '');
                 setPoRowValue(row, 'po_item_capacity', item.capacity || '');
-                if (kind === 'device') setPoRowValue(row, 'po_item_condition', item.condition === 'มือ2' ? 'มือ2' : 'มือ1');
+                if (kind === 'device') {
+                    setPoRowValue(row, 'po_item_condition', item.condition === 'มือ2' ? 'มือ2' : 'มือ1');
+                    row.querySelector('[name="po_item_condition"]')?.dispatchEvent(new Event('change')); // โชว์/ซ่อนช่องชนิดโมเดลตามสภาพ
+                    setPoRowValue(row, 'po_item_origin', item.model_origin || '');
+                }
                 // เขียนทับหน่วยนับเฉพาะตอนใบเดิมมีค่าจริง — ใบที่สร้างก่อนแก้บั๊ก "unit หายตอนสร้าง"
                 // จะไม่มีหน่วยเก็บไว้ ปล่อยให้ใช้ค่าเริ่มต้นตามชนิดของแถวแทนการโชว์ว่างเปล่า
                 if (item.unit) setPoRowValue(row, 'po_item_unit', item.unit);
@@ -1641,6 +1742,7 @@
         if (cancelEditBtn) cancelEditBtn.classList.add('hidden');
 
         document.getElementById('form-create-po').reset();
+        syncPoPaymentUI(); // reset() คืนค่าเป็นซื้อสด แต่ปุ่ม/ช่องเครดิตต้องวาดใหม่เอง
         renderPoBranchPending(); // reset() ไม่ยิง change — เก็บป้ายคำขอของสาขาเดิมออก
         document.getElementById('po-items-container').innerHTML = '';
         refreshPoClaimDiscounts(''); // form.reset() ไม่ยิง change — ล้างส่วนลดเคลมที่กดใช้ค้างไว้เอง
@@ -5074,6 +5176,7 @@
                     <td class="${ARR_TD}">
                         <p class="font-semibold">${rcEsc(item.product_name)}</p>
                         ${item.color ? `<p class="text-xs text-body-muted mt-0.5">${rcEsc(item.color)}</p>` : ''}
+                        ${rcCondModelTag(item)}
                     </td>
                     <td class="${ARR_TD} font-medium">${rcEsc(item.capacity || '-')}</td>
                     <td class="${ARR_TD}">
@@ -5506,6 +5609,29 @@
             title="${rcEsc(colorName)}" aria-label="สี ${rcEsc(colorName)}" role="img"></span>`;
     };
     // จุดสี 16px หน้าชื่อสินค้า (DESIGN.md ข้อ 11.14) — วงแหวนบางกันสีดำกลืนพื้น
+    // คอลัมน์ "สภาพ / โมเดล" ในตารางตรวจรับ: ป้ายสภาพ + ป้ายชนิดโมเดล (เหลืองเด่น) — มือสองที่ไม่เคยระบุโมเดลขึ้นป้ายเตือนสีส้ม
+    const rcCondModelBadges = (item) => {
+        const isUsed = item.condition === 'มือ2';
+        const pill = 'inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold';
+        const cond = `<span class="${pill} bg-field text-ink">${isUsed ? 'มือสอง' : 'มือหนึ่ง'}</span>`;
+        if (!isUsed) return cond;
+        const model = item.model_origin
+            ? `<span class="${pill} bg-primary text-on-primary">โมเดล${rcEsc(item.model_origin)}</span>`
+            : `<span class="${pill} bg-field text-amber-500">ยังไม่ระบุโมเดล</span>`;
+        return `<div class="flex flex-wrap items-center gap-1.5">${cond}${model}</div>`;
+    };
+
+    // ป้าย "สภาพ · ชนิดโมเดล" ใต้ชื่อสินค้าในหน้าตรวจรับ — มือสองต้องเห็นว่าเป็นโมเดลไทยหรือนอก
+    // ใบเก่าที่เป็นมือสองแต่ไม่เคยระบุโมเดล จะขึ้นเตือนว่ายังไม่ระบุ (ใบใหม่บังคับเลือกตั้งแต่สร้างใบ)
+    const rcCondModelTag = (item, extraCls = '') => {
+        if (item.item_kind === 'accessory') return '';
+        const isUsed = item.condition === 'มือ2';
+        const cond = isUsed ? 'มือสอง' : 'มือหนึ่ง';
+        const model = isUsed ? (item.model_origin ? `โมเดล${item.model_origin}` : 'ยังไม่ระบุโมเดล') : '';
+        const warn = isUsed && !item.model_origin;
+        return `<p class="text-xs mt-1 ${extraCls} ${warn ? 'text-amber-500' : 'text-body-muted'}">${rcEsc([cond, model].filter(Boolean).join(' · '))}</p>`;
+    };
+
     const rcDot16 = (colorName) => colorName
         ? `<span class="w-4 h-4 rounded-full shrink-0 ring-1 ring-line" style="background-color:${rcColorHex(colorName)};" title="${rcEsc(colorName)}" aria-hidden="true"></span>`
         : '';
@@ -5732,7 +5858,7 @@
         if (imeiItems.length) {
             container.insertAdjacentHTML('beforeend', rcTableCard('รายการเครื่อง',
                 `${imeiItems.length} รุ่น`, 'rc-sec-dev-count',
-                [['ชื่อสินค้า'], ['ความจุ'], ['IMEI ที่สแกน'], ['สแกนแล้ว', 'text-center'],
+                [['ชื่อสินค้า'], ['สภาพ / โมเดล'], ['ความจุ'], ['IMEI ที่สแกน'], ['สแกนแล้ว', 'text-center'],
                     ['ราคาต้นทุนต่อชิ้น', 'text-right'], ['ราคาขายต่อชิ้น <span class="text-red-500">*</span>', 'text-right'], ['ราคาขายรวม', 'text-right']],
                 'rc-imei-body'));
             const tbody = container.querySelector('#rc-imei-body');
@@ -5752,6 +5878,7 @@
                         <p class="font-medium flex items-center gap-2">${rcDot16(item.color)}<span>${rcEsc(item.product_name)}</span></p>
                         ${item.color ? `<p class="text-xs text-body-muted mt-1 pl-6">${rcEsc(item.color)}</p>` : ''}
                     </td>
+                    <td class="${RC_TD}">${rcCondModelBadges(item)}</td>
                     <td class="${RC_TD}">${rcEsc(item.capacity || '-')}</td>
                     <td class="${RC_TD}">
                         <div class="rc-imei-list">${savedImeis.map(rcImeiLine).join('')}</div>

@@ -2,94 +2,147 @@
     <!-- iOS เรียบ + bento · สไตล์ทั้งหมดอยู่ใน style.css บล็อก .bv-* -->
     <div class="bv-screen">
     <div class="bv-head">
+        <!-- ชื่อหน้า + เมนูเลือกสาขา ชิดซ้าย ส่วนตัวกรองอยู่ขวา -->
+        <div class="bv-head-left">
         <h3 class="bv-title">สต็อกสาขา</h3>
-        <div role="group" aria-label="เลือกมุมมองสต็อก" class="bv-seg bv-seg--main">
-            <button id="tab-branch-mystock" type="button" aria-pressed="true">สาขาของฉัน</button>
-            <button id="tab-branch-globalstock" type="button" aria-pressed="false">สาขาอื่น</button>
-            <button id="tab-branch-dashboard" type="button" aria-pressed="false">แดชบอร์ด</button>
+        <!-- เลือกสาขา: สาขาของฉัน / ทุกสาขา / รายสาขา (เติมตัวเลือกสาขาจาก masterDataCache ใน initBranchInventory) -->
+        <div class="bv-branchsel">
+            <label for="branch-view-select" class="sr-only">เลือกสาขา</label>
+            <select id="branch-view-select"
+                class="page-filter-control elev-card bg-transparent rounded-[10px] cursor-pointer text-sm px-3 py-2 text-ink focus:outline-none focus:ring-1 focus:ring-accent-ink [&>option]:bg-panel [&>option:checked]:bg-primary [&>option:checked]:text-on-primary">
+                <option value="mine">สาขาของฉัน</option>
+                <option value="all">ทุกสาขา</option>
+            </select>
+        </div>
+        <!-- กรองตามเดือนที่สินค้าถูกสร้างเข้าระบบ (createdAt) — ใช้กับทั้งตารางและการ์ดสรุป ค่าว่าง = ทุกเดือน -->
+        <div class="bv-monthsel">
+            <label for="branch-month-filter" class="sr-only">กรองตามเดือน</label>
+            <select id="branch-month-filter" title="กรองตามเดือน"
+                class="page-filter-control elev-card bg-transparent rounded-[10px] cursor-pointer text-sm px-3 py-2 text-ink focus:outline-none focus:ring-1 focus:ring-accent-ink [&>option]:bg-panel [&>option:checked]:bg-primary [&>option:checked]:text-on-primary">
+                <option value="">ทุกเดือน</option><!-- ตัวเลือกเดือน (ไทย พ.ศ.) เติมจาก initBranchInventory ค่าเริ่มต้น = เดือนปัจจุบัน -->
+            </select>
+        </div>
+        </div>
+        <!-- ตัวกรองของแท็บ "สาขาของฉัน" อยู่บรรทัดเดียวกับชื่อหน้า เหมือนหน้าแดชบอร์ด (ซ่อนเองเมื่ออยู่แท็บอื่น ดู CSS .bv-filterbar) -->
+        <div class="bv-filterbar">
+            <div class="bv-tools">
+                <div class="bv-search">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="text" id="search-branch-mystock" placeholder="ชื่อ รหัส หรือ IMEI" autocomplete="off" aria-label="ค้นหาสินค้าในสาขาของฉัน ด้วยชื่อ รหัสสินค้า หรือ IMEI">
+                </div>
+                <!-- ค่ากรองจริงเก็บใน select ที่ซ่อน เลือกผ่านลิ้นชัก "กรอง" -->
+                <div class="hidden">
+                <select id="filter-branch-mystock-type" aria-label="กรองตามประเภทสินค้า">
+                    <option value="ALL">ประเภท: ทั้งหมด</option>
+                </select>
+                <select id="filter-branch-mystock-condition" aria-label="กรองตามสภาพเครื่อง">
+                    <option value="ALL">สภาพ: ทั้งหมด</option>
+                    <option value="มือ1">สภาพ: มือ 1</option>
+                    <option value="มือ2">สภาพ: มือ 2</option>
+                </select>
+                </div>
+                <!-- เมนูกรองตามชนิด — ค่าเดียวกับ "ชนิดสินค้า" ในลิ้นชัก (data-kind ว่าง = ทั้งหมด) -->
+                <div class="bv-export">
+                    <button id="btn-kind-mystock" type="button" class="bv-pill" aria-haspopup="true" aria-expanded="false" aria-label="กรองตามชนิดสินค้า">
+                        <span id="btn-kind-text-mystock">ทั้งหมด</span> <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                    </button>
+                    <div id="seg-branch-mystock-kind" class="bv-menu hidden" role="group" aria-label="กรองตามชนิดสินค้า">
+                        <button type="button" data-kind="" aria-pressed="true">ทั้งหมด</button>
+                        <button type="button" data-kind="device" aria-pressed="false">เครื่อง</button>
+                        <button type="button" data-kind="accessory" aria-pressed="false">อุปกรณ์เสริม</button>
+                    </div>
+                </div>
+                <button id="btn-branch-adv-mystock" type="button" class="bv-pill" data-adv-open="mystock">
+                    <i class="bi bi-funnel" aria-hidden="true"></i><span id="btn-branch-adv-text-mystock">กรอง</span>
+                </button>
+                <div class="bv-export" data-export-wrap="mystock">
+                    <button id="btn-export-mystock" type="button" class="bv-pill" aria-haspopup="true" aria-expanded="false">
+                        ส่งออก <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                    </button>
+                    <div id="menu-export-mystock" class="bv-menu hidden">
+                        <button type="button" data-export="mystock:xlsx">Excel (.xlsx)</button>
+                        <button type="button" data-export="mystock:pdf">PDF</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- ตัวกรองของมุมมอง "ทุกสาขา/รายสาขา" — อยู่ตำแหน่งเดียวกับของสาขาของฉัน ไม่ย้ายลงไปในการ์ด (สลับโชว์ด้วย CSS) -->
+        <div class="bv-filterbar bv-filterbar--global">
+        <div class="bv-tools">
+            <div class="bv-search">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <input type="text" id="search-branch-globalstock" placeholder="ชื่อ สาขา รหัส หรือ IMEI" autocomplete="off" aria-label="ค้นหาสินค้าทุกสาขา ด้วยชื่อสินค้า ชื่อสาขา รหัสสินค้า หรือ IMEI">
+            </div>
+            <!-- ค่ากรองจริงเก็บใน select ที่ซ่อน เลือกผ่านลิ้นชัก "กรอง" -->
+            <div class="hidden">
+            <select id="filter-branch-globalstock-branch" aria-label="กรองตามที่จัดเก็บ (สาขา)">
+                <option value="ALL">ที่จัดเก็บ: ทั้งหมด</option>
+            </select>
+            <select id="filter-branch-globalstock-type" aria-label="กรองตามประเภทสินค้า">
+                <option value="ALL">ประเภท: ทั้งหมด</option>
+            </select>
+            <select id="filter-branch-globalstock-condition" aria-label="กรองตามสภาพเครื่อง">
+                <option value="ALL">สภาพ: ทั้งหมด</option>
+                <option value="มือ1">สภาพ: มือ 1</option>
+                <option value="มือ2">สภาพ: มือ 2</option>
+            </select>
+            </div>
+            <button id="btn-branch-adv-globalstock" type="button" class="bv-pill" data-adv-open="globalstock">
+                <i class="bi bi-funnel" aria-hidden="true"></i><span id="btn-branch-adv-text-globalstock">กรอง</span>
+            </button>
+            <div class="bv-export" data-export-wrap="globalstock">
+                <button id="btn-export-globalstock" type="button" class="bv-pill" aria-haspopup="true" aria-expanded="false">
+                    ส่งออก <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                </button>
+                <div id="menu-export-globalstock" class="bv-menu hidden">
+                    <button type="button" data-export="globalstock:xlsx">Excel (.xlsx)</button>
+                    <button type="button" data-export="globalstock:pdf">PDF</button>
+                </div>
+            </div>
+        </div>
+        </div>
+    </div>
+
+    <!-- การ์ดสรุป: ใช้ร่วมทุกมุมมองสาขา แสดงตัวเลขของสาขาที่เลือก (เขียนจาก setMyStockValue ทั้งแท็บสาขาของฉันและทุกสาขา) -->
+    <div class="bv-grid">
+        <div class="bv-card bv-kpi bv-s14 bv-kpi--lead">
+            <div class="bv-kpi-top"><h4>มูลค่าต้นทุน</h4><span class="bv-ico"><i class="bi bi-cash-stack" aria-hidden="true"></i></span></div>
+            <p class="bv-value"><span id="value-branch-mystock">-</span></p>
+            <p class="bv-foot" id="value-branch-mystock-sub">&nbsp;</p>
+        </div>
+        <div class="bv-card bv-kpi bv-s8">
+            <div class="bv-kpi-top"><h4>เครื่อง</h4><span class="bv-ico"><i class="fa-solid fa-mobile-screen" aria-hidden="true"></i></span></div>
+            <p class="bv-value"><span id="value-branch-mystock-device">-</span><span class="bv-unit">เครื่อง</span></p>
+            <p class="bv-foot" id="value-branch-mystock-device-sub">&nbsp;</p>
+        </div>
+        <div class="bv-card bv-kpi bv-s8">
+            <div class="bv-kpi-top"><h4>อุปกรณ์เสริม</h4><span class="bv-ico"><i class="bi bi-box-seam" aria-hidden="true"></i></span></div>
+            <p class="bv-value"><span id="value-branch-mystock-accessory">-</span><span class="bv-unit">ชิ้น</span></p>
+            <p class="bv-foot" id="value-branch-mystock-accessory-sub">&nbsp;</p>
         </div>
     </div>
 
     <!-- แท็บ 1: สาขาของฉัน — ตัวเลขเขียนจาก setMyStockValue -->
     <div id="content-branch-mystock" class="bv-tab">
-        <div class="bv-grid">
-            <div class="bv-card bv-kpi bv-s14 bv-kpi--lead">
-                <div class="bv-kpi-top"><h4>มูลค่าต้นทุน</h4><span class="bv-ico"><i class="bi bi-cash-stack" aria-hidden="true"></i></span></div>
-                <p class="bv-value"><span id="value-branch-mystock">-</span></p>
-                <p class="bv-foot" id="value-branch-mystock-sub">&nbsp;</p>
-            </div>
-            <div class="bv-card bv-kpi bv-s8">
-                <div class="bv-kpi-top"><h4>เครื่อง</h4><span class="bv-ico"><i class="fa-solid fa-mobile-screen" aria-hidden="true"></i></span></div>
-                <p class="bv-value"><span id="value-branch-mystock-device">-</span><span class="bv-unit">เครื่อง</span></p>
-                <p class="bv-foot" id="value-branch-mystock-device-sub">&nbsp;</p>
-            </div>
-            <div class="bv-card bv-kpi bv-s8">
-                <div class="bv-kpi-top"><h4>อุปกรณ์เสริม</h4><span class="bv-ico"><i class="bi bi-box-seam" aria-hidden="true"></i></span></div>
-                <p class="bv-value"><span id="value-branch-mystock-accessory">-</span><span class="bv-unit">ชิ้น</span></p>
-                <p class="bv-foot" id="value-branch-mystock-accessory-sub">&nbsp;</p>
-            </div>
-        </div>
+        <div id="chips-branch-mystock" class="bv-chips"></div>
         <div class="bv-card bv-listcard">
             <div class="bv-bar">
                 <div class="bv-bar-title">
                     <h4 id="title-branch-mystock">สินค้าในสาขา</h4>
                     <span id="summary-branch-mystock" class="bv-sub"></span>
                 </div>
-                <div class="bv-tools">
-                    <div class="bv-search">
-                        <i class="bi bi-search" aria-hidden="true"></i>
-                        <input type="text" id="search-branch-mystock" placeholder="ชื่อ รหัส หรือ IMEI" autocomplete="off" aria-label="ค้นหาสินค้าในสาขาของฉัน ด้วยชื่อ รหัสสินค้า หรือ IMEI">
-                    </div>
-                    <!-- ค่ากรองจริงเก็บใน select ที่ซ่อน เลือกผ่านลิ้นชัก "กรอง" -->
-                    <div class="hidden">
-                    <select id="filter-branch-mystock-type" aria-label="กรองตามประเภทสินค้า">
-                        <option value="ALL">ประเภท: ทั้งหมด</option>
-                    </select>
-                    <select id="filter-branch-mystock-condition" aria-label="กรองตามสภาพเครื่อง">
-                        <option value="ALL">สภาพ: ทั้งหมด</option>
-                        <option value="มือ1">สภาพ: มือ 1</option>
-                        <option value="มือ2">สภาพ: มือ 2</option>
-                    </select>
-                    </div>
-                    <!-- เมนูกรองตามชนิด — ค่าเดียวกับ "ชนิดสินค้า" ในลิ้นชัก (data-kind ว่าง = ทั้งหมด) -->
-                    <div class="bv-export">
-                        <button id="btn-kind-mystock" type="button" class="bv-pill" aria-haspopup="true" aria-expanded="false" aria-label="กรองตามชนิดสินค้า">
-                            <span id="btn-kind-text-mystock">ทั้งหมด</span> <i class="bi bi-chevron-down" aria-hidden="true"></i>
-                        </button>
-                        <div id="seg-branch-mystock-kind" class="bv-menu hidden" role="group" aria-label="กรองตามชนิดสินค้า">
-                            <button type="button" data-kind="" aria-pressed="true">ทั้งหมด</button>
-                            <button type="button" data-kind="device" aria-pressed="false">เครื่อง</button>
-                            <button type="button" data-kind="accessory" aria-pressed="false">อุปกรณ์เสริม</button>
-                        </div>
-                    </div>
-                    <button id="btn-branch-adv-mystock" type="button" class="bv-pill" data-adv-open="mystock">
-                        <i class="bi bi-funnel" aria-hidden="true"></i><span id="btn-branch-adv-text-mystock">กรอง</span>
-                    </button>
-                    <div class="bv-export" data-export-wrap="mystock">
-                        <button id="btn-export-mystock" type="button" class="bv-pill" aria-haspopup="true" aria-expanded="false">
-                            ส่งออก <i class="bi bi-chevron-down" aria-hidden="true"></i>
-                        </button>
-                        <div id="menu-export-mystock" class="bv-menu hidden">
-                            <button type="button" data-export="mystock:xlsx">Excel (.xlsx)</button>
-                            <button type="button" data-export="mystock:pdf">PDF</button>
-                        </div>
-                    </div>
-                    <button id="btn-refresh-mystock" type="button" class="bv-round" title="รีเฟรช" aria-label="รีเฟรช"><i class="bi bi-arrow-repeat" aria-hidden="true"></i></button>
-                </div>
             </div>
-            <div id="chips-branch-mystock" class="bv-chips"></div>
             <div class="bv-scroll bv-scroll--table" tabindex="0" role="region" aria-label="สินค้าในสาขา">
                 <table class="bv-table">
                     <thead>
                         <tr>
                             <th class="bv-idx">ลำดับ</th>
+                            <th data-sort="code"><button type="button">รหัส / IMEI <span class="sort-arrow"></span></button></th>
                             <th data-sort="name"><button type="button">สินค้า <span class="sort-arrow"></span></button></th>
                             <th class="bv-spec">ความจุ</th>
                             <th class="bv-spec">สี</th>
                             <th class="bv-spec">สภาพ</th>
-                            <th data-sort="code"><button type="button">รหัส / IMEI <span class="sort-arrow"></span></button></th>
-                            <th data-sort="price" class="bv-r"><button type="button">ราคาต้นทุน <span class="sort-arrow"></span></button></th>
-                            <th data-sort="qty" class="bv-r"><button type="button">คงเหลือ <span class="sort-arrow"></span></button></th>
+                            <th data-sort="qty" class="bv-r"><button type="button">คงเหลือ <span class="sort-arrow"></span></button></th><th class="bv-unit-col">หน่วยนับ</th><th data-sort="price" class="bv-r"><button type="button">ราคาต้นทุน <span class="sort-arrow"></span></button></th>
                         </tr>
                     </thead>
                     <tbody id="table-body-branch-mystock"><!-- แถวสร้างจาก js/page-branch-inventory.js --></tbody>
@@ -106,39 +159,6 @@
                     <h4 id="title-branch-globalstock">สินค้าทุกสาขา</h4>
                     <span id="summary-branch-globalstock" class="bv-sub"></span>
                 </div>
-                <div class="bv-tools">
-                    <div class="bv-search">
-                        <i class="bi bi-search" aria-hidden="true"></i>
-                        <input type="text" id="search-branch-globalstock" placeholder="ชื่อ สาขา รหัส หรือ IMEI" autocomplete="off" aria-label="ค้นหาสินค้าทุกสาขา ด้วยชื่อสินค้า ชื่อสาขา รหัสสินค้า หรือ IMEI">
-                    </div>
-                    <!-- ค่ากรองจริงเก็บใน select ที่ซ่อน เลือกผ่านลิ้นชัก "กรอง" -->
-                    <div class="hidden">
-                    <select id="filter-branch-globalstock-branch" aria-label="กรองตามที่จัดเก็บ (สาขา)">
-                        <option value="ALL">ที่จัดเก็บ: ทั้งหมด</option>
-                    </select>
-                    <select id="filter-branch-globalstock-type" aria-label="กรองตามประเภทสินค้า">
-                        <option value="ALL">ประเภท: ทั้งหมด</option>
-                    </select>
-                    <select id="filter-branch-globalstock-condition" aria-label="กรองตามสภาพเครื่อง">
-                        <option value="ALL">สภาพ: ทั้งหมด</option>
-                        <option value="มือ1">สภาพ: มือ 1</option>
-                        <option value="มือ2">สภาพ: มือ 2</option>
-                    </select>
-                    </div>
-                    <button id="btn-branch-adv-globalstock" type="button" class="bv-pill" data-adv-open="globalstock">
-                        <i class="bi bi-funnel" aria-hidden="true"></i><span id="btn-branch-adv-text-globalstock">กรอง</span>
-                    </button>
-                    <div class="bv-export" data-export-wrap="globalstock">
-                        <button id="btn-export-globalstock" type="button" class="bv-pill" aria-haspopup="true" aria-expanded="false">
-                            ส่งออก <i class="bi bi-chevron-down" aria-hidden="true"></i>
-                        </button>
-                        <div id="menu-export-globalstock" class="bv-menu hidden">
-                            <button type="button" data-export="globalstock:xlsx">Excel (.xlsx)</button>
-                            <button type="button" data-export="globalstock:pdf">PDF</button>
-                        </div>
-                    </div>
-                    <button id="btn-refresh-globalstock" type="button" class="bv-round" title="รีเฟรช" aria-label="รีเฟรช"><i class="bi bi-arrow-repeat" aria-hidden="true"></i></button>
-                </div>
             </div>
             <div id="chips-branch-globalstock" class="bv-chips"></div>
             <div class="bv-scroll bv-scroll--table" tabindex="0" role="region" aria-label="สินค้าทุกสาขา">
@@ -146,14 +166,13 @@
                     <thead>
                         <tr>
                             <th class="bv-idx">ลำดับ</th>
+                            <th data-sort="code"><button type="button">รหัส / IMEI <span class="sort-arrow"></span></button></th>
                             <th data-sort="name"><button type="button">สินค้า <span class="sort-arrow"></span></button></th>
                             <th class="bv-spec">ความจุ</th>
                             <th class="bv-spec">สี</th>
                             <th class="bv-spec">สภาพ</th>
-                            <th data-sort="code"><button type="button">รหัส / IMEI <span class="sort-arrow"></span></button></th>
                             <th>สาขา</th>
-                            <th data-sort="price" class="bv-r"><button type="button">ราคาต้นทุน <span class="sort-arrow"></span></button></th>
-                            <th data-sort="qty" class="bv-r"><button type="button">คงเหลือ <span class="sort-arrow"></span></button></th>
+                            <th data-sort="qty" class="bv-r"><button type="button">คงเหลือ <span class="sort-arrow"></span></button></th><th class="bv-unit-col">หน่วยนับ</th><th data-sort="price" class="bv-r"><button type="button">ราคาต้นทุน <span class="sort-arrow"></span></button></th>
                         </tr>
                     </thead>
                     <tbody id="table-body-branch-globalstock"><!-- แถวสร้างจาก js/page-branch-inventory.js --></tbody>
