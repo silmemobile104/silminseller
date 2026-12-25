@@ -929,7 +929,7 @@ function buildItemView({ accounts, result, unlinked, totalsByItem, directByAccou
         const accs = [...linkedIds.map(id => accInfo(id, false)), ...directAccounts.filter(id => !linkedIds.includes(id)).map(id => accInfo(id, true))]
             .sort((x, y) => String(x.account_code).localeCompare(String(y.account_code), undefined, { numeric: true }));
         return {
-            key, name: def.name, group: def.group, description: def.description, default_flow: def.flow,
+            key, name: def.name, group: def.group, description: def.description, result: def.result || '', default_flow: def.flow,
             in: total.in, out: total.out, receivable: total.receivable, payable: total.payable,
             count: linkedCount + directCount, status, accounts: accs, _linked: linked
         };

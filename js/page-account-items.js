@@ -152,7 +152,8 @@
                     : '<span class="text-xs text-ink/50">—</span>';
                 const isOpen = _open.has(i.key);
                 const descId = 'acct-item-desc-' + String(i.key).replace(/[^a-zA-Z0-9_-]/g, '_');
-                const hasDesc = !!(i.description && String(i.description).trim());
+                const hasResult = !!(i.result && String(i.result).trim());
+                const hasDesc = !!(i.description && String(i.description).trim()) || hasResult;
                 return `<div class="aci-row px-4 py-3.5 hover:bg-panel/50 transition-colors" style="--aci-cols:${cols}">
                     <div class="aci-name min-w-0">
                         <div class="flex items-start gap-2">
@@ -160,7 +161,7 @@
                             ${hasDesc ? `<button type="button" data-item-help="${escapeHtml(i.key)}" aria-expanded="${isOpen}" aria-controls="${descId}" aria-label="ดูคำอธิบายของ ${escapeHtml(i.name)}" title="ดูคำอธิบาย"
                                 class="shrink-0 mt-0.5 w-5 h-5 rounded-full border border-hairline text-xs leading-none font-bold flex items-center justify-center cursor-pointer transition-colors active:scale-95 ${isOpen ? 'bg-primary text-on-primary border-transparent' : 'text-ink/70 hover:text-ink hover:bg-panel'}">?</button>` : ''}
                         </div>
-                        ${hasDesc ? `<div id="${descId}" class="${isOpen ? '' : 'hidden'} text-sm text-body-muted mt-1.5">${escapeHtml(i.description)}</div>` : ''}
+                        ${hasDesc ? `<div id="${descId}" class="${isOpen ? '' : 'hidden'} text-sm text-body-muted mt-1.5">${escapeHtml(i.description || '')}${hasResult ? `<p class="mt-1 text-ink"><span class="font-semibold">ผลลัพธ์:</span> ${escapeHtml(i.result)}</p>` : ''}</div>` : ''}
                     </div>
                     ${numCell('เข้า', i.in, 'text-state-ok')}
                     ${numCell('ออก', i.out, 'text-state-danger')}
