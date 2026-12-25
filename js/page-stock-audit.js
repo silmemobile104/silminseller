@@ -857,183 +857,218 @@
     // _reviewSessionsViewMode / _reviewItemsViewMode / _reviewSessionsCache ประกาศไว้ต้นไฟล์แล้ว (ดูคอมเมนต์ตรงนั้น)
 
     const REVIEW_SESSIONS_COLS = 5; // ตาราง "รอบการตรวจนับ" — วันที่/สาขา, ผู้เปิดรอบ, ความคืบหน้า, สถานะ, จัดการ
-    const REVIEW_ITEMS_COLS = 5;    // ตารายการที่สแกนในรอบที่เลือก — รูปกล่อง, IMEI, สินค้า/ผู้สแกน, สถานะ, จัดการ
+    const REVIEW_ITEMS_COLS = 5;    // ตารายการที่สแกนในรอบที่เลือก — รูปกล่อง, สินค้า/IMEI, ผู้สแกน, สถานะ, จัดการ
 
-    // สถานะ "รอบ" กับสถานะ "รายการสแกนแต่ละชิ้น" คนละชุดกัน แต่ใช้โทน ok/fail/working/muted ร่วมกัน
-    // (ดู STATUS_TONE ด้านบน — เป็นโทนเดียวที่ทั้งไฟล์นี้และ DESIGN.md ข้อ 11.6 กำหนดไว้)
-    const SESSION_STATUS_TONE = {
-        'กำลังตรวจนับ': 'working',
-        'รอการอนุมัติ': 'working',
+    // ==========================================================================
+    // หน้า "ผลการตรวจนับ" — iOS เรียบ + bento (โครง HTML: views/stock-audit.html, สไตล์: style.css บล็อก "sar-")
+    // ==========================================================================
+
+    // โทนแคปซูลสถานะ (คลาสกลาง .st-pill ใน style.css): ok เขียว · warn เหลือง · danger แดง · muted เทา
+    // "รอการอนุมัติ" เป็นงานที่ผู้ตรวจต้องลงมือ จึงใช้เหลือง · "กำลังตรวจนับ" ยังอยู่ในมือสาขา จึงเป็นเทา
+    const SESSION_PILL = {
+        'กำลังตรวจนับ': 'muted',
+        'รอการอนุมัติ': 'warn',
         'อนุมัติแล้ว': 'ok',
         'ปิดโดยอัตโนมัติ': 'muted'
     };
-    const ITEM_STATUS_TONE = {
-        'รอตรวจสอบ': 'working',
+    const SESSION_PILL_LABEL = { 'ปิดโดยอัตโนมัติ': 'ปิดอัตโนมัติ' }; // ข้อความในแคปซูลไม่เกิน 2–3 คำ
+    const ITEM_PILL = {
+        'รอตรวจสอบ': 'warn',
         'ผ่าน': 'ok',
-        'ไม่ผ่าน': 'fail',
-        'ตรวจใหม่': 'working' // ยังไม่มีโทนที่ 5 ใน DESIGN.md — จัดเป็น "ยังไม่จบงาน" กลุ่มเดียวกับรอตรวจสอบ
+        'ไม่ผ่าน': 'danger',
+        'ตรวจใหม่': 'muted'
+    };
+    // โทนของป้ายสถานะในหน้าต่างตรวจสอบรายการ (modal-audit-review-item ใน index.html) — ใช้ statusBadge เดิม
+    const ITEM_STATUS_TONE = { 'รอตรวจสอบ': 'working', 'ผ่าน': 'ok', 'ไม่ผ่าน': 'fail', 'ตรวจใหม่': 'working' };
+    const sarPill = (tone, label) => `<span class="st-pill st-pill--${tone || 'muted'}"><i class="st-dot"></i>${escHtml(label)}</span>`;
+    const sarNum = (n) => (Number(n) || 0).toLocaleString('th-TH');
+    const sarEmptyRow = (cols, msg) => `<tr class="sar-empty-row"><td colspan="${cols}">${msg}</td></tr>`;
+    const sarTodayStr = () => new Date().toLocaleDateString('en-CA');
+
+    // ความคืบหน้าเป็นข้อความสั้น (ไม่ใช้แถบเปอร์เซ็นต์ — ผู้ใช้กำหนด): เหลือ / เกิน / ครบแล้ว (เหลือง = ถึงเป้า)
+    const sarRemainText = (done, total) => {
+        if (total <= 0 && done <= 0) return 'ไม่มีของให้นับ';
+        if (done < total) return `เหลือ ${sarNum(total - done)} ชิ้น`;
+        if (done > total) return `เกิน ${sarNum(done - total)} ชิ้น`;
+        return 'ครบแล้ว';
+    };
+    const sarRemain = (done, total) => {
+        const full = total > 0 && done === total;
+        return `<p class="sar-remain${full ? ' is-full' : ''}">${sarRemainText(done, total)}</p>`;
     };
 
-    // แถวโครงร่างของตาราง "รอบการตรวจนับ" — เรียกก่อน await เสมอ ไม่ปล่อยตารางว่าง (ข้อ 11.7)
+    // ---------- การ์ดตัวเลข (คำนวณจากรายการรอบที่โหลดมา ตามตัวกรองปัจจุบัน) ----------
+    function renderReviewKpis(list) {
+        const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+        const count = (st) => list.filter(s => s.status === st).length;
+        const scanned = list.reduce((a, s) => a + (Number(s.total_items_scanned) || 0), 0);
+        const expected = list.reduce((a, s) => a + (Number(s.total_items_expected) || 0), 0);
+
+        set('audit-review-kpi-pending', sarNum(count('รอการอนุมัติ')));
+        set('audit-review-kpi-pending-foot', `กำลังตรวจนับ ${sarNum(count('กำลังตรวจนับ'))} รอบ`);
+        set('audit-review-kpi-scanned', sarNum(scanned));
+        set('audit-review-kpi-expected', `/ ${sarNum(expected)}`);
+        set('audit-review-kpi-remain', sarRemainText(scanned, expected));
+        set('audit-review-kpi-approved', sarNum(count('อนุมัติแล้ว')));
+        const auto = count('ปิดโดยอัตโนมัติ');
+        set('audit-review-kpi-approved-foot', `จาก ${sarNum(list.length)} รอบ${auto ? ` · ปิดอัตโนมัติ ${sarNum(auto)}` : ''}`);
+    }
+
+    // ---------- รายการรอบ ----------
     const renderReviewSessionsSkeleton = (rowCount = 6) => {
         syncViewWrapVisibility('audit-review-sessions', _reviewSessionsViewMode);
         const tbody = document.getElementById('audit-review-sessions-tbody');
         const cardsWrap = document.getElementById('audit-review-sessions-view-cards');
         if (!tbody) return;
-
         if (_reviewSessionsViewMode === 'card' && cardsWrap) {
             cardsWrap.innerHTML = Array.from({ length: rowCount }, () => `
-                <div class="elev-card bg-surface-tile-3 rounded-md p-3.5">
-                    <div class="flex items-start justify-between gap-2">
-                        <div class="space-y-1.5 flex-1">${skelBar('w-32')}${skelBar('w-20 h-3')}</div>
-                        ${skelBar('w-20 h-5')}
-                    </div>
-                    <div class="flex items-center justify-between mt-3.5 pt-3 border-t border-hairline">
-                        ${skelBar('w-24')}
-                        ${skelBar('w-16')}
-                    </div>
-                </div>
-            `).join('');
+                <div class="sar-tile">${skelBar('w-32')}${skelBar('w-20 h-3')}${skelBar('w-24 h-7')}${skelBar('w-16 h-3')}</div>`).join('');
             return;
         }
-
-        let html = '';
-        for (let i = 0; i < rowCount; i++) {
-            html += `<tr>
-                <td class="px-6 py-4"><div class="space-y-1.5">${skelBar('w-40')}${skelBar('w-24 h-3')}</div></td>
-                <td class="px-6 py-4">${skelBar('w-28')}</td>
-                <td class="px-6 py-4">${skelBar('w-20 mx-auto')}</td>
-                <td class="px-6 py-4">${skelBar('w-24')}</td>
-                <td class="px-6 py-4">${skelBar('w-8 ml-auto')}</td>
-            </tr>`;
-        }
-        tbody.innerHTML = html;
+        tbody.innerHTML = Array.from({ length: rowCount }, () => `<tr>
+            <td><div class="space-y-1.5">${skelBar('w-40')}${skelBar('w-24 h-3')}</div></td>
+            <td>${skelBar('w-24')}</td>
+            <td><div class="space-y-1.5">${skelBar('w-16')}${skelBar('w-20 h-3')}</div></td>
+            <td>${skelBar('w-24 h-5')}</td>
+            <td>${skelBar('w-8 h-8 ml-auto')}</td>
+        </tr>`).join('');
     };
 
-    // ชิปตัวกรองที่ใช้อยู่ของตาราง "รอบการตรวจนับ" (ข้อ 11.5)
-    function renderReviewSessionChips() {
-        const box = document.getElementById('audit-review-active-filters');
-        if (!box) return;
-        box.innerHTML = '';
-
-        const statusEl = document.getElementById('audit-review-filter-status');
-        const dateTypeEl = document.getElementById('audit-review-filter-date-type');
-
-        const addChip = (label, onRemove) => {
-            const chip = document.createElement('button');
-            chip.type = 'button';
-            chip.className = 'elev-card px-4 py-2.5 rounded-xl bg-panel/40 text-ink text-sm font-medium transition-colors flex items-center gap-2';
-            chip.innerHTML = `<span>${escHtml(label)}</span><i class="fa-solid fa-xmark text-[10px] opacity-80"></i>`;
-            chip.addEventListener('click', (e) => {
-                if (!e.target.closest('i.fa-xmark')) return; // ลบได้เฉพาะตอนคลิกกากบาท (ข้อ 11.5)
-                onRemove();
-            });
-            box.appendChild(chip);
-        };
-
-        let activeCount = 0;
-
-        if (statusEl && statusEl.value) {
-            activeCount++;
-            addChip(`สถานะ: ${selectedText(statusEl)}`, () => { statusEl.value = ''; loadAuditReviewSessions(); });
-        }
-        if (dateTypeEl && dateTypeEl.value === 'custom') {
-            activeCount++;
-            addChip('ช่วงวัน: กำหนดเอง', () => { dateTypeEl.value = 'today'; dateTypeEl.dispatchEvent(new Event('change')); });
-        }
-
-        if (activeCount > 1) {
-            const clearBtn = document.createElement('button');
-            clearBtn.type = 'button';
-            clearBtn.className = 'px-2.5 py-1 bg-red-500/10 hover:bg-red-500/15 text-red-300 rounded-full text-xs font-medium ring-1 ring-red-500/30 transition-colors';
-            clearBtn.textContent = 'ล้างทั้งหมด';
-            clearBtn.addEventListener('click', () => {
-                if (statusEl) statusEl.value = '';
-                if (dateTypeEl) dateTypeEl.value = 'today';
-                if (dateTypeEl) dateTypeEl.dispatchEvent(new Event('change'));
-                else loadAuditReviewSessions();
-            });
-            box.appendChild(clearBtn);
-        }
-    }
-
-    // ข้อมูลที่คำนวณร่วมกันระหว่างแถวตารางกับการ์ดของตาราง "รอบการตรวจนับ"
     const buildReviewSessionData = (session) => ({
-        tone: SESSION_STATUS_TONE[session.status] || 'muted',
-        dateStr: new Date(session.session_date).toLocaleDateString('th-TH', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }),
+        pill: SESSION_PILL[session.status] || 'muted',
+        pillLabel: SESSION_PILL_LABEL[session.status] || session.status,
+        dateStr: new Date(session.session_date).toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }),
         branchName: session.branch_id?.name || '—',
-        createdByName: session.created_by?.name || 'ระบบอัตโนมัติ'
+        createdByName: session.created_by?.name || 'ระบบอัตโนมัติ',
+        scanned: Number(session.total_items_scanned) || 0,
+        expected: Number(session.total_items_expected) || 0
     });
 
     const reviewSessionRowHtml = (session) => {
         const d = buildReviewSessionData(session);
         return `
-        <tr class="hover:bg-divider transition-colors">
-            <td class="px-6 py-4">
-                <p class="font-medium text-ink">${d.dateStr}</p>
-                <p class="text-xs text-ink/70">${escHtml(d.branchName)}</p>
+        <tr class="sar-row" onclick="openAuditReviewDetail('${session._id}')">
+            <td>
+                <p class="sar-main">${d.dateStr}</p>
+                <p class="sar-sub">${escHtml(d.branchName)}</p>
             </td>
-            <td class="px-6 py-4 text-ink">${escHtml(d.createdByName)}</td>
-            <td class="px-6 py-4 text-center text-ink font-medium">${session.total_items_scanned}<span class="text-xs text-ink/70 font-normal"> / ${session.total_items_expected}</span></td>
-            <td class="px-6 py-4">${statusBadge(d.tone, session.status)}</td>
-            <td class="px-6 py-4 text-right">
-                <button type="button" onclick="openAuditReviewDetail('${session._id}')" title="ดูรายละเอียด"
-                    class="text-ink hover:text-accent-ink transition-colors p-2">
-                    <i class="fa-solid fa-pen"></i>
+            <td class="sar-muted">${escHtml(d.createdByName)}</td>
+            <td>
+                <p class="sar-num-line"><b>${sarNum(d.scanned)}</b> / ${sarNum(d.expected)}</p>
+                ${sarRemain(d.scanned, d.expected)}
+            </td>
+            <td>${sarPill(d.pill, d.pillLabel)}</td>
+            <td class="sar-right">
+                <button type="button" onclick="event.stopPropagation(); openAuditReviewDetail('${session._id}')" title="ดูรายละเอียด"
+                    aria-label="ดูรายละเอียดรอบ ${d.dateStr} ${escHtml(d.branchName)}" class="sar-row-btn">
+                    <i class="bi bi-eye" aria-hidden="true"></i>
                 </button>
             </td>
         </tr>`;
     };
 
-    // การ์ด — โครง: หัว (วันที่+สาขา / สถานะ) · footer (ผู้เปิดรอบ+ความคืบหน้า) — คลิกทั้งใบเปิดรายละเอียดได้เหมือนปุ่ม
     const reviewSessionCardHtml = (session) => {
         const d = buildReviewSessionData(session);
         return `
-        <div class="elev-card bg-surface-tile-3 rounded-md p-3.5 transition-all hover:-translate-y-1 border-none cursor-pointer"
-             onclick="openAuditReviewDetail('${session._id}')">
-            <div class="flex items-start justify-between gap-2">
-                <div class="min-w-0">
-                    <p class="font-medium text-ink truncate">${d.dateStr}</p>
-                    <p class="text-xs text-ink/70 mt-0.5">${escHtml(d.branchName)}</p>
-                </div>
-                <div class="shrink-0">${statusBadge(d.tone, session.status)}</div>
-            </div>
-            <div class="flex items-center justify-between mt-3.5 pt-3 border-t border-hairline">
-                <span class="text-xs text-ink/70 truncate">${escHtml(d.createdByName)}</span>
-                <span class="text-ink font-medium text-sm shrink-0">${session.total_items_scanned}<span class="text-xs text-ink/70 font-normal"> / ${session.total_items_expected}</span></span>
-            </div>
-        </div>`;
+        <button type="button" class="sar-tile" onclick="openAuditReviewDetail('${session._id}')"
+            aria-label="ดูรายละเอียดรอบ ${d.dateStr} ${escHtml(d.branchName)}">
+            <span class="sar-tile-top">
+                <span class="sar-tile-name">${escHtml(d.branchName)}</span>
+                ${sarPill(d.pill, d.pillLabel)}
+            </span>
+            <span class="sar-sub">${d.dateStr} · ${escHtml(d.createdByName)}</span>
+            <span class="sar-tile-value">${sarNum(d.scanned)}<small>/ ${sarNum(d.expected)}</small></span>
+            ${sarRemain(d.scanned, d.expected)}
+        </button>`;
     };
 
-    // จุดเดียวที่ตัดสินว่าจะ render ตารางหรือการ์ด — ใช้ทั้งตอน fetch เสร็จและตอนแค่สลับมุมมอง (อ่านจาก _reviewSessionsCache)
     function renderReviewSessionsResults() {
         const tbody = document.getElementById('audit-review-sessions-tbody');
         const cardsWrap = document.getElementById('audit-review-sessions-view-cards');
-        const countEl = document.getElementById('audit-review-result-count');
         if (!tbody) return;
-
-        const listWrap = document.getElementById('audit-review-sessions-view-list-wrap');
-        if (listWrap) listWrap.classList.toggle('hidden', _reviewSessionsViewMode !== 'list');
-        if (cardsWrap) cardsWrap.classList.toggle('hidden', _reviewSessionsViewMode !== 'card');
+        syncViewWrapVisibility('audit-review-sessions', _reviewSessionsViewMode);
+        renderReviewKpis(_reviewSessionsCache);
 
         if (!_reviewSessionsCache.length) {
-            const msg = 'ไม่พบรอบการตรวจนับสต็อก';
-            tbody.innerHTML = stateRow(REVIEW_SESSIONS_COLS, msg);
-            if (cardsWrap) cardsWrap.innerHTML = `<div class="col-span-full py-12 text-center text-ink/50 italic">${msg}</div>`;
-            if (countEl) countEl.textContent = '';
+            const msg = 'ยังไม่มีรอบตรวจนับในช่วงที่เลือก';
+            tbody.innerHTML = sarEmptyRow(REVIEW_SESSIONS_COLS, msg);
+            if (cardsWrap) cardsWrap.innerHTML = `<p class="sar-empty">${msg}</p>`;
             return;
         }
-
-        if (_reviewSessionsViewMode === 'card') {
-            if (cardsWrap) cardsWrap.innerHTML = _reviewSessionsCache.map(reviewSessionCardHtml).join('');
+        if (_reviewSessionsViewMode === 'card' && cardsWrap) {
+            cardsWrap.innerHTML = _reviewSessionsCache.map(reviewSessionCardHtml).join('');
             tbody.innerHTML = '';
         } else {
             tbody.innerHTML = _reviewSessionsCache.map(reviewSessionRowHtml).join('');
             if (cardsWrap) cardsWrap.innerHTML = '';
         }
-        if (countEl) countEl.textContent = `ทั้งหมด ${_reviewSessionsCache.length} รายการ`;
     }
 
+    // ---------- ตัวกรอง (ผูกครั้งเดียว) ----------
+    let _reviewFiltersBound = false;
+    let _reviewBranchesLoaded = false;
+
+    const isReviewAdmin = () => {
+        try { return ['Administrator', 'แอดมิน'].includes(JSON.parse(localStorage.getItem('silmin_user') || '{}').role); }
+        catch { return false; }
+    };
+
+    async function loadReviewBranchOptions() {
+        const pill = document.getElementById('audit-review-branch-pill');
+        const sel = document.getElementById('audit-review-filter-branch');
+        if (!pill || !sel || _reviewBranchesLoaded || !isReviewAdmin()) return;
+        _reviewBranchesLoaded = true;
+        pill.classList.remove('hidden');
+        try {
+            const token = localStorage.getItem('silmin_token');
+            const r = await fetch('/api/branches', { headers: { 'Authorization': `Bearer ${token}` } });
+            const d = await r.json();
+            const list = (d.success && Array.isArray(d.data)) ? d.data : [];
+            list.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'th'));
+            sel.innerHTML = '<option value="">ทุกสาขา</option>'
+                + list.map(b => `<option value="${escHtml(String(b._id))}">${escHtml(b.name || '')}</option>`).join('');
+        } catch (e) {
+            console.error('[AUDIT REVIEW] loadReviewBranchOptions:', e);
+            _reviewBranchesLoaded = false;
+            pill.classList.add('hidden');
+        }
+    }
+
+    function bindReviewFilters() {
+        if (_reviewFiltersBound) return;
+        const startEl = document.getElementById('audit-review-start-date');
+        const endEl = document.getElementById('audit-review-end-date');
+        if (!startEl || !endEl) return; // HTML ยังไม่ถูกฉีด — รอเรียกครั้งถัดไป
+        _reviewFiltersBound = true;
+        if (!startEl.value) startEl.value = sarTodayStr();
+        if (!endEl.value) endEl.value = sarTodayStr();
+
+        const statusEl = document.getElementById('audit-review-filter-status');
+        const branchEl = document.getElementById('audit-review-filter-branch');
+        [statusEl, branchEl, startEl, endEl].forEach(el => { if (el) el.addEventListener('change', loadAuditReviewSessions); });
+        document.getElementById('btn-refresh-audit-review')?.addEventListener('click', loadAuditReviewSessions);
+        // "วันนี้" = รีเซ็ตตัวกรองทั้งหมดกลับค่าเริ่มต้น
+        document.getElementById('btn-audit-review-today')?.addEventListener('click', () => {
+            startEl.value = sarTodayStr();
+            endEl.value = sarTodayStr();
+            if (statusEl) statusEl.value = '';
+            if (branchEl) branchEl.value = '';
+            loadAuditReviewSessions();
+        });
+    }
+
+    // โหมดดูตัวอย่าง: ใส่ ?mock=1 ใน URL จะโหลดข้อมูลจำลอง (ไม่แตะฐานข้อมูล) — ดู js/dev-dashboard-mock.js
+    function sarEnsureMock() {
+        if (!/[?&]mock=1\b/.test(location.search) || window.__dashMockInstalled) return Promise.resolve();
+        return new Promise((resolve) => {
+            const sc = document.createElement('script');
+            sc.src = 'js/dev-dashboard-mock.js?v=' + Date.now();
+            sc.onload = sc.onerror = () => resolve();
+            document.head.appendChild(sc);
+        });
+    }
+
+    let _reviewLoadSeq = 0; // กันผลของคำขอเก่าที่ตอบช้ามาทับผลล่าสุด
     async function loadAuditReviewSessions() {
         const listScreen = document.getElementById('audit-review-list-screen');
         const detailPanel = document.getElementById('audit-review-detail-panel');
@@ -1044,128 +1079,98 @@
         _reviewCurrentSessionItems = [];
         _reviewActiveFilter = 'รอตรวจสอบ';
 
-        const tbody = document.getElementById('audit-review-sessions-tbody');
-        const countEl = document.getElementById('audit-review-result-count');
-        renderReviewSessionsSkeleton(); // วางโครงร่างก่อน await เสมอ (ข้อ 11.7)
-        renderReviewSessionChips();
+        bindReviewFilters();
+        renderReviewSessionsSkeleton(); // วางโครงร่างก่อน await เสมอ
+        await sarEnsureMock();
+        loadReviewBranchOptions();
 
-        const filter = document.getElementById('audit-review-filter-status')?.value || '';
-        const dateType = document.getElementById('audit-review-filter-date-type')?.value || 'today';
-        const startDateVal = document.getElementById('audit-review-start-date')?.value || '';
-        const endDateVal = document.getElementById('audit-review-end-date')?.value || '';
+        const seq = ++_reviewLoadSeq;
+        const tbody = document.getElementById('audit-review-sessions-tbody');
+        const params = new URLSearchParams();
+        const val = (id) => document.getElementById(id)?.value || '';
+        if (val('audit-review-filter-status')) params.set('status', val('audit-review-filter-status'));
+        if (val('audit-review-filter-branch')) params.set('branch_id', val('audit-review-filter-branch'));
+        if (val('audit-review-start-date')) params.set('startDate', val('audit-review-start-date'));
+        if (val('audit-review-end-date')) params.set('endDate', val('audit-review-end-date'));
 
         const token = localStorage.getItem('silmin_token');
         try {
-            const params = new URLSearchParams();
-            if (filter) params.set('status', filter);
-
-            if (dateType === 'today') {
-                const todayStr = new Date().toLocaleDateString('en-CA');
-                params.set('startDate', todayStr);
-                params.set('endDate', todayStr);
-            } else if (dateType === 'custom') {
-                if (startDateVal) params.set('startDate', startDateVal);
-                if (endDateVal) params.set('endDate', endDateVal);
-            }
-
             const r = await fetch(`/api/stock-audit/sessions?${params}`, { headers: { 'Authorization': `Bearer ${token}` } });
             const d = await r.json();
+            if (seq !== _reviewLoadSeq) return;
+            if (!d.success && d.message) showToast(d.message, 'error');
             _reviewSessionsCache = (d.success && Array.isArray(d.data)) ? d.data : [];
             renderReviewSessionsResults();
-
-            // Wire up filter & refresh
-            const filterSel = document.getElementById('audit-review-filter-status');
-            const btnRefresh = document.getElementById('btn-refresh-audit-review');
-            if (filterSel) filterSel.onchange = loadAuditReviewSessions;
-            if (btnRefresh) btnRefresh.onclick = loadAuditReviewSessions;
-
-            const filterDateType = document.getElementById('audit-review-filter-date-type');
-            const customStartDate = document.getElementById('audit-review-start-date');
-            const customEndDate = document.getElementById('audit-review-end-date');
-            const todayStr = new Date().toLocaleDateString('en-CA');
-
-            if (customStartDate && !customStartDate.value) customStartDate.value = todayStr;
-            if (customEndDate && !customEndDate.value) customEndDate.value = todayStr;
-
-            if (filterDateType) {
-                filterDateType.onchange = () => {
-                    const rangeContainer = document.getElementById('audit-review-date-range-container');
-                    if (rangeContainer) {
-                        if (filterDateType.value === 'custom') {
-                            rangeContainer.classList.remove('hidden');
-                            rangeContainer.classList.add('flex');
-                        } else {
-                            rangeContainer.classList.add('hidden');
-                            rangeContainer.classList.remove('flex');
-                        }
-                    }
-                    loadAuditReviewSessions();
-                };
-            }
-            if (customStartDate) customStartDate.onchange = loadAuditReviewSessions;
-            if (customEndDate) customEndDate.onchange = loadAuditReviewSessions;
-
         } catch (e) {
+            if (seq !== _reviewLoadSeq) return;
             console.error('[AUDIT REVIEW] loadAuditReviewSessions:', e);
-            if (tbody) tbody.innerHTML = stateRow(REVIEW_SESSIONS_COLS, 'เกิดข้อผิดพลาดในการดึงข้อมูล', 'text-red-400');
-            if (countEl) countEl.textContent = '';
+            _reviewSessionsCache = [];
+            renderReviewKpis([]);
+            if (tbody) tbody.innerHTML = sarEmptyRow(REVIEW_SESSIONS_COLS, 'ดึงข้อมูลไม่สำเร็จ ลองกดรีเฟรชอีกครั้ง');
+            const cardsWrap = document.getElementById('audit-review-sessions-view-cards');
+            if (cardsWrap) cardsWrap.innerHTML = '<p class="sar-empty">ดึงข้อมูลไม่สำเร็จ ลองกดรีเฟรชอีกครั้ง</p>';
         }
     }
 
+    // ---------- รายละเอียดรอบ (popup) ----------
     async function openAuditReviewDetail(sessionId) {
         _reviewCurrentSessionId = sessionId;
-        const listScreen = document.getElementById('audit-review-list-screen');
         const detailPanel = document.getElementById('audit-review-detail-panel');
         // รายละเอียดเป็น popup ซ้อนบนหน้ารายการ — ไม่ซ่อนรายการด้านหลัง
         if (detailPanel) detailPanel.classList.remove('hidden');
 
-        // ปุ่มปิด / คลิกฉากหลัง = ปิด popup (โหลดรายการรอบใหม่เหมือนปุ่มย้อนกลับเดิม)
+        // ปุ่มปิด / คลิกฉากหลัง = ปิด popup (โหลดรายการรอบใหม่)
         const btnBack = document.getElementById('btn-audit-review-back');
         if (btnBack) btnBack.onclick = loadAuditReviewSessions;
         if (detailPanel) detailPanel.onclick = (e) => { if (e.target === detailPanel) loadAuditReviewSessions(); };
+
+        // โครงร่างระหว่างรอ — ไม่ให้ตัวเลข/รายการของรอบก่อนหน้าค้างอยู่
+        const bar = document.getElementById('audit-review-summary-bar');
+        if (bar && bar.dataset.session !== sessionId) {
+            bar.dataset.session = sessionId;
+            bar.innerHTML = Array.from({ length: 5 }, () => `<div class="sar-stat">${skelBar('w-16 h-3')}${skelBar('w-10 h-7')}</div>`).join('');
+            const itemsTbody = document.getElementById('audit-review-items-tbody');
+            if (itemsTbody) itemsTbody.innerHTML = Array.from({ length: 4 }, () => `<tr>
+                <td>${skelBar('w-10 h-10')}</td><td><div class="space-y-1.5">${skelBar('w-40')}${skelBar('w-28 h-3')}</div></td>
+                <td>${skelBar('w-20')}</td><td>${skelBar('w-20 h-5')}</td><td>${skelBar('w-8 h-8 ml-auto')}</td></tr>`).join('');
+            document.getElementById('audit-review-close-area')?.classList.add('hidden');
+            document.getElementById('audit-review-reopen-area')?.classList.add('hidden');
+        }
 
         const token = localStorage.getItem('silmin_token');
         try {
             const r = await fetch(`/api/stock-audit/sessions/${sessionId}`, { headers: { 'Authorization': `Bearer ${token}` } });
             const d = await r.json();
-            if (!d.success) { showToast('ไม่สามารถดึงรายละเอียดได้', 'error'); return false; }
+            if (!d.success) { showToast(d.message || 'ไม่สามารถดึงรายละเอียดได้', 'error'); return false; }
 
             const { session, items, summary } = d.data;
             _reviewCurrentSessionItems = items;
             _reviewCurrentSessionStatus = session.status;
 
-            // Title
             const title = document.getElementById('audit-review-detail-title');
-            if (title) title.textContent = `ตรวจนับ ${new Date(session.session_date).toLocaleDateString('th-TH')} — สาขา ${session.branch_id?.name || ''}`;
+            if (title) title.textContent = `${new Date(session.session_date).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' })} · ${session.branch_id?.name || '—'}`;
 
-            // Render summary and items
             renderReviewSummaryBar(summary);
             renderReviewItemsGrid();
 
-            // Close button (only if all reviewed)
+            const isOpen = session.status === 'รอการอนุมัติ' || session.status === 'กำลังตรวจนับ';
+            // ปุ่มปิดรอบ — เฉพาะตอนตรวจครบทุกรายการแล้ว
             const closeArea = document.getElementById('audit-review-close-area');
             if (closeArea) {
-                if ((session.status === 'รอการอนุมัติ' || session.status === 'กำลังตรวจนับ') && summary.pending === 0) {
-                    closeArea.classList.remove('hidden');
-                    const btnClose = document.getElementById('btn-audit-close-session');
-                    if (btnClose) btnClose.onclick = () => closeAuditSession(sessionId);
-                } else {
-                    closeArea.classList.add('hidden');
-                }
+                const show = isOpen && summary.pending === 0;
+                closeArea.classList.toggle('hidden', !show);
+                const btnClose = document.getElementById('btn-audit-close-session');
+                if (show && btnClose) btnClose.onclick = () => closeAuditSession(sessionId);
             }
-            // Reopen button (รอบรออนุมัติ + มีรายการไม่ผ่าน)
+            // ปุ่มตีกลับ — รอบยังไม่ปิด + มีรายการไม่ผ่าน
             const reopenArea = document.getElementById('audit-review-reopen-area');
             if (reopenArea) {
-                if ((session.status === 'รอการอนุมัติ' || session.status === 'กำลังตรวจนับ') && summary.failed > 0) {
-                    reopenArea.classList.remove('hidden');
-                    const btnReopen = document.getElementById('btn-audit-reopen-session');
-                    if (btnReopen) btnReopen.onclick = () => reopenAuditSession(sessionId);
-                } else {
-                    reopenArea.classList.add('hidden');
-                }
+                const show = isOpen && summary.failed > 0;
+                reopenArea.classList.toggle('hidden', !show);
+                const btnReopen = document.getElementById('btn-audit-reopen-session');
+                if (show && btnReopen) btnReopen.onclick = () => reopenAuditSession(sessionId);
             }
             return true;
-
         } catch (e) {
             console.error('[AUDIT REVIEW] openAuditReviewDetail:', e);
             showToast('เกิดข้อผิดพลาด', 'error');
@@ -1173,102 +1178,86 @@
         }
     }
 
+    // การ์ดตัวเลขแต่ละสถานะ = ปุ่มกรองรายการ (เหลืองเฉพาะใบที่เลือก)
     function renderReviewSummaryBar(summary) {
         const bar = document.getElementById('audit-review-summary-bar');
         if (!bar) return;
-
-        // ปุ่มกดสลับแทนการ์ด KPI สีสันเดิม — สูตรทึบเหลืองตอนเลือกเดียวกับแท็บของหน้าสินค้าในสาขา (ข้อ 6)
-        // จุดสีหน้าปุ่มยังคงบอกความหมาย ok/fail/working แม้ตอนไม่ได้เลือกอยู่ก็ตาม
         const tiles = [
-            { key: 'all', label: 'ทั้งหมด', count: summary.total, dot: null },
-            { key: 'รอตรวจสอบ', label: 'รอตรวจสอบ', count: summary.pending, dot: STATUS_TONE.working.dot },
-            { key: 'ผ่าน', label: 'ผ่าน', count: summary.passed, dot: STATUS_TONE.ok.dot },
-            { key: 'ไม่ผ่าน', label: 'ไม่ผ่าน', count: summary.failed, dot: STATUS_TONE.fail.dot },
-            { key: 'ตรวจใหม่', label: 'ตรวจสอบใหม่', count: summary.recheck || 0, dot: STATUS_TONE.working.dot },
+            { key: 'all', label: 'ทั้งหมด', count: summary.total },
+            { key: 'รอตรวจสอบ', label: 'รอตรวจสอบ', count: summary.pending },
+            { key: 'ผ่าน', label: 'ผ่าน', count: summary.passed },
+            { key: 'ไม่ผ่าน', label: 'ไม่ผ่าน', count: summary.failed },
+            { key: 'ตรวจใหม่', label: 'ตรวจใหม่', count: summary.recheck || 0 },
         ];
-
         bar.innerHTML = tiles.map(t => {
             const active = _reviewActiveFilter === t.key;
-            const cls = active
-                ? 'bg-primary ring-1 ring-accent-ink text-on-primary apple-active-accent'
-                : 'elev-field bg-field text-body-muted hover:ring-1 hover:ring-accent-ink hover:text-ink';
-            const dotHtml = t.dot ? `<span class="w-2 h-2 rounded-full ${t.dot} shrink-0"></span>` : '';
-            const countCls = active ? '' : 'text-ink/50';
-            return `<button type="button" onclick="filterReviewItemsByStatus('${t.key}')"
-                class="elev-chip tab-toggle-btn px-4 py-2.5 rounded-xl text-sm font-bold transition-colors flex items-center gap-2 cursor-pointer ${cls}">
-                ${dotHtml}<span>${escHtml(t.label)}</span><span class="font-mono ${countCls}">${t.count}</span>
+            return `<button type="button" onclick="filterReviewItemsByStatus('${t.key}')" aria-pressed="${active}"
+                class="sar-stat${active ? ' is-active' : ''}">
+                <span class="sar-stat-label">${escHtml(t.label)}</span>
+                <span class="sar-stat-value">${sarNum(t.count)}</span>
             </button>`;
         }).join('');
     }
 
-    // ข้อมูลที่คำนวณร่วมกันระหว่างแถวตารางกับการ์ดของตาราง "รายการที่สแกนในรอบที่เลือก"
     const buildReviewItemData = (item) => {
-        const tone = ITEM_STATUS_TONE[item.scan_status] || 'muted';
-        const photoHtmlSmall = item.box_photo_url
-            ? `<a href="${item.box_photo_url}" target="_blank" rel="noreferrer" title="เปิดรูปกล่องขนาดเต็ม"
-                 class="elev-chip block w-10 h-10 rounded-[0.375rem] overflow-hidden hover:ring-1 hover:ring-accent-ink transition-colors">
-                 <img src="${item.box_photo_url}" referrerpolicy="no-referrer" class="w-full h-full object-cover" loading="lazy" width="40" height="40" alt="รูปกล่องสินค้าของ IMEI ${escHtml(item.imei)}" />
+        const imeiEsc = escHtml(item.imei);
+        const photo = (size) => item.box_photo_url
+            ? `<a href="${item.box_photo_url}" target="_blank" rel="noreferrer" title="เปิดรูปกล่องขนาดเต็ม" onclick="event.stopPropagation()"
+                 class="sar-thumb" style="width:${size}px;height:${size}px">
+                 <img src="${item.box_photo_url}" referrerpolicy="no-referrer" loading="lazy" width="${size}" height="${size}" alt="รูปกล่องสินค้าของ IMEI ${imeiEsc}" />
                </a>`
-            : `<div class="elev-card w-10 h-10 rounded-[0.375rem] bg-panel/40 flex items-center justify-center text-ink/50">
-                 <i class="fa-solid fa-image text-sm"></i>
-               </div>`;
-        // การ์ดมีที่ทางมากกว่าแถวตาราง — รูปกล่องขยายเป็น 56px แทน 40px (สูตรเดียวกับตาราง "รายการที่สแกนแล้ว" ในหน้าตรวจนับ)
-        const photoHtmlLarge = item.box_photo_url
-            ? `<a href="${item.box_photo_url}" target="_blank" rel="noreferrer" title="เปิดรูปกล่องขนาดเต็ม"
-                 class="elev-chip block w-14 h-14 rounded-[0.375rem] overflow-hidden hover:ring-1 hover:ring-accent-ink transition-colors shrink-0">
-                 <img src="${item.box_photo_url}" referrerpolicy="no-referrer" class="w-full h-full object-cover" loading="lazy" width="56" height="56" alt="รูปกล่องสินค้าของ IMEI ${escHtml(item.imei)}" />
-               </a>`
-            : `<div class="elev-card w-14 h-14 rounded-[0.375rem] bg-panel/40 flex items-center justify-center text-ink/50 shrink-0">
-                 <i class="fa-solid fa-image text-lg"></i>
-               </div>`;
-        const btnLabel = item.scan_status === 'รอตรวจสอบ' ? 'ตรวจสอบสินค้า' : 'ดูรายละเอียด';
-        const btnIcon = item.scan_status === 'รอตรวจสอบ' ? 'fa-magnifying-glass' : 'fa-circle-info';
-        return { tone, photoHtmlSmall, photoHtmlLarge, btnLabel, btnIcon };
+            : `<span class="sar-thumb sar-thumb--empty" style="width:${size}px;height:${size}px"><i class="bi bi-box-seam" aria-hidden="true"></i></span>`;
+        const pending = item.scan_status === 'รอตรวจสอบ';
+        return {
+            pill: ITEM_PILL[item.scan_status] || 'muted',
+            photoSmall: photo(40),
+            photoLarge: photo(56),
+            btnLabel: pending ? 'ตรวจสอบสินค้า' : 'ดูรายละเอียด',
+            btnIcon: pending ? 'bi-search' : 'bi-eye',
+            scanner: escHtml(item.scanned_by?.name) || '—',
+            notes: item.scan_notes ? escHtml(item.scan_notes) : ''
+        };
     };
 
     const reviewItemRowHtml = (item) => {
         const d = buildReviewItemData(item);
         return `
-        <tr class="hover:bg-divider transition-colors">
-            <td class="px-6 py-4">${d.photoHtmlSmall}</td>
-            <td class="px-6 py-4"><span class="font-mono font-semibold text-accent-ink">${escHtml(item.imei)}</span></td>
-            <td class="px-6 py-4">
-                <p class="font-medium text-ink truncate">${escHtml(item.product_name)}</p>
-                <p class="text-xs text-ink/70">สแกนโดย ${escHtml(item.scanned_by?.name) || '—'}${item.scan_notes ? ` · "${escHtml(item.scan_notes)}"` : ''}</p>
+        <tr class="sar-row" onclick="openAuditReviewItemModal('${item._id}')">
+            <td>${d.photoSmall}</td>
+            <td>
+                <p class="sar-main sar-trunc">${escHtml(item.product_name)}</p>
+                <p class="sar-sub sar-mono">${escHtml(item.imei)}</p>
             </td>
-            <td class="px-6 py-4">${statusBadge(d.tone, item.scan_status)}</td>
-            <td class="px-6 py-4 text-right">
-                <button type="button" onclick="openAuditReviewItemModal('${item._id}')" title="${d.btnLabel}"
-                    aria-label="${d.btnLabel} IMEI ${escHtml(item.imei)}"
-                    class="text-ink hover:text-accent-ink transition-colors p-2">
-                    <i class="fa-solid ${d.btnIcon}"></i>
+            <td>
+                <p class="sar-muted">${d.scanner}</p>
+                ${d.notes ? `<p class="sar-sub sar-trunc" title="${d.notes}">${d.notes}</p>` : ''}
+            </td>
+            <td>${sarPill(d.pill, item.scan_status)}</td>
+            <td class="sar-right">
+                <button type="button" onclick="event.stopPropagation(); openAuditReviewItemModal('${item._id}')" title="${d.btnLabel}"
+                    aria-label="${d.btnLabel} IMEI ${escHtml(item.imei)}" class="sar-row-btn">
+                    <i class="bi ${d.btnIcon}" aria-hidden="true"></i>
                 </button>
             </td>
         </tr>`;
     };
 
-    // การ์ด — คลิกทั้งใบเปิด modal ตรวจสอบ/ดูรายละเอียดได้เหมือนปุ่ม
     const reviewItemCardHtml = (item) => {
         const d = buildReviewItemData(item);
         return `
-        <div class="elev-card bg-surface-tile-3 rounded-md p-3.5 transition-all hover:-translate-y-1 border-none cursor-pointer"
-             onclick="openAuditReviewItemModal('${item._id}')">
-            <div class="flex items-start gap-3">
-                ${d.photoHtmlLarge}
-                <div class="min-w-0 flex-1">
-                    <span class="font-mono font-semibold text-accent-ink text-xs">${escHtml(item.imei)}</span>
-                    <p class="font-medium text-ink mt-0.5 truncate">${escHtml(item.product_name)}</p>
-                    <p class="text-xs text-ink/70 mt-0.5 truncate">สแกนโดย ${escHtml(item.scanned_by?.name) || '—'}${item.scan_notes ? ` · "${escHtml(item.scan_notes)}"` : ''}</p>
-                </div>
-            </div>
-            <div class="flex items-center justify-between mt-3.5 pt-3 border-t border-hairline">
-                ${statusBadge(d.tone, item.scan_status)}
-                <button type="button" onclick="event.stopPropagation(); openAuditReviewItemModal('${item._id}')" title="${d.btnLabel}"
-                    aria-label="${d.btnLabel} IMEI ${escHtml(item.imei)}"
-                    class="text-ink hover:text-accent-ink transition-colors p-2">
-                    <i class="fa-solid ${d.btnIcon}"></i>
-                </button>
-            </div>
+        <div class="sar-tile sar-tile--item" role="button" tabindex="0"
+             onclick="openAuditReviewItemModal('${item._id}')"
+             onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openAuditReviewItemModal('${item._id}')}"
+             aria-label="${d.btnLabel} IMEI ${escHtml(item.imei)}">
+            <span class="sar-tile-row">
+                ${d.photoLarge}
+                <span class="sar-tile-body">
+                    <span class="sar-main sar-trunc">${escHtml(item.product_name)}</span>
+                    <span class="sar-sub sar-mono">${escHtml(item.imei)}</span>
+                    <span class="sar-sub sar-trunc">${d.scanner}${d.notes ? ` · ${d.notes}` : ''}</span>
+                </span>
+            </span>
+            <span class="sar-tile-top">${sarPill(d.pill, item.scan_status)}<i class="bi ${d.btnIcon} sar-tile-go" aria-hidden="true"></i></span>
         </div>`;
     };
 
@@ -1276,25 +1265,20 @@
         const tbody = document.getElementById('audit-review-items-tbody');
         const cardsWrap = document.getElementById('audit-review-items-view-cards');
         if (!tbody) return;
+        syncViewWrapVisibility('audit-review-items', _reviewItemsViewMode);
 
-        const listWrap = document.getElementById('audit-review-items-view-list-wrap');
-        if (listWrap) listWrap.classList.toggle('hidden', _reviewItemsViewMode !== 'list');
-        if (cardsWrap) cardsWrap.classList.toggle('hidden', _reviewItemsViewMode !== 'card');
-
-        let filteredItems = _reviewCurrentSessionItems;
-        if (_reviewActiveFilter !== 'all') {
-            filteredItems = _reviewCurrentSessionItems.filter(item => item.scan_status === _reviewActiveFilter);
-        }
+        const filteredItems = _reviewActiveFilter === 'all'
+            ? _reviewCurrentSessionItems
+            : _reviewCurrentSessionItems.filter(item => item.scan_status === _reviewActiveFilter);
 
         if (!filteredItems.length) {
             const msg = _reviewCurrentSessionItems.length ? 'ไม่มีรายการในสถานะนี้' : 'ยังไม่มีรายการสแกนในรอบนี้';
-            tbody.innerHTML = stateRow(REVIEW_ITEMS_COLS, msg);
-            if (cardsWrap) cardsWrap.innerHTML = `<div class="col-span-full py-12 text-center text-ink/50 italic">${msg}</div>`;
+            tbody.innerHTML = sarEmptyRow(REVIEW_ITEMS_COLS, msg);
+            if (cardsWrap) cardsWrap.innerHTML = `<p class="sar-empty">${msg}</p>`;
             return;
         }
-
-        if (_reviewItemsViewMode === 'card') {
-            if (cardsWrap) cardsWrap.innerHTML = filteredItems.map(reviewItemCardHtml).join('');
+        if (_reviewItemsViewMode === 'card' && cardsWrap) {
+            cardsWrap.innerHTML = filteredItems.map(reviewItemCardHtml).join('');
             tbody.innerHTML = '';
         } else {
             tbody.innerHTML = filteredItems.map(reviewItemRowHtml).join('');

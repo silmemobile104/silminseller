@@ -254,11 +254,156 @@
             forfeited: sum('forfeited_amount'), refunded: sum('refunded_amount') } };
     };
 
+    // ---- หน้า "ผลการตรวจนับ" (#stock-audit-review): รอบตรวจนับ 21 วัน × 4 สาขา + รายการสแกนของแต่ละรอบ ----
+    // ครอบคลุม: รออนุมัติ (มี/ไม่มีรายการค้างตรวจ), กำลังนับ, อนุมัติแล้ว, ปิดอัตโนมัติ, นับเกิน, ไม่มีของให้นับ (0/0)
+    const saDay = (n) => { const d = new Date(now); d.setHours(9, 0, 0, 0); d.setDate(d.getDate() - n); return d; };
+    const saKey = (d) => d.toLocaleDateString('en-CA');
+    const saSessions = [];
+    for (let day = 0; day < 21; day++) {
+        dhBranches.forEach((b, bi) => {
+            const expected = bi === 3 && day % 5 === 0 ? 0 : 18 + ((day * 7 + bi * 11) % 37);
+            let status = 'อนุมัติแล้ว';
+            let scanned = expected;
+            if (day === 0) {
+                status = ['รอการอนุมัติ', 'กำลังตรวจนับ', 'รอการอนุมัติ', 'กำลังตรวจนับ'][bi];
+                scanned = [expected, Math.round(expected * 0.42), expected + 3, 0][bi];
+            } else if (day === 1 && bi === 1) {
+                status = 'รอการอนุมัติ';
+            } else if (day % 6 === 3 && bi === 2) {
+                status = 'ปิดโดยอัตโนมัติ'; scanned = Math.round(expected * 0.7);
+            }
+            saSessions.push({
+                _id: `sa-${day}-${b._id}`,
+                session_date: iso(saDay(day)),
+                branch_id: { _id: b._id, name: b.name },
+                status,
+                created_by: (day + bi) % 4 === 0 ? null : { name: dhNames[(day + bi) % dhNames.length], emp_id: 'E00' + bi },
+                total_items_expected: expected,
+                total_items_scanned: scanned
+            });
+        });
+    }
+    const saItems = (s) => {
+        const n = Math.min(s.total_items_scanned, 60);
+        const [, day, bid] = s._id.split('-');
+        return Array.from({ length: n }, (_, i) => {
+            let st = 'ผ่าน';
+            if (s.status === 'รอการอนุมัติ') {
+                // วันนี้สำนักงานใหญ่: ยังมีรายการค้างตรวจ · รอบอื่น: ตรวจครบแล้ว มีไม่ผ่านบ้าง (โชว์ปุ่มปิดรอบ + ตีกลับ)
+                if (day === '0' && bid === 'b1') st = i % 3 === 0 ? 'รอตรวจสอบ' : (i % 7 === 0 ? 'ไม่ผ่าน' : (i % 11 === 0 ? 'ตรวจใหม่' : 'ผ่าน'));
+                else st = i % 6 === 0 ? 'ไม่ผ่าน' : 'ผ่าน';
+            } else if (s.status === 'กำลังตรวจนับ') st = 'รอตรวจสอบ';
+            else if (s.status === 'ปิดโดยอัตโนมัติ') st = i % 4 === 0 ? 'รอตรวจสอบ' : 'ผ่าน';
+            return {
+                _id: `${s._id}-i${i}`,
+                session_id: s._id,
+                product_name: dhProducts[(i + Number(day)) % dhProducts.length],
+                imei: String(350000000000000 + (Number(day) * 1000 + i) * 7919).slice(0, 15),
+                box_photo_url: '',
+                scanned_by: { name: dhNames[i % dhNames.length] },
+                scanned_at: iso(new Date(saDay(Number(day)).getTime() + i * 60000)),
+                scan_notes: i % 9 === 4 ? 'กล่องบุบเล็กน้อย ซีลยังอยู่ครบ' : '',
+                scan_status: st,
+                review_notes: st === 'ไม่ผ่าน' ? 'IMEI บนกล่องไม่ตรงกับเครื่อง' : ''
+            };
+        });
+    };
+    const saList = (qs) => {
+        const q = new URLSearchParams(qs || '');
+        const status = q.get('status') || '';
+        const branch = q.get('branch_id') || '';
+        const start = q.get('startDate') || '';
+        const end = q.get('endDate') || '';
+        const data = saSessions.filter(s => {
+            const k = saKey(new Date(s.session_date));
+            if (status && s.status !== status) return false;
+            if (branch && s.branch_id._id !== branch) return false;
+            if (start && k < start) return false;
+            if (end && k > end) return false;
+            return true;
+        });
+        return { success: true, data, total: data.length };
+    };
+    const saDetail = (id) => {
+        const s = saSessions.find(x => x._id === id);
+        if (!s) return { success: false, message: 'ไม่พบรอบตรวจนับสต็อกที่ระบุ' };
+        const items = saItems(s);
+        const c = (st) => items.filter(i => i.scan_status === st).length;
+        return { success: true, data: { session: s, items, summary: {
+            total: items.length, passed: c('ผ่าน'), failed: c('ไม่ผ่าน'), recheck: c('ตรวจใหม่'), pending: c('รอตรวจสอบ') } } };
+    };
+
+    // ----- สินค้าในสาขา (/api/products, /api/products/global-stock) -----
+    // ครอบคลุม: เครื่องหลายสี/สภาพ/ความจุ · อุปกรณ์เสริมมาก/ใกล้หมด/หมด/ต้นทุน 0/ชื่อยาว · กำลังโอน · รายการยาวพอให้เลื่อน
+    // เพิ่ม &empty=1 = ไม่มีสินค้าเลย · &fail=1 = เซิร์ฟเวอร์ตอบไม่สำเร็จ
+    const bvAll = (() => {
+        const ref = (name, extra) => name ? Object.assign({ _id: 'm-' + name, name }, extra) : null;
+        const colors = [['ดำ', '#1d1d1f'], ['ขาว', '#f5f5f0'], ['น้ำเงิน', '#2f4a6d'], ['ชมพู', '#f3c6cf'], ['เขียว', '#4f6f5b']];
+        const models = [['iPhone 15', '256GB', 'iPhone', 28900], ['iPhone 13', '128GB', 'iPhone', 15900], ['iPhone 15 Pro Max', '1TB', 'iPhone', 54900],
+            ['Samsung S24 Ultra', '512GB', 'Android', 46900], ['OPPO Reno11 5G', '256GB', 'Android', 12990], ['iPad Gen10', '64GB', 'iPad', 11900], ['vivo V30', '256GB', 'Android', 14999]];
+        const conds = ['มือ 1', 'มือ 1', 'มือ 2', 'มือ 2 เทิร์น', 'มือ 1', ''];
+        const products = Array.from({ length: 96 }, (_, i) => {
+            // รุ่นแรกๆ มีของเยอะ รุ่นท้ายๆ เหลือน้อย ให้เห็นทั้งอันดับและใกล้หมด
+            const m = models[i < 60 ? i % 3 : i < 90 ? 3 + (i % 2) : 5 + (i % 2)];
+            const c = colors[i % colors.length];
+            const imei = String(350000000000000 + i * 7919131);
+            const sold = i % 13 === 12;
+            return { _id: 'bv-d' + i, product_code: imei, name: m[0], selling_price: m[3], cost_price: Math.round(m[3] * 0.86),
+                type_id: ref(m[2]), unit_id: ref('เครื่อง'), color_id: ref(c[0], { color_code: c[1] }), capacity_id: ref(m[1]), condition_id: ref(conds[i % conds.length]),
+                createdAt: iso(daysAgo(i / 3)), stock_balances: [{ branch_id: dhBranches[(i * 3 + (i >> 2)) % 4], quantity: sold ? 0 : 1, imeis: sold ? [] : [imei] }] };
+        });
+        [['เคสใส MagSafe', 250, 590, [420, 86, 40, 12]], ['ฟิล์มกระจกเต็มจอ', 45, 290, [1200, 310, 95, 60]], ['หัวชาร์จ 20W USB-C', 390, 690, [32, 3, 0, 5]],
+            ['สาย USB-C to Lightning 1 เมตร', 420, 790, [18, 1, 2, 0]], ['หูฟังบลูทูธตัดเสียงรบกวนรุ่นใหม่ล่าสุดพร้อมเคสชาร์จไร้สาย', 800, 1290, [8, 4, 6, 2]],
+            ['พาวเวอร์แบงก์ 10000mAh', 520, 990, [0, 0, 7, 0]], ['ผ้าเช็ดหน้าจอ (แถม)', 0, 0, [300, 150, 80, 90]], ['สายคล้องโทรศัพท์', 60, 190, [25, 22, 9, 14]]
+        ].forEach((a, i) => products.push({ _id: 'bv-a' + i, product_code: 'ACC-' + (1001 + i), name: a[0], cost_price: a[1], selling_price: a[2],
+            type_id: ref('อุปกรณ์เสริม'), unit_id: ref('ชิ้น'), color_id: null, capacity_id: null, condition_id: null, createdAt: iso(daysAgo(i * 4)),
+            stock_balances: dhBranches.map((b, k) => ({ branch_id: b, quantity: a[3][k], imeis: [] })) }));
+        return products;
+    })();
+    const bvData = (url) => {
+        if (/[?&]fail=1\b/.test(location.search)) return { success: false, message: 'โหมดจำลอง: ทดสอบโหลดไม่สำเร็จ' };
+        if (/[?&]empty=1\b/.test(location.search)) return { success: true, data: [] };
+        if (url.includes('/global-stock')) {
+            return { success: true, data: bvAll.map(p => ({ ...p, global_total_quantity: p.stock_balances.reduce((s, b) => s + b.quantity, 0) })) };
+        }
+        // สาขาจริงของผู้ใช้ไม่ตรงกับ id จำลอง ให้ใช้สาขาหาดใหญ่แทน · ไม่ระบุสาขา = ทุกสาขา (เฉพาะที่มีของ)
+        const asked = new URLSearchParams(url.split('?')[1] || '').get('branch_id');
+        const mine = asked && (dhBranches.some(b => b._id === asked) ? asked : 'b2');
+        const data = [];
+        bvAll.forEach((p, i) => {
+            const { stock_balances, ...base } = p;
+            stock_balances.forEach(b => {
+                if (mine ? b.branch_id._id === mine : b.quantity > 0) data.push({ ...base, quantity: b.quantity, imeis: b.imeis, branch_id: b.branch_id, is_transferring: false });
+            });
+            if (i % 17 === 4) data.push({ ...base, quantity: 1, imeis: [], branch_id: { name: 'สำนักงานใหญ่ > สาขาหาดใหญ่' }, is_transferring: true });
+        });
+        return { success: true, data };
+    };
+
     if (window.__dashMockInstalled) { console.log('ตัวจำลองแดชบอร์ดทำงานอยู่แล้ว'); return; }
     window.__dashMockInstalled = true;
     const realFetch = window.fetch.bind(window);
     window.fetch = (input, init) => {
         const url = typeof input === 'string' ? input : (input && input.url) || '';
+        // ผลการตรวจนับ: ตอบเฉพาะการอ่าน — การกดบันทึก (POST/PUT) ไม่ส่งไปเซิร์ฟเวอร์จริง
+        if (url.includes('/stock-audit/')) {
+            const method = String((init && init.method) || 'GET').toUpperCase();
+            const path = url.split('?')[0];
+            let body;
+            if (method !== 'GET') body = { success: false, message: 'โหมดจำลอง: ไม่บันทึกจริง' };
+            else if (/\/stock-audit\/sessions$/.test(path)) body = saList(url.split('?')[1]);
+            else { const m = path.match(/\/stock-audit\/sessions\/([^/]+)$/); if (m && m[1] !== 'today') body = saDetail(decodeURIComponent(m[1])); }
+            if (body) return Promise.resolve(new Response(JSON.stringify(body), {
+                status: 200, headers: { 'Content-Type': 'application/json' }
+            }));
+        }
+        // สินค้าในสาขา: ตอบเฉพาะตอนอยู่หน้านี้ เพราะ /products ใช้ร่วมกับหน้าสต็อก/หน้าขาย
+        if (location.hash === '#branch-inventory' && /\/products(\/global-stock)?(\?|$)/.test(url)
+            && String((init && init.method) || 'GET').toUpperCase() === 'GET') {
+            return Promise.resolve(new Response(JSON.stringify(bvData(url)), {
+                status: 200, headers: { 'Content-Type': 'application/json' }
+            }));
+        }
         if (url.includes('/sales/daily-summary')) {
             return Promise.resolve(new Response(JSON.stringify(dailyData(url.split('?')[1])), {
                 status: 200, headers: { 'Content-Type': 'application/json' }

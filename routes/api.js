@@ -82,6 +82,7 @@ const mdCache = require('../utils/masterDataCache');
 const { nextDocNo } = require('../utils/docNumber');
 const { requireActiveAccount, clearAccountStatusCache } = require('../utils/accountStatus');
 // บันทึกยอดเข้า-ออกต่อรายการ (AccountItemEvent) — เรียกหลังเอกสารเปลี่ยน ไม่รอผลและไม่ทำให้เส้นทางหลักล้ม (utils/accountEntries.js)
+const { computePnl } = require('../utils/pnlReport');
 const { queueRefresh: queueAcctRefresh, analyzeBill, loadTransactionContext, rebuildAll: rebuildAcctEntries } = require('../utils/accountEntries');
 
 // ข้อมูลหลักที่ตัวคำนวณยอดบิลขายอ่าน (หน่วย "เครื่อง" แยกเครื่อง/อุปกรณ์เสริม, ประเภทสินค้า + บริษัทไฟแนนซ์ = % ค่าคอม)
@@ -6256,10 +6257,17 @@ router.get('/dashboard-stats', async (req, res) => {
             ? [{ $match: { 'stock_balances.branch_id': branchFilter.branch_id } }]
             : [];
 
+        // กำไรสุทธิ: ใช้สูตรเดียวกับหน้า "งบกำไรขาดทุน" (utils/pnlReport.js) ให้ตัวเลขตรงกับบัญชีทุกบาท
+        // ขอบวันแปลงเป็นเวลาไทย (+07:00) แบบเดียวกับหน้างบ · สาขาตามขอบเขตของผู้ใช้ (branchFilter) · ไม่ขึ้นกับตัวกรองสถานะบิล
+        const localYmd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const thaiDay = (d, endOfDay) => new Date(`${localYmd(d)}T${endOfDay ? '23:59:59.999' : '00:00:00.000'}+07:00`);
+        const pnlBranch = branchFilter.branch_id ? { branch_id: branchFilter.branch_id } : {};
+
         const [
             periodTxns, prevTxns, yearTxns,
             stockAgg, newMembers, prevNewMembers,
-            cashMovements, otherEntries, recentPOs, cache
+            recentPOs, cache,
+            curPnl, prevPnl
         ] = await Promise.all([
             txnQuery(periodStart, periodEnd),
             txnQuery(prevStart, prevEnd),
@@ -6292,18 +6300,14 @@ router.get('/dashboard-stats', async (req, res) => {
             Member.countDocuments({ createdAt: { $gte: periodStart, $lte: periodEnd } }),
             Member.countDocuments({ createdAt: { $gte: prevStart, $lte: prevEnd } }),
 
-            CashMovement.find({ created_at: { $gte: periodStart, $lte: periodEnd } },
-                'type category amount created_at').lean(),
-
-            // รายได้/รายจ่ายอื่นๆ (เมนูบัญชีและการเงิน) อยู่คนละตารางกับ CashMovement — ต้องรวมให้การ์ดรายรับ-รายจ่าย
-            OtherEntry.find({ entry_date: { $gte: periodStart, $lte: periodEnd }, ...branchFilter },
-                'kind amount').lean(),
-
             PurchaseOrder.find(branchFilter.branch_id ? { branch_id: branchFilter.branch_id } : {},
                 'po_number supplier_name status items discount createdAt')
                 .sort({ createdAt: -1 }).limit(5).lean(),
 
-            mdCache.get()
+            mdCache.get(),
+
+            computePnl({ startDate: thaiDay(periodStart, false), endDate: thaiDay(periodEnd, true), branchMatch: pnlBranch }),
+            computePnl({ startDate: thaiDay(prevStart, false), endDate: thaiDay(prevEnd, true), branchMatch: pnlBranch })
         ]);
 
         // ---------- ต้นทุน/หมวดหมู่ของสินค้าที่ขายไป (query เดียวด้วย $in ไม่วน findById) ----------
@@ -6352,7 +6356,8 @@ router.get('/dashboard-stats', async (req, res) => {
         // เทียบเป็น % — ถ้าช่วงก่อนหน้าเป็น 0 จะหารไม่ได้ ส่ง null ไปให้หน้าจอไม่ต้องแสดงบรรทัดนั้น
         const pctChange = (now, before) => {
             if (!before) return null;
-            return ((now - before) / before) * 100;
+            // หารด้วยค่าสัมบูรณ์: ช่วงก่อนขาดทุน (ติดลบ) แล้วช่วงนี้ดีขึ้น ต้องขึ้นเป็นบวก ไม่ใช่กลับทิศ
+            return ((now - before) / Math.abs(before)) * 100;
         };
 
         // ---------- ยอดขายรายเดือนของปีนี้ แยกเครื่อง/อุปกรณ์เสริม ----------
@@ -6441,31 +6446,23 @@ router.get('/dashboard-stats', async (req, res) => {
         const topProducts = [...productSales.values()].sort((a, b) => b.amount - a.amount).slice(0, 5);
 
         // ---------- รายรับ - รายจ่าย ----------
-        const otherAsCash = otherEntries.map(o => ({
-            type: o.kind === 'income' ? 'รายรับ' : 'รายจ่าย',
-            category: o.kind === 'income' ? 'รายได้อื่นๆ' : 'รายจ่ายอื่นๆ',
-            amount: o.amount
-        }));
-        const allCash = [...cashMovements, ...otherAsCash];
-        const cashIn = allCash.filter(c => c.type === 'รายรับ');
-        const cashOut = allCash.filter(c => c.type === 'รายจ่าย');
-        const sumBy = (rows) => {
-            const byCat = new Map();
-            let total = 0;
-            for (const r of rows) {
-                total += r.amount || 0;
-                byCat.set(r.category, (byCat.get(r.category) || 0) + (r.amount || 0));
-            }
-            return {
-                total,
-                breakdown: [...byCat.entries()]
-                    .map(([label, amount]) => ({ label, amount }))
-                    .sort((a, b) => b.amount - a.amount)
-            };
+        // ใช้ตัวเลขจากงบกำไรขาดทุน (curPnl) ชุดเดียวกับการ์ดกำไรสุทธิ — รวม = รวมรายได้/รวมค่าใช้จ่ายของงบ, กำไรสุทธิ = ท้ายงบ
+        const pnlSum = curPnl.summary;
+        const detailOf = (section) => curPnl.reportLines
+            .filter(l => l.section === section && !l.is_bold && l.amount !== 0)
+            .map(l => ({ label: l.display_name, amount: l.amount }));
+        const byAmount = (rows) => rows.filter(r => r.amount !== 0).sort((a, b) => b.amount - a.amount);
+        const income = {
+            total: pnlSum.totalRevenue,
+            breakdown: byAmount([
+                { label: 'รายได้จากการขายสินค้าและบริการ', amount: pnlSum.salesRevenue },
+                { label: 'ค่าคอมมิชชันจากไฟแนนซ์', amount: pnlSum.commission },
+                { label: 'รายได้อื่นๆ', amount: pnlSum.otherIncome },
+                ...detailOf('revenue')
+            ])
         };
-        const income = sumBy(cashIn);
-        const expense = sumBy(cashOut);
-        const netProfit = income.total - expense.total;
+        const expense = { total: pnlSum.totalExpense, breakdown: byAmount(detailOf('expense')) };
+        const netProfit = pnlSum.netProfit;
 
         // ---------- ใบสั่งซื้อล่าสุด ----------
         const poRows = recentPOs.map(po => {
@@ -6490,8 +6487,10 @@ router.get('/dashboard-stats', async (req, res) => {
                     generatedAt: new Date()
                 },
                 kpi: {
-                    sales: { value: cur.sales, changePct: pctChange(cur.sales, prev.sales) },
-                    grossProfit: { value: cur.profit, changePct: pctChange(cur.profit, prev.profit) },
+                    // การ์ดใบแรก = "รวมรายได้" ของงบกำไรขาดทุน (ยอดขายสุทธิ + ค่าคอมไฟแนนซ์ + รายได้อื่น) ให้ตรงกับหน้างบ
+                    sales: { value: curPnl.summary.totalRevenue, changePct: pctChange(curPnl.summary.totalRevenue, prevPnl.summary.totalRevenue) },
+                    // ชื่อช่องคงเดิม (grossProfit) กันหน้าจอเดิมพัง แต่ค่าเป็น "กำไรสุทธิ" ตามงบกำไรขาดทุนแล้ว
+                    grossProfit: { value: curPnl.summary.netProfit, changePct: pctChange(curPnl.summary.netProfit, prevPnl.summary.netProfit) },
                     orders: { value: cur.orders, changePct: pctChange(cur.orders, prev.orders) },
                     newMembers: { value: newMembers, changePct: pctChange(newMembers, prevNewMembers) },
                     stockQty: stockAgg.length ? stockAgg[0].totalQty : 0,

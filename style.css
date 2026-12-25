@@ -898,222 +898,406 @@ html {
 .help-tip:focus .help-tip-body,
 .help-tip:focus-visible .help-tip-body { display: block; }
 
-/* ===== หน้า "ตรวจสอบผลการตรวจนับสต็อก" (รายการรอบ) — สไตล์ iOS =====
-   ลิสต์การ์ดมุมโค้ง · หัวตารางเรียบ · เส้นคั่นบาง · ปุ่มวงกลม · แถบสลับมุมมองแบบ segmented
-   ครอบเฉพาะ #audit-review-list-screen และใช้สีจากตัวแปรธีม (สลับสว่าง/มืดได้) ไม่แตะโค้ดการทำงาน
-   ย้อนกลับ: ลบทั้งบล็อกนี้ */
-#audit-review-list-screen > div {
-    background: var(--color-canvas-elevated);
-    border-radius: 22px;
-    box-shadow: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+/* ===== ผลการตรวจนับ (#view-stock-audit-review) — iOS เรียบ + bento =====
+   หัวหน้า + แถบกรองแคปซูล · การ์ดตัวเลข 14/9/7 จาก 30 ช่อง · ไม่ใช้แถบเปอร์เซ็นต์ · รายการรอบหัวติดบน · popup รายละเอียดใช้ภาษาเดียวกัน
+   ใช้ตัวแปรธีม ไม่ใส่สีใหม่ · ย้อนกลับ: ลบทั้งบล็อกนี้ (คู่กับ views/stock-audit.html ส่วน view-stock-audit-review) */
+#view-stock-audit-review {
+    --sar-ink-66: color-mix(in srgb, var(--color-ink) 66%, transparent);
+    --sar-ink-45: color-mix(in srgb, var(--color-ink) 45%, transparent);
+    --sar-ink-8: color-mix(in srgb, var(--color-ink) 8%, transparent);
+    --sar-ink-6: color-mix(in srgb, var(--color-ink) 6%, transparent);
 }
-#audit-review-list-screen > div > div:first-child > h3 {
+#view-stock-audit-review .sar-screen { display: flex; flex-direction: column; gap: 16px; }
+#view-stock-audit-review p { margin: 0; }
+
+/* ---- หัวหน้า + ตัวกรอง ---- */
+#view-stock-audit-review .sar-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 16px;
+}
+#view-stock-audit-review .sar-title {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--color-ink);
+}
+#view-stock-audit-review .sar-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#view-stock-audit-review .sar-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 14px;
+    border-radius: 9999px;
+    background: var(--color-field);
+    color: var(--color-ink);
+    font-size: 14px;
+    min-width: 0;
+}
+#view-stock-audit-review .sar-pill.hidden { display: none; }
+#view-stock-audit-review .sar-pill > label:not(.sr-only) { font-size: 12.5px; color: var(--sar-ink-45); white-space: nowrap; }
+#view-stock-audit-review .sar-pill input,
+#view-stock-audit-review .sar-pill select {
+    background: transparent;
+    border: 0;
+    outline: 0;
+    color: var(--color-ink);
+    font-size: 14px;
+    min-width: 0;
+    cursor: pointer;
+    font-variant-numeric: tabular-nums;
+}
+#view-stock-audit-review .sar-pill select option { background: var(--color-canvas-elevated); color: var(--color-ink); }
+#view-stock-audit-review .sar-pill:focus-within,
+#view-stock-audit-review .sar-pill--btn:focus-visible,
+#view-stock-audit-review .sar-icon-btn:focus-visible { box-shadow: 0 0 0 1px var(--color-primary); outline: 0; }
+#view-stock-audit-review .sar-pill--btn { border: 0; font-weight: 600; cursor: pointer; transition: background-color 0.15s, transform 0.15s; }
+#view-stock-audit-review .sar-pill--btn:hover,
+#view-stock-audit-review .sar-icon-btn:hover { background: color-mix(in srgb, var(--color-ink) 12%, transparent); }
+#view-stock-audit-review .sar-pill--btn:active,
+#view-stock-audit-review .sar-icon-btn:active { transform: scale(0.95); }
+#view-stock-audit-review .sar-icon-btn {
+    width: 40px;
+    height: 40px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 9999px;
+    background: var(--color-field);
+    color: var(--color-ink);
+    font-size: 16px;
+    cursor: pointer;
+    transition: background-color 0.15s, transform 0.15s;
+}
+
+/* ---- การ์ดตัวเลข ---- */
+#view-stock-audit-review .sar-kpis { display: flex; flex-direction: column; gap: 16px; }
+#view-stock-audit-review .sar-kpi {
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 24px;
+    border-radius: 26px;
+    background: var(--color-canvas-elevated);
+    min-width: 0;
+}
+#view-stock-audit-review .sar-kpi-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#view-stock-audit-review .sar-kpi-label { font-size: 14px; font-weight: 500; color: var(--sar-ink-66); }
+#view-stock-audit-review .sar-kpi-icon {
+    width: 36px;
+    height: 36px;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    background: var(--sar-ink-6);
+    color: var(--color-ink);
+    font-size: 16px;
+}
+#view-stock-audit-review .sar-kpi-value {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    height: 60px; /* ตัวเลขทุกใบในแถวชิดฐานเดียวกัน แม้ใบแรกตัวใหญ่กว่า */
+    font-size: 40px;
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.025em;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+#view-stock-audit-review .sar-kpi--lead .sar-kpi-value { font-size: 56px; letter-spacing: -0.03em; }
+#view-stock-audit-review .sar-kpi-unit { padding-bottom: 6px; font-size: 15px; font-weight: 500; letter-spacing: 0; color: var(--sar-ink-45); }
+#view-stock-audit-review .sar-kpi-foot {
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid var(--sar-ink-8);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 13px;
+    color: var(--sar-ink-66);
+    font-variant-numeric: tabular-nums;
+}
+#view-stock-audit-review .sar-num { font-variant-numeric: tabular-nums; }
+
+@media (min-width: 1280px) {
+    #view-stock-audit-review .sar-kpis { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); }
+    #view-stock-audit-review .sar-kpi { grid-column: span 7; }
+    #view-stock-audit-review .sar-kpi:nth-child(2) { grid-column: span 9; }
+    #view-stock-audit-review .sar-kpi--lead { grid-column: span 14; }
+}
+
+/* ---- การ์ดรายการ ---- */
+#view-stock-audit-review .sar-card {
+    border-radius: 26px;
+    background: var(--color-canvas-elevated);
+    overflow: hidden;
+}
+#view-stock-audit-review .sar-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 20px 24px 12px;
+}
+#view-stock-audit-review .sar-card-title { font-size: 17px; font-weight: 600; color: var(--color-ink); }
+#view-stock-audit-review .sar-seg {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 9999px;
+    background: var(--color-field);
+}
+#view-stock-audit-review .sar-seg button {
+    width: 38px;
+    height: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 9999px;
+    background: transparent;
+    color: var(--sar-ink-45);
+    font-size: 14px;
+    cursor: pointer;
+    transition: background-color 0.2s, color 0.2s;
+}
+#view-stock-audit-review .sar-seg button[aria-pressed="true"] { background: var(--color-canvas-elevated); color: var(--color-ink); }
+#view-stock-audit-review .sar-seg button:focus-visible { box-shadow: 0 0 0 1px var(--color-primary); outline: 0; }
+
+/* กล่องเลื่อน: ห้ามมี padding-top (แถวจะโผล่เหนือหัวตาราง) */
+#view-stock-audit-review .sar-scroll { max-height: min(64vh, 720px); overflow: auto; }
+#view-stock-audit-review .sar-scroll--items { max-height: min(56vh, 620px); }
+#view-stock-audit-review .sar-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px; white-space: nowrap; }
+#view-stock-audit-review .sar-table th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 10px 24px;
+    background: var(--color-canvas-elevated);
+    box-shadow: inset 0 -1px 0 var(--sar-ink-8);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--sar-ink-45);
+}
+#view-stock-audit-review .sar-table td {
+    padding: 14px 24px;
+    border-bottom: 1px solid var(--sar-ink-8);
+    vertical-align: middle;
+    color: var(--color-ink);
+}
+#view-stock-audit-review .sar-table tbody tr:last-child td { border-bottom: 0; }
+#view-stock-audit-review .sar-table td:nth-child(1) { width: 1%; }
+#view-stock-audit-review #audit-review-sessions-tbody td:nth-child(1),
+#view-stock-audit-review #audit-review-items-tbody td:nth-child(2) { width: auto; }
+#view-stock-audit-review #audit-review-items-tbody td:nth-child(1) { width: 1%; padding-right: 0; }
+#view-stock-audit-review .sar-row { cursor: pointer; transition: background-color 0.15s; }
+#view-stock-audit-review .sar-row:hover { background: color-mix(in srgb, var(--color-ink) 4%, transparent); }
+#view-stock-audit-review .sar-right { text-align: right; }
+#view-stock-audit-review .sar-main { font-size: 14px; font-weight: 600; color: var(--color-ink); }
+#view-stock-audit-review .sar-sub { margin-top: 2px; font-size: 12.5px; color: var(--sar-ink-45); }
+#view-stock-audit-review .sar-muted { font-size: 14px; color: var(--sar-ink-66); }
+#view-stock-audit-review .sar-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+#view-stock-audit-review .sar-trunc { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#view-stock-audit-review .sar-num-line { font-size: 13px; color: var(--sar-ink-45); font-variant-numeric: tabular-nums; }
+#view-stock-audit-review .sar-num-line b { font-size: 15px; font-weight: 600; color: var(--color-ink); }
+#view-stock-audit-review .sar-remain { margin-top: 2px; font-size: 12.5px; color: var(--sar-ink-45); }
+#view-stock-audit-review .sar-remain.is-full { color: var(--color-accent-ink); }
+#view-stock-audit-review .sar-row-btn {
+    width: 34px;
+    height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 9999px;
+    background: var(--sar-ink-6);
+    color: var(--color-ink);
+    cursor: pointer;
+    transition: background-color 0.15s, transform 0.15s;
+}
+#view-stock-audit-review .sar-row-btn:hover { background: color-mix(in srgb, var(--color-ink) 12%, transparent); }
+#view-stock-audit-review .sar-row-btn:active { transform: scale(0.92); }
+#view-stock-audit-review .sar-empty-row td,
+#view-stock-audit-review .sar-empty {
+    padding: 40px 24px;
+    text-align: center;
+    font-size: 14px;
+    color: var(--sar-ink-45);
+    grid-column: 1 / -1;
+}
+#view-stock-audit-review .sar-empty-row:hover { background: transparent; }
+
+/* รูปกล่อง */
+#view-stock-audit-review .sar-thumb {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--sar-ink-6);
+    color: var(--sar-ink-45);
+}
+#view-stock-audit-review .sar-thumb img { width: 100%; height: 100%; object-fit: cover; }
+#view-stock-audit-review a.sar-thumb:hover { box-shadow: 0 0 0 1px var(--color-primary); }
+
+/* ---- มุมมองการ์ด ---- */
+#view-stock-audit-review .sar-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 12px;
+    padding: 4px 24px 24px;
+}
+#view-stock-audit-review .sar-tiles.hidden { display: none; }
+#view-stock-audit-review .sar-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    padding: 16px;
+    border: 0;
+    border-radius: 20px;
+    background: var(--sar-ink-6);
+    color: var(--color-ink);
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.15s, transform 0.15s;
+}
+#view-stock-audit-review .sar-tile:hover { background: color-mix(in srgb, var(--color-ink) 9%, transparent); }
+#view-stock-audit-review .sar-tile:active { transform: scale(0.98); }
+#view-stock-audit-review .sar-tile:focus-visible { box-shadow: 0 0 0 1px var(--color-primary); outline: 0; }
+#view-stock-audit-review .sar-tile-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#view-stock-audit-review .sar-tile-name { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#view-stock-audit-review .sar-tile-value {
+    margin-top: 4px;
+    font-size: 30px;
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.025em;
+    font-variant-numeric: tabular-nums;
+}
+#view-stock-audit-review .sar-tile-value small { margin-left: 6px; font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--sar-ink-45); }
+#view-stock-audit-review .sar-tile-row { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+#view-stock-audit-review .sar-tile-body { display: flex; flex-direction: column; min-width: 0; }
+#view-stock-audit-review .sar-tile-body .sar-trunc { max-width: 100%; }
+#view-stock-audit-review .sar-tile-go { color: var(--sar-ink-45); }
+#view-stock-audit-review .sar-tile--item .sar-tile-top { margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--sar-ink-8); }
+
+/* ---- popup รายละเอียดรอบ ---- */
+#view-stock-audit-review .audit-detail-sheet { display: flex; flex-direction: column; gap: 16px; }
+#view-stock-audit-review .sar-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#view-stock-audit-review #audit-review-detail-title {
     font-size: 22px;
     font-weight: 700;
     letter-spacing: -0.01em;
-}
-/* ตัวกรอง/ปุ่มรีเฟรช: แคปซูลเรียบ ไม่มีกรอบ */
-#audit-review-list-screen .page-filter-control {
-    background: var(--color-field);
-    border: 0;
-    box-shadow: none;
-    border-radius: 12px;
-    min-height: 38px;
-}
-#audit-review-list-screen button.page-filter-control:active { transform: scale(0.97); }
-/* แถบสลับมุมมองแบบ segmented control */
-#audit-review-list-screen div:has(> #audit-review-sessions-view-list) {
-    gap: 2px;
-    padding: 2px;
-    border-radius: 10px;
-    background: var(--color-field);
-}
-#audit-review-list-screen #audit-review-sessions-view-list,
-#audit-review-list-screen #audit-review-sessions-view-card {
-    width: 38px;
-    height: 30px;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--color-body-muted);
-    transition: background-color 0.2s, color 0.2s;
-}
-#audit-review-list-screen #audit-review-sessions-view-list[aria-pressed="true"],
-#audit-review-list-screen #audit-review-sessions-view-card[aria-pressed="true"] {
-    background: var(--color-canvas-elevated);
     color: var(--color-ink);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }
-/* ตาราง: หัวตารางเล็กเรียบ แถวสูง เส้นคั่นบาง */
-#audit-review-list-screen thead {
-    background: transparent;
+#view-stock-audit-review .sar-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (min-width: 640px) { #view-stock-audit-review .sar-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+#view-stock-audit-review .sar-stat {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 14px 16px;
+    border: 0;
+    border-radius: 20px;
+    background: var(--sar-ink-6);
+    color: var(--color-ink);
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.15s, transform 0.15s, box-shadow 0.15s;
 }
-#audit-review-list-screen thead th {
-    padding: 10px 24px;
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--color-body-muted);
-    border-bottom: 0.5px solid var(--color-hairline);
-}
-#audit-review-list-screen tbody tr {
-    transition: background-color 0.15s;
-}
-#audit-review-list-screen tbody tr:hover {
-    background: var(--color-field);
-}
-#audit-review-list-screen tbody td {
-    padding-top: 14px;
-    padding-bottom: 14px;
-    border-bottom: 0.5px solid var(--color-hairline);
-}
-#audit-review-list-screen tbody tr:last-child td { border-bottom: 0; }
-#audit-review-list-screen tbody td .font-medium.text-ink { font-size: 15px; font-weight: 600; }
-/* ป้ายสถานะ: แคปซูลกลม */
-#audit-review-list-screen tbody [class*="rounded-[0.375rem]"] {
-    border-radius: 9999px;
-    padding: 3px 10px;
-}
-/* ปุ่มในแถว: วงกลมสีอ่อน ไอคอนสีเน้น */
-#audit-review-list-screen tbody button[title="ดูรายละเอียด"] {
-    width: 34px;
-    height: 34px;
-    padding: 0;
-    border-radius: 9999px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--color-accent-ink, #FFE169);
-    background: color-mix(in srgb, var(--color-accent-ink, #FFE169) 14%, transparent);
-    transition: transform 0.15s, background-color 0.15s;
-}
-#audit-review-list-screen tbody button[title="ดูรายละเอียด"]:hover {
-    background: color-mix(in srgb, var(--color-accent-ink, #FFE169) 24%, transparent);
-}
-#audit-review-list-screen tbody button[title="ดูรายละเอียด"]:active { transform: scale(0.92); }
-/* มุมมองการ์ด: การ์ดมุมโค้งแบบเดียวกัน */
-#audit-review-sessions-view-cards > * {
-    border-radius: 18px;
-}
-
-/* ===== หน้ารายละเอียดรอบตรวจนับ (#audit-review-detail-panel) — สไตล์ iOS =====
-   ใช้ภาษาเดียวกับหน้ารายการรอบด้านบน: การ์ดมุมโค้ง · ชิปแคปซูล · ปุ่มวงกลม · segmented
-   ครอบเฉพาะแผงนี้ ใช้สีจากตัวแปรธีม ไม่แตะโค้ดการทำงาน · ย้อนกลับ: ลบทั้งบล็อกนี้ */
-#audit-review-detail-panel .audit-detail-sheet > div.bg-panel\/40,
-#audit-review-detail-panel #audit-review-reopen-area > div,
-#audit-review-detail-panel #audit-review-close-area > div {
-    background: var(--color-field);
-    border-radius: 22px;
-    box-shadow: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-}
-/* หัวเรื่อง + ปุ่มย้อนกลับเป็นวงกลม */
-#audit-review-detail-panel #audit-review-detail-title {
-    font-size: 20px;
+#view-stock-audit-review .sar-stat:hover { background: color-mix(in srgb, var(--color-ink) 9%, transparent); }
+#view-stock-audit-review .sar-stat:active { transform: scale(0.97); }
+#view-stock-audit-review .sar-stat:focus-visible { outline: 0; box-shadow: 0 0 0 1px var(--color-primary); }
+#view-stock-audit-review .sar-stat.is-active { box-shadow: inset 0 0 0 1.5px var(--color-primary); }
+#view-stock-audit-review .sar-stat-label { font-size: 13px; color: var(--sar-ink-66); }
+#view-stock-audit-review .sar-stat-value {
+    font-size: 30px;
     font-weight: 700;
-    letter-spacing: -0.01em;
+    line-height: 1;
+    letter-spacing: -0.025em;
+    font-variant-numeric: tabular-nums;
 }
-#audit-review-detail-panel #btn-audit-review-back {
-    width: 38px;
-    height: 38px;
-    padding: 0;
-    border-radius: 9999px;
-    display: inline-flex;
+#view-stock-audit-review .sar-stat.is-active .sar-stat-value { color: var(--color-accent-ink); }
+/* รายการใน popup: ไม่ซ้อนกล่อง — ใช้พื้นเดียวกับแผ่น popup */
+#view-stock-audit-review .sar-card--inset { border-radius: 0; background: transparent; overflow: visible; }
+#view-stock-audit-review .sar-card--inset .sar-card-head { padding: 4px 0 8px; }
+#view-stock-audit-review .sar-card--inset .sar-table th:first-child,
+#view-stock-audit-review .sar-card--inset .sar-table td:first-child { padding-left: 0; }
+#view-stock-audit-review .sar-card--inset .sar-table th:last-child,
+#view-stock-audit-review .sar-card--inset .sar-table td:last-child { padding-right: 0; }
+#view-stock-audit-review .sar-card--inset .sar-tiles { padding: 4px 0 0; }
+
+/* ส่วนตีกลับ / ปิดรอบ */
+#view-stock-audit-review .sar-action {
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    justify-content: center;
+    gap: 12px 16px;
+    padding: 16px 0 0;
+    border-top: 1px solid var(--sar-ink-8);
+}
+#view-stock-audit-review .sar-action--stack { flex-direction: column; align-items: stretch; gap: 8px; }
+#view-stock-audit-review .sar-action-text { flex: 1 1 240px; font-size: 14px; color: var(--sar-ink-66); }
+#view-stock-audit-review .sar-action-label { font-size: 13px; color: var(--sar-ink-66); }
+#view-stock-audit-review .sar-input {
+    width: 100%;
+    height: 44px;
+    padding: 0 16px;
     border: 0;
-    background: var(--color-field);
-    transition: transform 0.15s, background-color 0.15s;
-}
-#audit-review-detail-panel #btn-audit-review-back:active { transform: scale(0.92); }
-/* ชิปสถานะ: แคปซูลเรียบ */
-#audit-review-detail-panel #audit-review-summary-bar .tab-toggle-btn {
-    border-radius: 9999px;
-    padding: 8px 16px;
-    font-size: 13px;
-    box-shadow: none;
-    border: 0;
-}
-#audit-review-detail-panel #audit-review-summary-bar .tab-toggle-btn:active { transform: scale(0.96); }
-/* แถบสลับมุมมองแบบ segmented */
-#audit-review-detail-panel div:has(> #audit-review-items-view-list) {
-    gap: 2px;
-    padding: 2px;
-    border-radius: 10px;
-    background: var(--color-field);
-}
-#audit-review-detail-panel #audit-review-items-view-list,
-#audit-review-detail-panel #audit-review-items-view-card {
-    width: 38px;
-    height: 30px;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--color-body-muted);
-    transition: background-color 0.2s, color 0.2s;
-}
-#audit-review-detail-panel #audit-review-items-view-list[aria-pressed="true"],
-#audit-review-detail-panel #audit-review-items-view-card[aria-pressed="true"] {
-    background: var(--color-canvas-elevated);
-    color: var(--color-ink);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
-}
-/* ตารางรายการที่สแกน */
-#audit-review-detail-panel thead { background: transparent; }
-#audit-review-detail-panel thead th {
-    padding: 10px 24px;
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--color-body-muted);
-    border-bottom: 0.5px solid var(--color-hairline);
-}
-#audit-review-detail-panel #audit-review-items-tbody tr { transition: background-color 0.15s; }
-#audit-review-detail-panel #audit-review-items-tbody tr:hover { background: color-mix(in srgb, var(--color-ink) 6%, transparent); }
-#audit-review-detail-panel #audit-review-items-tbody td {
-    padding-top: 12px;
-    padding-bottom: 12px;
-    border-bottom: 0.5px solid var(--color-hairline);
-}
-#audit-review-detail-panel #audit-review-items-tbody tr:last-child td { border-bottom: 0; }
-#audit-review-detail-panel #audit-review-items-tbody [class*="rounded-[0.375rem]"] {
-    border-radius: 9999px;
-    padding: 3px 10px;
-}
-#audit-review-detail-panel #audit-review-items-tbody td:last-child button {
-    width: 34px;
-    height: 34px;
-    padding: 0;
-    border-radius: 9999px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--color-accent-ink, #FFE169);
-    background: color-mix(in srgb, var(--color-accent-ink, #FFE169) 14%, transparent);
-    transition: transform 0.15s, background-color 0.15s;
-}
-#audit-review-detail-panel #audit-review-items-tbody td:last-child button:hover {
-    background: color-mix(in srgb, var(--color-accent-ink, #FFE169) 24%, transparent);
-}
-#audit-review-detail-panel #audit-review-items-tbody td:last-child button:active { transform: scale(0.92); }
-/* มุมมองการ์ด */
-#audit-review-items-view-cards > * { border-radius: 18px; }
-/* ส่วนปิดรอบ / ตีกลับ: ช่องกรอกและปุ่มใหญ่มุมโค้งแบบ iOS */
-#audit-review-detail-panel #audit-close-notes {
-    border: 0;
-    border-radius: 12px;
-    padding-top: 12px;
-    padding-bottom: 12px;
-}
-#audit-review-detail-panel #btn-audit-close-session,
-#audit-review-detail-panel #btn-audit-reopen-session {
     border-radius: 14px;
-    padding-top: 14px;
-    padding-bottom: 14px;
-    font-weight: 600;
-    transition: transform 0.15s, background-color 0.15s;
+    background: var(--color-field);
+    color: var(--color-ink);
+    font-size: 14px;
+    outline: 0;
 }
-#audit-review-detail-panel #btn-audit-close-session:active,
-#audit-review-detail-panel #btn-audit-reopen-session:active { transform: scale(0.98); }
+#view-stock-audit-review .sar-input:focus { box-shadow: 0 0 0 1px var(--color-primary); }
+#view-stock-audit-review .sar-input::placeholder { color: var(--sar-ink-45); }
+#view-stock-audit-review .sar-btn {
+    height: 46px;
+    padding: 0 22px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 0;
+    border-radius: 9999px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s, transform 0.15s;
+}
+#view-stock-audit-review .sar-btn:active { transform: scale(0.98); }
+#view-stock-audit-review .sar-btn--ghost { background: var(--color-field); color: var(--color-ink); }
+#view-stock-audit-review .sar-btn--ghost:hover { background: color-mix(in srgb, var(--color-ink) 12%, transparent); }
+#view-stock-audit-review .sar-btn--primary { margin-top: 4px; background: var(--color-primary); color: var(--color-on-primary); }
+#view-stock-audit-review .sar-btn--primary:hover { filter: brightness(0.94); }
+#view-stock-audit-review .sar-btn:disabled { opacity: 0.55; cursor: default; }
+
+@media (max-width: 640px) {
+    #view-stock-audit-review .sar-title { font-size: 24px; }
+    #view-stock-audit-review .sar-filters { width: 100%; }
+    #view-stock-audit-review .sar-pill { flex: 1 1 140px; }
+    #view-stock-audit-review .sar-pill input,
+    #view-stock-audit-review .sar-pill select { flex: 1; }
+    #view-stock-audit-review .sar-table th,
+    #view-stock-audit-review .sar-table td { padding-left: 16px; padding-right: 16px; }
+    #view-stock-audit-review .sar-card-head { padding: 16px 16px 8px; }
+    #view-stock-audit-review .sar-tiles { padding: 4px 16px 16px; }
+    #view-stock-audit-review .sar-kpi { padding: 20px; }
+}
 
 /* ===== รายละเอียดรอบตรวจนับ แสดงเป็น popup (แทนการสลับทั้งหน้า) =====
    ฉากหลังดำโปร่งแสง + แผ่นมุมโค้งกลางจอ เลื่อนได้เฉพาะในแผ่น · z-index 49 ต่ำกว่า popup ตรวจสอบรายการ (z-50) ที่เปิดซ้อนได้
@@ -4926,4 +5110,224 @@ html {
     #view-deposit-history .dh-row .dh-c-end { grid-column: 1 / -1; grid-row: 4; text-align: left; }
     #view-deposit-history .dh-filters { padding: 20px 20px 0; }
     #view-deposit-history .dh-pill--search { max-width: none; flex-basis: 100%; }
+}
+
+/* ===== สินค้าในสาขา (#view-branch-inventory) — iOS เรียบ + bento =====
+   แท็บแคปซูล · การ์ดตัวเลข 14/8/8 จาก 30 ช่อง · รายการหัวติดบน · แดชบอร์ดเป็นตัวเลขเรียงอันดับ ไม่มีแถบ/เปอร์เซ็นต์
+   ใช้ตัวแปรธีม ไม่ใส่สีใหม่ · ย้อนกลับ: ลบทั้งบล็อกนี้ (คู่กับ views/branch-inventory.html) */
+#view-branch-inventory {
+    --bv-ink-66: color-mix(in srgb, var(--color-ink) 66%, transparent);
+    --bv-ink-45: color-mix(in srgb, var(--color-ink) 45%, transparent);
+    --bv-ink-12: color-mix(in srgb, var(--color-ink) 12%, transparent);
+    --bv-ink-8: color-mix(in srgb, var(--color-ink) 8%, transparent);
+    --bv-ink-6: color-mix(in srgb, var(--color-ink) 6%, transparent);
+}
+#view-branch-inventory p, #view-branch-inventory ul { margin: 0; }
+#view-branch-inventory .bv-screen, #view-branch-inventory .bv-tab:not(.hidden) { display: flex; flex-direction: column; gap: 16px; }
+#view-branch-inventory h4 { font-size: 17px; font-weight: 600; color: var(--color-ink); }
+#view-branch-inventory .bv-title { font-size: 28px; font-weight: 700; letter-spacing: -0.01em; color: var(--color-ink); }
+#view-branch-inventory .bv-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; }
+
+/* ---- แท็บ / ปุ่ม ---- */
+#view-branch-inventory .bv-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 9999px; background: var(--color-field); }
+#view-branch-inventory .bv-seg button {
+    height: 34px;
+    padding: 0 16px;
+    border-radius: 9999px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--bv-ink-66);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.2s, color 0.2s;
+}
+#view-branch-inventory .bv-seg button:hover { color: var(--color-ink); }
+#view-branch-inventory .bv-seg button[aria-pressed="true"] { background: var(--bv-ink-12); color: var(--color-ink); font-weight: 600; }
+#view-branch-inventory .bv-seg--main button { height: 40px; padding: 0 20px; }
+#view-branch-inventory .bv-seg--main button[aria-pressed="true"] { background: var(--color-primary); color: var(--color-on-primary); }
+
+#view-branch-inventory .bv-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#view-branch-inventory .bv-pill, #view-branch-inventory .bv-round {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 16px;
+    border-radius: 9999px;
+    background: var(--color-field);
+    color: var(--color-ink);
+    font-size: 14px;
+    cursor: pointer;
+    transition: background-color 0.15s, transform 0.15s;
+}
+#view-branch-inventory .bv-round { width: 40px; padding: 0; }
+#view-branch-inventory .bv-pill .bi-chevron-down { font-size: 11px; }
+#view-branch-inventory :is(.bv-pill, .bv-round, .bv-btn):active { transform: scale(0.96); }
+#view-branch-inventory :is(.bv-pill, .bv-round, .bv-chip, .bv-fpill):hover { background: var(--bv-ink-12); }
+#view-branch-inventory :is(.bv-pill, .bv-round, .bv-chip, .bv-fpill, .bv-btn, .bv-seg button, th button):focus-visible { box-shadow: 0 0 0 1px var(--color-accent-ink); outline: 0; }
+
+#view-branch-inventory .bv-search { position: relative; flex: 1 1 240px; }
+#view-branch-inventory .bv-search > i { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--bv-ink-45); font-size: 14px; pointer-events: none; }
+#view-branch-inventory .bv-search input {
+    width: 100%;
+    height: 40px;
+    padding: 0 16px 0 38px;
+    border: 0;
+    border-radius: 9999px;
+    outline: 0;
+    background: var(--color-field);
+    color: var(--color-ink);
+    font-size: 14px;
+}
+#view-branch-inventory .bv-search input:focus { box-shadow: 0 0 0 1px var(--color-accent-ink); }
+#view-branch-inventory .bv-search input::placeholder { color: var(--bv-ink-66); }
+
+#view-branch-inventory .bv-export { position: relative; }
+#view-branch-inventory .bv-menu {
+    position: absolute;
+    right: 0;
+    top: 46px;
+    z-index: 30;
+    min-width: 160px;
+    padding: 6px;
+    border-radius: 20px;
+    background: var(--color-elevated);
+    box-shadow: 0 0 0 1px var(--bv-ink-8), 0 12px 32px rgba(0, 0, 0, 0.3);
+}
+#view-branch-inventory .bv-menu button { width: 100%; height: 40px; padding: 0 14px; border-radius: 14px; text-align: left; font-size: 14px; color: var(--color-ink); cursor: pointer; }
+#view-branch-inventory .bv-menu button:hover { background: var(--bv-ink-8); }
+/* เมนูเลือกชนิดสินค้า: ตัวที่เลือกอยู่เป็นสีเน้น */
+#view-branch-inventory .bv-menu button[aria-pressed="true"] { color: var(--color-accent-ink); font-weight: 600; }
+
+/* ---- กริด + การ์ด ---- */
+#view-branch-inventory .bv-grid { display: flex; flex-direction: column; gap: 16px; }
+#view-branch-inventory .bv-card { display: flex; flex-direction: column; min-width: 0; border-radius: 26px; background: var(--color-canvas-elevated); }
+#view-branch-inventory .bv-kpi { gap: 14px; padding: 24px; }
+#view-branch-inventory .bv-kpi-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#view-branch-inventory .bv-kpi-top h4 { font-size: 14px; font-weight: 500; color: var(--bv-ink-66); }
+#view-branch-inventory .bv-ico { width: 36px; height: 36px; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; background: var(--bv-ink-6); color: var(--color-ink); font-size: 16px; }
+#view-branch-inventory .bv-value {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    height: 60px; /* ตัวเลขทุกใบชิดฐานเดียวกัน แม้ใบแรกตัวใหญ่กว่า */
+    font-size: 40px;
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.025em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: var(--color-ink);
+}
+#view-branch-inventory .bv-kpi--lead .bv-value { font-size: 56px; letter-spacing: -0.03em; }
+#view-branch-inventory .bv-unit { padding-bottom: 6px; font-size: 15px; font-weight: 500; letter-spacing: 0; color: var(--bv-ink-66); }
+#view-branch-inventory .bv-foot { padding-top: 12px; border-top: 1px solid var(--bv-ink-8); font-size: 13px; font-variant-numeric: tabular-nums; color: var(--bv-ink-66); }
+#view-branch-inventory .bv-skel { height: 180px; }
+
+@media (min-width: 1280px) {
+    #view-branch-inventory .bv-grid { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); }
+    #view-branch-inventory .bv-s8 { grid-column: span 8; }
+    #view-branch-inventory .bv-s10 { grid-column: span 10; }
+    #view-branch-inventory .bv-s14 { grid-column: span 14; }
+    #view-branch-inventory .bv-s15 { grid-column: span 15; }
+    #view-branch-inventory .bv-s30 { grid-column: span 30; }
+}
+
+/* ---- รายการในการ์ดแดชบอร์ด ---- */
+#view-branch-inventory .bv-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding: 16px 24px 8px; }
+#view-branch-inventory .bv-count { font-size: 30px; font-weight: 700; line-height: 36px; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; color: var(--color-ink); }
+#view-branch-inventory .bv-scroll { overflow: auto; border-radius: 0 0 26px 26px; }
+#view-branch-inventory .bv-scroll:focus-visible { outline: 0; box-shadow: inset 0 0 0 1px var(--color-accent-ink); }
+#view-branch-inventory .bv-list { max-height: 344px; padding: 0 24px 12px; list-style: none; scrollbar-width: thin; }
+#view-branch-inventory .bv-li { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; padding: 8px 0; border-bottom: 1px solid var(--bv-ink-8); }
+#view-branch-inventory .bv-li:last-child { border-bottom: 0; }
+#view-branch-inventory .bv-li > div { min-width: 0; }
+#view-branch-inventory .bv-li .bv-main { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#view-branch-inventory .bv-main { font-size: 14px; font-weight: 500; color: var(--color-ink); }
+#view-branch-inventory .bv-sub { font-size: 12.5px; font-weight: 400; font-variant-numeric: tabular-nums; color: var(--bv-ink-66); }
+#view-branch-inventory .bv-num { flex: none; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--color-ink); white-space: nowrap; }
+#view-branch-inventory .is-top .bv-num { color: var(--color-accent-ink); }
+#view-branch-inventory .bv-empty { margin: auto; padding: 32px 24px 40px; text-align: center; font-size: 14px; color: var(--bv-ink-66); }
+
+/* ---- การ์ดรายการสินค้า ---- */
+#view-branch-inventory .bv-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; padding: 20px 24px 12px; }
+#view-branch-inventory .bv-bar .bv-tools { flex: 0 1 580px; margin-left: auto; }
+#view-branch-inventory .bv-bar-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+#view-branch-inventory .bv-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 24px 12px; }
+#view-branch-inventory .bv-chips:empty { display: none; }
+#view-branch-inventory .bv-chip { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 9999px; background: var(--color-field); color: var(--color-ink); font-size: 13px; cursor: pointer; }
+#view-branch-inventory .bv-chip i { font-size: 10px; }
+#view-branch-inventory .bv-chip--clear { background: transparent; color: var(--bv-ink-66); }
+#view-branch-inventory .bv-scroll--table { max-height: min(64vh, 720px); }
+#view-branch-inventory .bv-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#view-branch-inventory .bv-table th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 10px 16px;
+    border: 0;
+    background: var(--color-canvas-elevated);
+    box-shadow: inset 0 -1px 0 var(--bv-ink-8);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--bv-ink-66);
+}
+#view-branch-inventory .bv-table th button { font: inherit; color: inherit; cursor: pointer; border-radius: 6px; }
+#view-branch-inventory .bv-table th button:hover { color: var(--color-ink); }
+#view-branch-inventory .bv-table .sort-arrow { font-size: 9px; color: var(--color-accent-ink); }
+#view-branch-inventory .bv-table td { padding: 12px 16px; border-bottom: 1px solid var(--bv-ink-8); vertical-align: middle; color: var(--color-ink); }
+#view-branch-inventory .bv-table tr:last-child td { border-bottom: 0; }
+#view-branch-inventory .bv-table :is(th, td):first-child { padding-left: 24px; }
+#view-branch-inventory .bv-table :is(th, td):last-child { padding-right: 24px; }
+#view-branch-inventory .bv-table .bv-r { text-align: right; }
+#view-branch-inventory .bv-table .bv-idx { width: 1%; }
+#view-branch-inventory .bv-table td.bv-idx, #view-branch-inventory .bv-table td.bv-muted { color: var(--bv-ink-66); }
+#view-branch-inventory .bv-listcard { container-type: inline-size; }
+#view-branch-inventory .bv-name { display: flex; align-items: center; gap: 12px; }
+#view-branch-inventory .bv-code-sm { display: none; } /* จอเล็ก: รหัสย้ายมาอยู่ใต้ชื่อ */
+#view-branch-inventory .bv-name .bv-main { max-width: 260px; white-space: normal; } /* ชื่อยาวขึ้นบรรทัดใหม่ ไม่ดันคอลัมน์อื่น */
+#view-branch-inventory .bv-color { display: inline-flex; align-items: center; gap: 8px; }
+/* ความจุ/สี/สภาพ: การ์ดกว้างแยกคอลัมน์ การ์ดแคบรวมไว้ใต้ชื่อ (วัดจากความกว้างการ์ด เพราะเมนูข้างพับ/กางได้) */
+#view-branch-inventory :is(.bv-dot-sm, .bv-sub-sm) { display: none; }
+@container (max-width: 959px) {
+    #view-branch-inventory :is(.bv-spec, .bv-type) { display: none; }
+    #view-branch-inventory .bv-sub-sm { display: block; }
+    #view-branch-inventory .bv-dot-sm:not(:empty) { display: inline-flex; flex: none; }
+    #view-branch-inventory .bv-namecell { width: 100%; }
+}
+#view-branch-inventory .bv-qty { font-size: 17px; font-weight: 600; }
+#view-branch-inventory .bv-staterow td { padding: 48px 24px; text-align: center; color: var(--bv-ink-66); }
+#view-branch-inventory .bv-staterow:hover { background: transparent; }
+
+/* ---- ลิ้นชักตัวกรอง ---- */
+#view-branch-inventory #branch-adv-panel-content { outline: 0; padding: 24px; background: var(--color-canvas-elevated); }
+#view-branch-inventory #branch-adv-title { font-size: 17px; font-weight: 600; }
+#view-branch-inventory #branch-adv-panel-content :is(input, select) { height: 44px; padding: 0 18px; border-radius: 9999px; box-shadow: none; }
+#view-branch-inventory .bv-fpill { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 9999px; background: var(--color-field); color: var(--bv-ink-66); font-size: 14px; cursor: pointer; }
+#view-branch-inventory .bv-fpill[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--color-accent-ink); color: var(--color-accent-ink); }
+#view-branch-inventory .bv-btn { flex: 1; height: 48px; border-radius: 9999px; background: var(--color-field); color: var(--color-ink); font-size: 15px; font-weight: 600; cursor: pointer; }
+#view-branch-inventory .bv-btn--main { background: var(--color-primary); color: var(--color-on-primary); }
+
+@media (max-width: 640px) {
+    #view-branch-inventory .bv-seg--main, #view-branch-inventory .bv-tools { width: 100%; }
+    #view-branch-inventory .bv-seg--kind { width: 100%; }
+    #view-branch-inventory .bv-seg--kind button { flex: 1; padding: 0 8px; }
+    #view-branch-inventory .bv-seg--main button { flex: 1; padding: 0 8px; }
+    #view-branch-inventory .bv-bar .bv-tools { flex-basis: 100%; }
+    #view-branch-inventory .bv-search { flex-basis: 100%; }
+    #view-branch-inventory .bv-tools > :is(.bv-pill, .bv-export, .bv-seg) { flex: 1; }
+    #view-branch-inventory .bv-tools :is(.bv-export > .bv-pill, .bv-seg button) { width: 100%; }
+    #view-branch-inventory .bv-kpi--lead .bv-value { font-size: 40px; }
+    #view-branch-inventory .bv-table :is(.bv-idx, .bv-code, th[data-sort="code"]) { display: none; }
+    #view-branch-inventory .bv-code-sm { display: block; }
+    #view-branch-inventory .bv-namecell { white-space: normal; }
+    #view-branch-inventory .bv-name { flex-wrap: wrap; }
+    #view-branch-inventory .bv-name > div { flex: 1; min-width: 96px; }
+    #view-branch-inventory .bv-table :is(th, td) { padding-left: 8px; padding-right: 8px; }
+    #view-branch-inventory .bv-table :is(th, td):is(.bv-namecell, [data-sort="name"]) { padding-left: 16px; }
+    #view-branch-inventory .bv-table :is(th, td):last-child { padding-right: 16px; }
+    #view-branch-inventory .bv-bar { padding: 16px 16px 12px; }
+    #view-branch-inventory .bv-chips { padding: 0 16px 12px; }
 }

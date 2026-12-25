@@ -13,7 +13,7 @@
     // ตัวช่วยจัดรูปแบบ
     // ==========================================
     const nf = new Intl.NumberFormat('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
-    const baht = (n) => `฿${nf.format(Math.round(n || 0))}`;
+    const baht = (n) => { const v = Math.round(n || 0); return `${v < 0 ? '-' : ''}฿${nf.format(Math.abs(v))}`; }; // ขาดทุนแสดงเป็น -฿100
     const num = (n) => nf.format(Math.round(n || 0));
 
     // ย่อหลักเงินสำหรับแกน Y ของกราฟ (2,500,000 -> 2.5M)
@@ -73,7 +73,7 @@
     };
 
     // การ์ดตัวเลข: ชื่อ (เล็ก เทา) + ไอคอนในวงกลม อยู่แถวบน · ตัวเลขใหญ่ · เปอร์เซ็นต์เทียบช่วงก่อนเป็นแคปซูลเล็ก
-    // ใบแรก (ยอดขายรวม) เป็นใบเด่นพื้นเหลือง · ที่เหลือเป็นการ์ดเทาเข้ม (เหลืองสีเดียวตาม DESIGN.md)
+    // ใบแรก (รายได้รวม ตัวเลขเดียวกับงบกำไรขาดทุน) เป็นใบเด่นพื้นเหลือง · ที่เหลือเป็นการ์ดเทาเข้ม (เหลืองสีเดียวตาม DESIGN.md)
     // เส้นแนวโน้มเล็กในใบเด่น: ยอดขายรวมรายเดือนของปีนี้ (device + accessory จาก monthlySales)
     const sparkline = (months) => {
         const vals = (months || []).map(m => (m.device || 0) + (m.accessory || 0));
@@ -125,8 +125,8 @@
             .toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
 
         grid.innerHTML = [
-            kpiCard('bi-cash-stack', true, 'ยอดขายรวม', baht(k.sales.value), deltaLine(k.sales.changePct, cmp), sparkline(d.monthlySales)),
-            kpiCard('bi-graph-up-arrow', false, 'กำไรขั้นต้น', baht(k.grossProfit.value), deltaLine(k.grossProfit.changePct, cmp)),
+            kpiCard('bi-cash-stack', true, 'รายได้รวม', baht(k.sales.value), deltaLine(k.sales.changePct, cmp), sparkline(d.monthlySales)),
+            kpiCard('bi-graph-up-arrow', false, 'กำไรสุทธิ', baht(k.grossProfit.value), deltaLine(k.grossProfit.changePct, cmp)),
             kpiCard('bi-bag', false, 'ออเดอร์', num(k.orders.value), deltaLine(k.orders.changePct, cmp)),
             kpiCard('bi-person-plus', false, 'ลูกค้าใหม่', num(k.newMembers.value), deltaLine(k.newMembers.changePct, cmp)),
             statCard('bi-boxes', 'สินค้าคงคลังรวม', 'ชิ้น · รวมทุกสาขาที่ดูได้', num(k.stockQty)),
@@ -428,7 +428,7 @@
                 ${col('in', 'รายรับ', cf.income.total, cf.income.breakdown)}
                 ${col('out', 'รายจ่าย', cf.expense.total, cf.expense.breakdown)}
             </div>
-            <p class="dash-footnote">คิดจากรายการเงินเข้า-ออกในระบบบัญชี รวมรายได้และรายจ่ายอื่นๆ ตามช่วงเวลาที่เลือก</p>`;
+            <p class="dash-footnote">ตัวเลขชุดเดียวกับหน้างบกำไรขาดทุน ตามช่วงเวลาและสาขาที่เลือก</p>`;
     }
 
     // ==========================================
