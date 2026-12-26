@@ -471,10 +471,9 @@
         return opt ? opt.textContent.trim() : '';
     };
 
-    // นับตัวกรองที่ "อยู่ในพาเนลละเอียด" เท่านั้น — ตัวเลขนี้ไปโชว์บนปุ่ม "เพิ่มเติม (n)"
+    // นับตัวกรองที่ "อยู่ในพาเนลละเอียด" เท่านั้น (ขั้นตอนย้ายขึ้นแถบควบคุมแล้ว จึงไม่นับ) — ตัวเลขนี้ไปโชว์บนปุ่ม "เพิ่มเติม (n)"
     const countDrawerFilters = () => {
         let n = 0;
-        if (depositFilterStage && depositFilterStage.value !== 'ALL') n++;
         if (depositFilterStartDate && depositFilterStartDate.value) n++;
         if (depositFilterEndDate && depositFilterEndDate.value) n++;
         return n;
@@ -1247,6 +1246,7 @@
     // ตัวกรองบนแถบควบคุม — เปลี่ยนแล้วยิงทันที
     if (depositFilterBranch) depositFilterBranch.addEventListener('change', loadDeposits);
     if (depositFilterStatus) depositFilterStatus.addEventListener('change', loadDeposits);
+    if (depositFilterStage) depositFilterStage.addEventListener('change', loadDeposits);
 
     // ช่องค้นหาต้องหน่วงก่อนยิง — เดิมผูก 'input' กับ loadDeposits ตรงๆ ทำให้ยิง API ทุกตัวอักษรที่พิมพ์
     // คำค้น 10 ตัวอักษร = 10 requests ทั้งที่ผู้ใช้ต้องการผลลัพธ์ชุดเดียว

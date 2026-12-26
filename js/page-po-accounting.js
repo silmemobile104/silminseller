@@ -1584,7 +1584,7 @@
                             async () => {
                                 await historyLoaded;
                                 const po = poHistoryCache.find(p => String(p._id) === newId) || json.data;
-                                window.open(`po-print.html?data=${encodeURIComponent(JSON.stringify(po))}`, '_blank');
+                                window.open(`po-print.html?v=2&data=${encodeURIComponent(JSON.stringify(po))}`, '_blank');
                             },
                             'พิมพ์ใบสั่งซื้อ',
                             'success'
@@ -2123,6 +2123,20 @@
         </div>
     `;
 
+    // ตารางประวัติ: ช่องการชำระเงินมีแค่ป้าย + วันกำหนดจ่ายบรรทัดล่าง ส่วนปุ่มจ่ายเงินไปอยู่ช่องจัดการ
+    // เพื่อให้ปุ่มตรงแนวกันทุกแถว (มุมมองการ์ดยังใช้ poPaymentBadgeHtml แบบรวมเหมือนเดิม)
+    const poPayCellHtml = (d, po) => {
+        if (po.status === 'ยกเลิก') return '<span class="poa-dim">-</span>';
+        const pill = d.isOverdue ? poPillHtml('danger', `เลยกำหนด ${d.overdueDays} วัน`) : d.payPill;
+        const due = d.dueStr && po.payment_status !== 'ชำระเงินแล้ว' ? `<span class="poa-dim">กำหนดจ่าย ${d.dueStr}</span>` : '';
+        return `<div class="poa-paystack">${pill}${due}</div>`;
+    };
+    // ใบที่จ่ายไม่ได้ใส่ปุ่มล่องหนกันที่ไว้ ไอคอนดู/พิมพ์/เมนูจะได้อยู่แนวเดียวกันทุกแถว
+    const poPayBtnHtml = (d, po) => (d.canPayNow ? `<button type="button" class="btn-pay-po poa-paybtn"
+                    data-id="${po._id}" data-no="${po.po_number || ''}" data-amount="${d.totalAmount}"
+                    data-paid="${d.paidAmount}" data-discount="${d.discount}" data-outstanding="${d.outstanding}">จ่ายเงิน</button>`
+        : '<button type="button" class="poa-paybtn poa-paybtn--ghost" tabindex="-1" aria-hidden="true">จ่ายเงิน</button>');
+
     // ยืนยัน + ยกเลิกใบสั่งซื้อ — ใช้ร่วมกันทั้งตารางประวัติและตาราง "ใบสั่งซื้อที่ต้องจ่าย"
     const confirmCancelPO = (po) => {
         showConfirm(
@@ -2159,7 +2173,7 @@
         el.querySelector('.btn-print-po').addEventListener('click', (e) => {
             e.stopPropagation();
             const encodedData = encodeURIComponent(JSON.stringify(po));
-            window.open(`po-print.html?data=${encodedData}`, '_blank');
+            window.open(`po-print.html?v=2&data=${encodedData}`, '_blank');
         });
 
         const payBtn = el.querySelector('.btn-pay-po');
@@ -2249,8 +2263,8 @@
             <td>${escHtml(d.branchName)}</td>
             <td class="r poa-ink">฿${d.totalAmount.toLocaleString()}</td>
             <td>${d.statusPill}</td>
-            ${canPayPO() ? `<td>${poPaymentBadgeHtml(d, po)}</td>` : ''}
-            <td class="r"><div class="poa-acts">${poHistoryActionButtonsHtml(po)}</div></td>
+            ${canPayPO() ? `<td>${poPayCellHtml(d, po)}</td>` : ''}
+            <td class="r"><div class="poa-acts">${canPayPO() ? poPayBtnHtml(d, po) : ''}${poHistoryActionButtonsHtml(po)}</div></td>
         `;
         bindPoHistoryActionHandlers(tr, po);
         tr.addEventListener('click', () => openViewPOModal(po));

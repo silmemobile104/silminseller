@@ -28,6 +28,13 @@
                     <option value="ยกเลิก">ยกเลิก (คืนเงิน/ยกเลิก)</option>
                     <option value="ยึดมัดจำ">ยึดมัดจำ (เลยกำหนดไม่มารับ)</option>
                 </select>
+                <select id="deposit-filter-stage" aria-label="กรองตามขั้นตอนการดำเนินงาน"
+                    class="page-filter-control bg-panel/40 cursor-pointer text-sm rounded-[0.5rem] px-3 py-2 text-ink focus:outline-none focus:ring-1 focus:ring-accent-ink w-full sm:w-auto [&>option]:bg-panel [&>option:checked]:bg-primary [&>option:checked]:text-on-primary">
+                    <option value="ALL" selected>ขั้นตอนทั้งหมด</option>
+                    <option value="รอลูกค้ารับเครื่อง">รอลูกค้ารับเครื่อง</option>
+                    <option value="รอโอนย้ายจากสาขาอื่น">รอโอนย้ายจากสาขาอื่น</option>
+                    <option value="รอสินค้าเข้า">รอสินค้าเข้า</option>
+                </select>
                 <button id="btn-deposit-filter" type="button"
                     class="page-filter-control px-3 py-2 bg-panel/40 cursor-pointer text-ink flex items-center justify-center gap-1.5 rounded-[0.5rem] text-sm hover:bg-skeleton transition-colors w-full sm:w-auto">
                     <i class="bi bi-funnel"></i>
@@ -116,24 +123,6 @@
             </div>
 
             <div class="space-y-5 text-sm">
-                <div class="space-y-2">
-                    <label for="deposit-filter-stage" class="text-ink font-medium flex items-center gap-2 text-xs">
-                        <i class="fa-solid fa-list-check text-ink"></i> ขั้นตอนการดำเนินงาน
-                    </label>
-                    <div class="relative">
-                        <select id="deposit-filter-stage"
-                            class="elev-field w-full px-4 py-2.5 rounded-xl bg-field text-ink focus:ring-2 focus:ring-accent-ink focus:outline-none transition-all text-sm appearance-none">
-                            <option value="ALL" selected>ขั้นตอนทั้งหมด</option>
-                            <option value="รอลูกค้ารับเครื่อง">รอลูกค้ารับเครื่อง</option>
-                            <option value="รอโอนย้ายจากสาขาอื่น">รอโอนย้ายจากสาขาอื่น</option>
-                            <option value="รอสินค้าเข้า">รอสินค้าเข้า</option>
-                        </select>
-                        <div class="absolute right-4 top-[14px] pointer-events-none text-body-muted">
-                            <i class="fa-solid fa-chevron-down text-xs"></i>
-                        </div>
-                    </div>
-                </div>
-
                 <div class="space-y-2 pt-2">
                     <label class="text-ink font-medium flex items-center gap-2 text-xs">
                         <i class="fa-solid fa-calendar text-ink"></i> ช่วงวันที่นัดรับเครื่อง

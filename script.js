@@ -173,7 +173,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // โหลดสคริปต์เฉพาะหน้า (js/page-<name>.js) แบบ dynamic ครั้งเดียว แล้ว cache ไว้
     // PAGE_SCRIPT_VERSION: บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน js/ เพื่อไม่ให้เบราว์เซอร์ใช้ของเก่าที่ cache ไว้
-    const PAGE_SCRIPT_VERSION = 'apple_active_v484';
+    const PAGE_SCRIPT_VERSION = 'apple_active_v488';
     const __loadedPageScripts = {};
     function loadPageScript(name) {
         if (__loadedPageScripts[name]) return __loadedPageScripts[name];
@@ -279,7 +279,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
     // ไม่ได้รอ init function ถ้า HTML ยังไม่ถูกแทรกเข้า DOM ก่อน ตัวแปรที่ query ไว้จะเป็น null ถาวร
     // ชื่อ name ต้องตรงกับชื่อที่ใช้ใน loadPageScript — ไฟล์เดียวอาจมีหลาย <div id="view-XXX"> รวมกัน
     // ถ้าหน้านั้นถูก share โดยสคริปต์เดียวกันหลาย view (ดูตาราง mapping ในแผน)
-    const VIEW_FRAGMENT_VERSION = 'v357'; // บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน views/
+    const VIEW_FRAGMENT_VERSION = 'v360'; // บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน views/
     const __loadedPageViews = {};
     function loadPageView(name) {
         if (__loadedPageViews[name]) return __loadedPageViews[name];
@@ -522,6 +522,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
     const navAccountMap = document.getElementById('nav-account-map');
     const navPnlReport = document.getElementById('nav-pnl-report');
     const navPurchasingStock = document.getElementById('nav-purchasing-stock');
+    const navPurchasingSales = document.getElementById('nav-purchasing-sales');
 
     const viewDashboard = document.getElementById('view-dashboard');
     const viewStock = document.getElementById('view-stock');
@@ -570,6 +571,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
     const viewAccountMap = document.getElementById('view-account-map');
     const viewPnlReport = document.getElementById('view-pnl-report');
     const viewPurchasingStock = document.getElementById('view-purchasing-stock');
+    const viewPurchasingSales = document.getElementById('view-purchasing-sales');
 
     const settingsTabBtns = document.querySelectorAll('.settings-tab-btn');
     const masterDataInput = document.getElementById('master-data-input');
@@ -2516,6 +2518,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
         setVisible(navWarrantyCheck, permissions.do_pos);
         setVisible(navAccountingPO, permissions.manage_po);
         setVisible(navPurchasingStock, permissions.manage_po); // สรุปสต็อกสำหรับสั่งซื้อ — สิทธิ์เดียวกับระบบสั่งซื้อ (PO)
+        setVisible(navPurchasingSales, permissions.manage_po); // สรุปการขายรายวัน (ฝ่ายสั่งซื้อ) — สิทธิ์เดียวกับระบบสั่งซื้อ (PO)
         setVisible(navBranchReceive, false); // ซ่อนหน้าตรวจรับของเข้า — ใช้แท็บ "นำเข้าใบสั่งซื้อ (PO)" ในหน้าตรวจสอบนำเข้าแทน
         setVisible(navAccounting, permissions.manage_finance);
         setVisible(navAccountingSettings, permissions.manage_finance);
@@ -3652,7 +3655,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
         'stock-request', 'stock-request-manage', 'stock-request-tech',
         'accessory-count', 'accessory-count-review',
         'accounting-settings', 'disbursement', 'pnl-config', 'balance-sheet-config', 'account-doc-links', 'account-tree', 'database',
-        'order-verification', 'finance-companies', 'partners', 'other-entries', 'account-books', 'account-summary', 'account-items', 'account-map', 'pnl-report', 'purchasing-stock'
+        'order-verification', 'finance-companies', 'partners', 'other-entries', 'account-books', 'account-summary', 'account-items', 'account-map', 'pnl-report', 'purchasing-stock', 'purchasing-sales'
     ]);
     // อ่านชื่อ view จาก URL hash (เช่น #deposits) — คืนค่า null ถ้าไม่มีหรือไม่ใช่ view ที่รู้จัก
     const getViewFromHash = () => {
@@ -3705,6 +3708,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
             'account-map': 'manage_finance',
             'pnl-report': 'manage_finance',
             'purchasing-stock': 'manage_po',
+            'purchasing-sales': 'manage_po',
             'account-books': 'manage_finance',
             'pnl-config': 'manage_finance',
             'balance-sheet-config': 'manage_finance',
@@ -3772,6 +3776,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
             'account-map': 'manage_finance',
             'pnl-report': 'manage_finance',
             'purchasing-stock': 'manage_po',
+            'purchasing-sales': 'manage_po',
             'account-books': 'manage_finance',
             'pnl-config': 'manage_finance',
             'balance-sheet-config': 'manage_finance',
@@ -3858,7 +3863,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
             viewAuditLogs, viewAccounting, viewDailySummary,
             viewStockAudit, viewStockAuditReview, viewDeposits, viewDepositHistory,
             viewAccountingSettings, viewDisbursement, viewPnlConfig, viewBalanceSheetConfig, viewAccountDocLinks, viewAccountTree, viewDatabase,
-            viewOrderVerification, viewFinanceCompanies, viewPartners, viewOtherEntries, viewAccountBooks, viewAccountSummary, viewAccountItems, viewAccountMap, viewPnlReport, viewPurchasingStock
+            viewOrderVerification, viewFinanceCompanies, viewPartners, viewOtherEntries, viewAccountBooks, viewAccountSummary, viewAccountItems, viewAccountMap, viewPnlReport, viewPurchasingStock, viewPurchasingSales
         ];
         views.forEach(view => {
             if (view) {
@@ -4174,6 +4179,12 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
                 await loadPageScript('purchasing-stock');
                 if (typeof initPurchasingStock === 'function') initPurchasingStock();
             }
+            else if (viewName === 'purchasing-sales') {
+                activateView(viewPurchasingSales, navPurchasingSales);
+                await loadPageView('purchasing-sales');
+                await loadPageScript('purchasing-sales');
+                if (typeof initPurchasingSales === 'function') initPurchasingSales();
+            }
             else if (viewName === 'pnl-report') {
                 activateView(viewPnlReport, navPnlReport);
                 await loadPageView('pnl-report');
@@ -4264,6 +4275,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
     if (navAccountItems) navAccountItems.addEventListener('click', (e) => { e.preventDefault(); switchView('account-items'); });
     if (navAccountMap) navAccountMap.addEventListener('click', (e) => { e.preventDefault(); switchView('account-map'); });
     if (navPurchasingStock) navPurchasingStock.addEventListener('click', (e) => { e.preventDefault(); switchView('purchasing-stock'); });
+    if (navPurchasingSales) navPurchasingSales.addEventListener('click', (e) => { e.preventDefault(); switchView('purchasing-sales'); });
     if (navPnlReport) navPnlReport.style.display = 'none'; // Will be managed by applyPermissions
     if (navPnlReport) navPnlReport.addEventListener('click', (e) => { e.preventDefault(); switchView('pnl-report'); });
     if (navOtherEntries) navOtherEntries.style.display = 'none'; // Will be managed by applyPermissions

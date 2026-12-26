@@ -26,6 +26,7 @@
         .items th, .items td { border-left: 1px solid var(--line); border-right: 1px solid var(--line); padding: 4px 8px; font-size: 12.5px; }
         .items thead th { background: var(--head-bg); border: 1px solid var(--line); font-weight: 500; padding: 7px 8px; }
         .items tbody td { vertical-align: top; }
+        .items .cond { display: block; font-size: 11.5px; color: #555; }
         .items tbody tr.fill td { height: 100%; }
         .items tfoot td { border: 1px solid var(--line); }
         .r { text-align: right; } .c { text-align: center; }
@@ -213,6 +214,16 @@
         setText('doc-sign-purchaser-name', purchaser);
         setText('doc-phone', (data.created_by && data.created_by.phone) || '');
 
+        // สภาพเครื่อง + ชนิดโมเดล (ตรรกะเดียวกับ condModelText ใน script.js — หน้านี้เปิดเป็นหน้าต่างแยก ไม่ได้โหลด script.js)
+        //   'มือ1' -> 'มือหนึ่ง' · 'มือ2' + 'นอก' -> 'มือสอง · โมเดลนอก' · ไม่มีสภาพ (อุปกรณ์เสริม/ใบเก่า) = ไม่แสดง
+        const condModelText = (cond, origin) => {
+            const raw = String(cond || '').trim();
+            if (!raw) return '';
+            const flat = raw.replace(/\s+/g, '');
+            if (flat.startsWith('มือ1')) return raw.replace(/^มือ\s*1/, 'มือหนึ่ง');
+            if (!flat.startsWith('มือ2')) return raw;
+            return `${raw.replace(/^มือ\s*2/, 'มือสอง')} · ${origin ? `โมเดล${origin}` : 'ยังไม่ระบุโมเดล'}`;
+        };
         let subtotal = 0;
         let html = '';
         (data.items || []).forEach((item, i) => {
@@ -220,10 +231,11 @@
             const cost = item.cost_price || 0;
             const rowTotal = qty * cost;
             subtotal += rowTotal;
-            const label = [item.product_name, item.capacity, item.color, item.condition].filter(Boolean).join(' ');
+            const label = [item.product_name, item.capacity, item.color].filter(Boolean).join(' ');
             const name = [item.product_code, label].filter(Boolean).join(' - ');
+            const cond = condModelText(item.condition, item.model_origin);
             const unit = item.unit || (item.track_imei ? 'เครื่อง' : 'ชิ้น');
-            html += `<tr><td class="c">${i + 1}</td><td>${esc(name)}</td><td class="r">${money(qty)} ${esc(unit)}</td><td class="r">${money(cost)}</td><td></td><td class="r">${money(rowTotal)}</td></tr>`;
+            html += `<tr><td class="c">${i + 1}</td><td>${esc(name)}${cond ? `<span class="cond">${esc(cond)}</span>` : ''}</td><td class="r">${money(qty)} ${esc(unit)}</td><td class="r">${money(cost)}</td><td></td><td class="r">${money(rowTotal)}</td></tr>`;
         });
         // แถวว่างสูงสุด ดันตารางสรุปยอดลงล่างสุดของหน้าเหมือนแบบฟอร์ม
         html += '<tr class="fill"><td></td><td></td><td></td><td></td><td></td><td></td></tr>';

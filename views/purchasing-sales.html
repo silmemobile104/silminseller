@@ -1,0 +1,78 @@
+<div id="view-purchasing-sales">
+    <!-- หน้า "ยอดขายรายวัน" (เมนู ซื้อ > สรุปการขายรายวัน) — ฝ่ายสั่งซื้อดูว่าวันนั้นขายรุ่นไหน ประเภทไหน ความจุเท่าไร ไปกี่ชิ้น ที่สาขาไหน
+         ข้อมูลจาก GET /api/purchasing/stock-summary (ชุดเดียวกับหน้าสรุปสต็อก ใช้แค่ยอดขาย) · วาดโดย js/page-purchasing-sales.js
+         สไตล์ .pst-* ใน style.css ใช้ร่วมกับหน้าสรุปสต็อกสำหรับสั่งซื้อ -->
+    <div class="pst">
+        <div class="pst-head">
+            <h3 class="pst-title">ยอดขายรายวัน</h3>
+            <div class="pst-filters" role="group" aria-label="ตัวกรอง">
+                <div class="pst-f">
+                    <label for="pss-date">วันที่</label>
+                    <input type="date" id="pss-date">
+                </div>
+                <div class="pst-f">
+                    <label for="pss-branch">สาขา</label>
+                    <select id="pss-branch"><option value="">ทุกสาขา</option></select>
+                </div>
+                <div class="pst-f">
+                    <label for="pss-type">ประเภท</label>
+                    <select id="pss-type"><option value="">ทุกประเภท</option></select>
+                </div>
+                <button type="button" id="btn-pss-today" class="pst-pill">วันนี้</button>
+                <button type="button" id="btn-pss-refresh" class="pst-round" aria-label="รีเฟรช" title="รีเฟรช">
+                    <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
+
+        <div class="pst-grid">
+            <!-- ชั้น 1: ตัวเลขที่ต้องรู้ทันที (12 / 9 / 9) -->
+            <div class="pst-card pst-kpi pst-kpi--hero">
+                <div class="pst-kpi-top"><span>ขายวันที่เลือก</span><span class="pst-ico"><i class="bi bi-graph-up" aria-hidden="true"></i></span></div>
+                <div class="pst-kpi-num"><b id="pss-kpi-sold">-</b><small>ชิ้น</small></div>
+                <div class="pst-kpi-sub">7 วันล่าสุด <span id="pss-kpi-sold7">-</span> ชิ้น</div>
+            </div>
+            <div class="pst-card pst-kpi">
+                <div class="pst-kpi-top"><span>จำนวนรุ่นที่ขาย</span><span class="pst-ico"><i class="bi bi-box-seam" aria-hidden="true"></i></span></div>
+                <div class="pst-kpi-num"><b id="pss-kpi-models">-</b><small>รุ่น</small></div>
+                <div class="pst-kpi-sub" id="pss-kpi-models-sub">-</div>
+            </div>
+            <div class="pst-card pst-kpi">
+                <div class="pst-kpi-top"><span>ขายดีที่สุด</span><span class="pst-ico"><i class="bi bi-cart" aria-hidden="true"></i></span></div>
+                <div class="pst-kpi-num"><b id="pss-kpi-top">-</b><small>ชิ้น</small></div>
+                <div class="pst-kpi-sub" id="pss-kpi-top-sub">-</div>
+            </div>
+
+            <!-- ชั้น 3: รายการที่ขาย — รุ่น+ประเภท+ความจุเดียวกันรวมเป็นแถวเดียว บอกว่าขายที่สาขาไหนกี่ชิ้น -->
+            <div class="pst-card pst-list">
+                <div class="pst-card-head">
+                    <div class="pst-card-title">
+                        <h4>รายการที่ขาย</h4>
+                        <span id="pss-count" class="pst-count" aria-live="polite"></span>
+                    </div>
+                    <div class="pst-tools">
+                        <div class="pst-search">
+                            <i class="bi bi-search" aria-hidden="true"></i>
+                            <label for="pss-search" class="sr-only">ค้นหารุ่นสินค้า</label>
+                            <input type="text" id="pss-search" placeholder="ค้นหารุ่น ประเภท ความจุ" autocomplete="off">
+                        </div>
+                    </div>
+                </div>
+                <div class="pst-scroll" tabindex="0" role="region" aria-label="ตารางรายการที่ขาย">
+                    <table class="pst-table">
+                        <thead>
+                            <tr>
+                                <th>รุ่น</th>
+                                <th>ประเภท</th>
+                                <th>ความจุ</th>
+                                <th class="r">จำนวน</th>
+                                <th>ขายที่สาขา</th>
+                            </tr>
+                        </thead>
+                        <tbody id="pss-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

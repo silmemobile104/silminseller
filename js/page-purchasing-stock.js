@@ -1,4 +1,4 @@
-// ภาพรวมการสั่งซื้อ (เมนู ซื้อ > สรุปสต็อกสำหรับสั่งซื้อ) — ฝ่ายสั่งซื้อดูว่ารุ่น/ความจุไหนที่สาขาไหนใกล้หมด + ยอดขายรายวัน
+// ภาพรวมการสั่งซื้อ (เมนู ซื้อ > สรุปสต็อกสำหรับสั่งซื้อ) — ฝ่ายสั่งซื้อดูว่ารุ่น/ความจุไหนที่สาขาไหนใกล้หมด (ยอดขายรายวันแยกไปหน้า page-purchasing-sales.js แล้ว)
 // โหลดแบบ dynamic เฉพาะตอนเปิดหน้านี้ · พึ่งพา window.authFetch, window.showToast, API_BASE_URL (global จาก script.js)
 // ข้อมูลจาก GET /purchasing/stock-summary?date= → { date, branches:[{id,name}], data:[{name,type,capacity,unit,kind,branch_id,branch_name,stock,stock_cost,sold_today,sold_7d,sold_30d}] }
 // สถานะ (หมดแล้ว/ใกล้หมด/ปกติ) คำนวณที่หน้าเว็บจากเกณฑ์ที่ผู้ใช้ตั้ง เซิร์ฟเวอร์ส่งแค่ตัวเลขดิบ
@@ -83,44 +83,6 @@
         const body = $('ps-body');
         if (body) body.innerHTML = `<tr><td colspan="8" class="pst-empty">${esc(text)}</td></tr>`;
     };
-    const salesMsg = (text) => {
-        const box = $('ps-sales-body');
-        if (box) box.innerHTML = `<div class="pst-empty">${esc(text)}</div>`;
-    };
-
-    // สรุปขายรายวัน: รวมแถวรุ่น+ประเภท+ความจุ เดียวกันจากทุกสาขา · เรียงขายมากไปน้อย · อันดับ 1 ตัวเลขสีเหลือง
-    const renderSales = (list) => {
-        const box = $('ps-sales-body');
-        if (!box) return;
-        const groups = new Map();
-        list.forEach((r) => {
-            if (!(r.sold_today > 0)) return;
-            const key = [r.name, r.type, r.capacity].join('|');
-            let g = groups.get(key);
-            if (!g) { g = { name: r.name, type: r.type, capacity: r.capacity, unit: r.unit, qty: 0, branches: new Map() }; groups.set(key, g); }
-            g.qty += r.sold_today;
-            g.branches.set(r.branch_name, (g.branches.get(r.branch_name) || 0) + r.sold_today);
-        });
-        const data = [...groups.values()].sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name, 'th'));
-        const total = data.reduce((t, g) => t + g.qty, 0);
-        set('ps-sales-count', data.length ? `${fmt(data.length)} รุ่น · ${fmt(total)} ชิ้น` : '');
-        if (!data.length) return salesMsg('ยังไม่มีการขายในวันที่เลือก');
-        const topQty = data[0].qty;
-        box.innerHTML = data.map((g) => {
-            const spec = [g.type, g.capacity].filter(Boolean).join(' · ');
-            const where = [...g.branches].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'th'))
-                .map(([n, q]) => `${n} ${fmt(q)}`).join(' · ');
-            const meta = [spec, where].filter(Boolean).join('  —  ');
-            return `<div class="pst-srow${g.qty === topQty ? ' is-top' : ''}">
-                <div class="pst-srow-main">
-                    <div class="pst-srow-name" title="${esc(g.name)}">${esc(g.name)}</div>
-                    <div class="pst-srow-meta" title="${esc(meta)}">${esc(meta)}</div>
-                </div>
-                <div class="pst-srow-qty"><b>${fmt(g.qty)}</b><small>${esc(g.unit || 'ชิ้น')}</small></div>
-            </div>`;
-        }).join('');
-    };
-
     const render = () => {
         const body = $('ps-body');
         if (!body) return;
@@ -129,7 +91,7 @@
         const type = $('ps-type')?.value || '';
         const q = ($('ps-search')?.value || '').trim().toLowerCase();
 
-        // ตัวกรองสาขา/ประเภท/คำค้น ใช้กับการ์ดตัวเลข ตาราง และสรุปขาย · ตัวกรองสถานะใช้กับตารางอย่างเดียว
+        // ตัวกรองสาขา/ประเภท/คำค้น ใช้กับการ์ดตัวเลขและตาราง · ตัวกรองสถานะใช้กับตารางอย่างเดียว
         const base = rows.filter((r) => (!branch || r.branch_id === branch)
             && (!type || r.type === type)
             && (!q || `${r.name} ${r.type} ${r.capacity} ${r.branch_name}`.toLowerCase().includes(q)))
@@ -144,7 +106,6 @@
         set('ps-kpi-sold7', fmt(base.reduce((t, x) => t + x.r.sold_7d, 0)));
         set('ps-kpi-stock', fmt(base.reduce((t, x) => t + x.r.stock, 0)));
         set('ps-kpi-cost', baht(base.reduce((t, x) => t + (x.r.stock > 0 ? x.r.stock_cost : 0), 0)));
-        renderSales(base.map((x) => x.r));
 
         const shown = base.filter((x) => statusFilter === 'all'
             || (statusFilter === 'need' ? x.st !== 'ok' : x.st === statusFilter))
@@ -176,9 +137,7 @@
         const btn = $('btn-ps-refresh');
         if (btn) btn.classList.add('is-spin');
         tableMsg('กำลังโหลด...');
-        salesMsg('กำลังโหลด...');
         set('ps-count', '');
-        set('ps-sales-count', '');
         try {
             await ensureMock();
             const date = $('ps-date')?.value || ymd(new Date());
@@ -196,7 +155,6 @@
             console.error(e);
             rows = [];
             tableMsg(`${e.message || 'โหลดข้อมูลไม่สำเร็จ'} — กดรีเฟรชอีกครั้ง`);
-            salesMsg('โหลดข้อมูลไม่สำเร็จ กดรีเฟรชอีกครั้ง');
             KPI_IDS.forEach((id) => set(id, '-'));
             if (typeof showToast === 'function') showToast(e.message || 'โหลดข้อมูลไม่สำเร็จ', 'error');
         } finally {

@@ -1098,7 +1098,10 @@
                     <h4>ประวัติการสั่งซื้อ</h4>
                     <span class="poa-count"><span id="po-history-total-count">0</span> ใบ</span>
                 </div>
-                <div class="poa-tools">
+            </div>
+
+            <!-- ค้นหา + ตัวกรอง: เรียงเป็นตาราง 4 ช่องกว้างพอดีแถว ไม่ล้นขอบ -->
+            <div class="poa-tools">
                     <div class="poa-search">
                         <i class="bi bi-search" aria-hidden="true"></i>
                         <label for="search-po-history" class="sr-only">ค้นหาใบสั่งซื้อ</label>
@@ -1123,18 +1126,17 @@
                         <label for="filter-po-supplier">ซัพพลายเออร์</label>
                         <select id="filter-po-supplier"><option value="">ทั้งหมด</option></select>
                     </div>
-                    <!-- ปุ่มรีเฟรชซ่อนไว้ให้ JS เดิมใช้ -->
-                    <button type="button" id="btn-refresh-po-history" class="hidden"></button>
-                    <div class="poa-seg" role="group" aria-label="สลับมุมมอง">
-                        <button type="button" id="po-history-view-list" aria-label="มุมมองรายการ" aria-pressed="true"><i class="bi bi-list-ul" aria-hidden="true"></i></button>
-                        <button type="button" id="po-history-view-card" aria-label="มุมมองการ์ด" aria-pressed="false"><i class="bi bi-grid" aria-hidden="true"></i></button>
-                    </div>
                 </div>
-            </div>
 
             <!-- ปุ่มลัดกรองสถานะ + ตัวเลข (เขียนจาก renderPoQuickTabs ใน js/page-po-accounting.js) -->
             <div class="poa-subbar">
                 <div id="po-quick-tabs" class="poa-seg poa-seg--quick" role="group" aria-label="กรองด่วน"></div>
+                <!-- ปุ่มรีเฟรชซ่อนไว้ให้ JS เดิมใช้ -->
+                <button type="button" id="btn-refresh-po-history" class="hidden"></button>
+                <div class="poa-seg" role="group" aria-label="สลับมุมมอง">
+                    <button type="button" id="po-history-view-list" aria-label="มุมมองรายการ" aria-pressed="true"><i class="bi bi-list-ul" aria-hidden="true"></i></button>
+                    <button type="button" id="po-history-view-card" aria-label="มุมมองการ์ด" aria-pressed="false"><i class="bi bi-grid" aria-hidden="true"></i></button>
+                </div>
             </div>
 
             <!-- ตารางประวัติ — กดทั้งแถวเพื่อดูรายละเอียด -->

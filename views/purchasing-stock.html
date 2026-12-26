@@ -1,5 +1,5 @@
 <div id="view-purchasing-stock">
-    <!-- หน้า "ภาพรวมการสั่งซื้อ" (เมนู ซื้อ > สรุปสต็อกสำหรับสั่งซื้อ) — ฝ่ายสั่งซื้อดูว่ารุ่น/ความจุไหนที่สาขาไหนใกล้หมด + ยอดขายรายวัน
+    <!-- หน้า "ภาพรวมการสั่งซื้อ" (เมนู ซื้อ > สรุปสต็อกสำหรับสั่งซื้อ) — ฝ่ายสั่งซื้อดูว่ารุ่น/ความจุไหนที่สาขาไหนใกล้หมด (ยอดขายรายวันแยกไปเมนู "สรุปการขายรายวัน" แล้ว)
          ข้อมูลจาก GET /api/purchasing/stock-summary · วาดโดย js/page-purchasing-stock.js · สไตล์ .pst-* ใน style.css (iOS + bento 30 ช่อง) -->
     <div class="pst">
         <div class="pst-head">
@@ -89,18 +89,6 @@
                         <tbody id="ps-body"></tbody>
                     </table>
                 </div>
-            </div>
-
-            <!-- ชั้น 2: สรุปขายรายวัน — รุ่นเดียวกันรวมเป็นแถวเดียว (ทุกสาขา) + บอกว่าขายที่สาขาไหนกี่ชิ้น
-                 ใช้วันที่/สาขา/ประเภท/คำค้น เดียวกับรายการสต็อก แต่ไม่สนตัวกรองสถานะ -->
-            <div class="pst-card pst-sales">
-                <div class="pst-card-head">
-                    <div class="pst-card-title">
-                        <h4>สรุปขายรายวัน</h4>
-                        <span id="ps-sales-count" class="pst-count" aria-live="polite"></span>
-                    </div>
-                </div>
-                <div id="ps-sales-body" class="pst-slist"></div>
             </div>
         </div>
     </div>
