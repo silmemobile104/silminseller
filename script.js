@@ -5190,6 +5190,8 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
         product_code: product.product_code || '',
         color_name: (product.color_id && product.color_id.name) ? product.color_id.name : '',
         type_name: (product.type_id && product.type_id.name) ? product.type_id.name : '',
+        // สภาพ + โมเดล เช่น "มือสอง · โมเดลนอก" — ใช้แสดงผลเท่านั้น (payload ตอนขายระบุฟิลด์เอง จึงไม่ถูกส่งไป)
+        cond_text: (window.productCondModelText && window.productCondModelText(product)) || '',
         stock_available: (typeof product.quantity === 'number') ? product.quantity : null,
         branch_name: (product.branch_id && product.branch_id.name) ? product.branch_id.name : ''
     });
@@ -6229,7 +6231,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
                 <div class="flex-1 min-w-0">
                     <p class="font-semibold text-ink text-[15px] leading-snug truncate">${escHtml(item.product_name)}</p>
                     <p class="text-xs text-body-muted mt-0.5 truncate">
-                        ${item.imei_sold ? `IMEI: ...${escHtml(item.imei_sold.slice(-6))}` : `${item.price.toLocaleString()} ต่อหน่วย`}
+                        ${item.imei_sold ? `IMEI: ...${escHtml(item.imei_sold.slice(-6))}` : `${item.price.toLocaleString()} ต่อหน่วย`}${item.cond_text ? ` · ${escHtml(item.cond_text)}` : ''}
                     </p>
                     ${!item.imei_sold ? `
                         <div class="inline-flex items-center mt-2 rounded-full bg-surface-chip">
@@ -7485,6 +7487,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
                 card.className = 'elev-card ios-item-card bg-surface-tile-3 rounded-3xl p-2.5 flex items-stretch gap-4 relative';
                 const detailLines = [];
                 if (item.color_name) detailLines.push(`สี: ${item.color_name}`);
+                if (item.cond_text) detailLines.push(`สภาพ: ${item.cond_text}`);
                 if (item.type_name) detailLines.push(`ประเภท: ${item.type_name}`);
                 // การ์ดแนวนอนสไตล์เดียวกับการ์ดสินค้าหน้าขาย: บล็อกสีเครื่องซ้าย · ข้อมูลขวา · ราคาขาว · IMEI เหลืองไม่มีพื้น
                 const swatchHex = (window.productColorHex && window.productColorHex(item.color_name, item.color_id)) || '#3a3a3c';
