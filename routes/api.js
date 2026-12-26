@@ -515,6 +515,31 @@ const hydrateProducts = (products, md, { withStockBranches = true } = {}) => {
     return products;
 };
 
+// สภาพเครื่อง + ชนิดโมเดลของรายการสินค้าในเอกสาร (บิลขาย/ใบโอน/ใบจ่ายออก/ใบเคลม) — หน้าเว็บใช้แสดงป้าย "มือสอง · โมเดลไทย"
+// แนบ condition_name (ชื่อสภาพ เช่น มือ1, มือ2 สภาพดี) + model_origin ('ไทย' | 'นอก' | '') ลงในรายการที่ส่งมา (แก้ใน memory)
+// ค้นสินค้าด้วย query เดียว ($in) ชื่อสภาพเปิดจากแคช RAM · byCode = จับคู่ด้วย product_code (ใบโอนไม่เก็บ product_id)
+// หาสินค้าไม่เจอ (ถูกลบไปแล้ว) = ไม่แนบ หน้าเว็บก็ไม่แสดงป้าย
+const attachItemCondModel = async (items, md, { byCode = false } = {}) => {
+    const keyOf = (it) => {
+        if (byCode) return it.product_code ? String(it.product_code) : '';
+        const v = it.product_id;
+        return v ? String(v._id || v) : '';
+    };
+    const keys = [...new Set(items.map(keyOf).filter(k => k && (byCode || mongoose.Types.ObjectId.isValid(k))))];
+    if (keys.length === 0) return;
+    const prods = await Product.find(byCode ? { product_code: { $in: keys } } : { _id: { $in: keys } })
+        .select('product_code condition_id model_origin').lean();
+    const byKey = new Map();
+    prods.forEach(p => { const k = byCode ? String(p.product_code) : String(p._id); if (!byKey.has(k)) byKey.set(k, p); });
+    items.forEach(it => {
+        const p = byKey.get(keyOf(it));
+        if (!p) return;
+        const c = p.condition_id ? md.maps.productConditions.get(String(p.condition_id)) : null;
+        it.condition_name = c && c.name ? c.name : '';
+        it.model_origin = p.model_origin || '';
+    });
+};
+
 const injectBranchStockVirtuals = (product, branchId) => {
     const p = product.toObject ? product.toObject() : { ...product };
     const bId = branchId ? branchId.toString() : '';
@@ -1684,6 +1709,8 @@ router.get('/stock-issues/lookup', async (req, res) => {
                 product_name: product.name,
                 color: product.color_id && product.color_id.name ? product.color_id.name : '',
                 capacity: product.capacity_id && product.capacity_id.name ? product.capacity_id.name : '',
+                condition_name: product.condition_id && product.condition_id.name ? product.condition_id.name : '',
+                model_origin: product.model_origin || '',
                 imei: code,
                 supplier_id: product.supplier_id && product.supplier_id._id ? product.supplier_id._id : (product.supplier_id || null),
                 supplier_name: product.supplier_id && product.supplier_id.name ? product.supplier_id.name : '',
@@ -2032,6 +2059,7 @@ router.get('/stock-issues', async (req, res) => {
         // ใบเคลมเก่าที่ยังไม่มีความจุเก็บไว้ ให้ดึงความจุจากสินค้าปัจจุบันมาแสดงเป็นค่าเดิม (ดึงรอบเดียว)
         await fillClaimCapacity(claims.flatMap(c => c.items || []), md.maps.productCapacities);
         await fillClaimCapacity(issues.flatMap(i => i.items || []), md.maps.productCapacities); // ใบจ่ายออกเก่าแสดงความจุด้วย
+        await attachItemCondModel([...issues.flatMap(i => i.items || []), ...claims.flatMap(c => c.items || [])], md); // ป้ายมือหนึ่ง/มือสอง · โมเดล
         const claimsByIssue = new Map();
         claims.forEach(c => {
             const k = String(c.issue_id);
@@ -3128,6 +3156,9 @@ router.post('/master/:collection', requireMasterWrite, async (req, res) => {
             const l = parseCreditLimit(credit_limit);
             if (l.error) return res.status(400).json({ success: false, message: l.error });
             payload.credit_limit = l.value;
+            const c = await checkSupplierCode(code);
+            if (c.error) return res.status(400).json({ success: false, message: c.error });
+            payload.code = c.value;
         }
         if (collection === 'financecompany' && commission_rate !== undefined) {
             const rate = Number(commission_rate);
@@ -3159,6 +3190,7 @@ router.post('/master/:collection', requireMasterWrite, async (req, res) => {
 
         // Handle duplicate key error
         if (error.code === 11000) {
+            if (req.params.collection.toLowerCase() === 'supplier') return res.status(400).json({ success: false, message: 'รหัสผู้จัดจำหน่ายนี้ถูกใช้แล้ว' });
             return res.status(400).json({ success: false, message: 'ข้อมูลนี้มีอยู่ในระบบแล้ว' });
         }
 
@@ -3186,6 +3218,17 @@ const normalizeColorCode = (raw) => {
 };
 
 // วงเงินผู้จัดจำหน่าย: ต้องเป็นตัวเลขมากกว่า 0
+// ตรวจรหัสผู้จัดจำหน่าย: ว่างได้ / ถ้ากรอกต้องไม่ซ้ำกับรายอื่น (ไม่สนตัวพิมพ์เล็ก-ใหญ่) — excludeId = รายที่กำลังแก้
+const checkSupplierCode = async (raw, excludeId) => {
+    const value = String(raw == null ? '' : raw).trim();
+    if (!value) return { value: '' };
+    if (value.length > 30) return { error: 'รหัสผู้จัดจำหน่ายยาวได้ไม่เกิน 30 ตัวอักษร' };
+    const others = await Supplier.find({ code: { $nin: ['', null] } }).select('_id code name').lean();
+    const dup = others.find(s => String(s._id) !== String(excludeId || '') && String(s.code).trim().toUpperCase() === value.toUpperCase());
+    if (dup) return { error: `รหัส "${value}" ถูกใช้แล้วกับ ${dup.name}` };
+    return { value };
+};
+
 const parseCreditLimit = (raw) => {
     if (raw === undefined || raw === null || String(raw).trim() === '') {
         return { error: 'กรุณาระบุวงเงินของผู้จัดจำหน่าย' };
@@ -3321,6 +3364,12 @@ router.put('/master/:collection/:id', requireMasterWrite, async (req, res) => {
             if (l.error) return res.status(400).json({ success: false, message: l.error });
             updateFields.credit_limit = l.value;
         }
+        // ไม่ส่ง code มา = คงรหัสเดิม
+        if (collection === 'supplier' && code !== undefined) {
+            const c = await checkSupplierCode(code, id);
+            if (c.error) return res.status(400).json({ success: false, message: c.error });
+            updateFields.code = c.value;
+        }
         if (collection === 'financecompany' && commission_rate !== undefined) {
             const rate = Number(commission_rate);
             if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
@@ -3359,6 +3408,9 @@ router.put('/master/:collection/:id', requireMasterWrite, async (req, res) => {
         });
     } catch (error) {
         console.error(`API Error PUT /api/master/${req.params.collection}:`, error);
+        if (error.code === 11000 && req.params.collection.toLowerCase() === 'supplier') {
+            return res.status(400).json({ success: false, message: 'รหัสผู้จัดจำหน่ายนี้ถูกใช้แล้ว' });
+        }
         res.status(500).json({ success: false, message: 'เกิดข้อผิดพลาดในการแก้ไขข้อมูล' });
     }
 });
@@ -3486,25 +3538,23 @@ router.get('/transfers/:id', async (req, res) => {
         // ใช้ตรงๆ ได้เลยเพราะ .lean() คืน plain object มาแล้ว
         const transferObj = transfer;
 
-        // Populate color, capacity, condition, unit from product data for old transfers
+        // สี/ความจุ/สภาพ/หน่วย/ชนิดโมเดล จากข้อมูลสินค้า (ใบโอนเก็บแค่ชื่อ รหัส IMEI จำนวน) — ค้นทุกรายการด้วย query เดียว ชื่อ master data จากแคช
         if (transferObj.items && transferObj.items.length > 0) {
-            for (let i = 0; i < transferObj.items.length; i++) {
-                const item = transferObj.items[i];
-                if (!item.color || !item.capacity || !item.condition || !item.unit) {
-                    const product = await Product.findOne({ product_code: item.product_code })
-                        .populate('color_id', 'name')
-                        .populate('capacity_id', 'name')
-                        .populate('condition_id', 'name')
-                        .populate('unit_id', 'name')
-                        .lean();
-                    if (product) {
-                        if (!item.color) transferObj.items[i].color = product.color_id?.name || '';
-                        if (!item.capacity) transferObj.items[i].capacity = product.capacity_id?.name || '';
-                        if (!item.condition) transferObj.items[i].condition = product.condition_id?.name || '';
-                        if (!item.unit) transferObj.items[i].unit = product.unit_id?.name || 'ชิ้น';
-                    }
-                }
-            }
+            const codes = [...new Set(transferObj.items.map(it => it.product_code).filter(Boolean))];
+            const prods = codes.length ? await Product.find({ product_code: { $in: codes } })
+                .select('product_code color_id capacity_id condition_id unit_id model_origin').lean() : [];
+            hydrateProducts(prods, await mdCache.get(), { withStockBranches: false });
+            const byCode = new Map();
+            prods.forEach(p => { if (!byCode.has(p.product_code)) byCode.set(p.product_code, p); });
+            transferObj.items.forEach(item => {
+                const product = byCode.get(item.product_code);
+                if (!product) return;
+                if (!item.color) item.color = product.color_id?.name || '';
+                if (!item.capacity) item.capacity = product.capacity_id?.name || '';
+                if (!item.condition) item.condition = product.condition_id?.name || '';
+                if (!item.unit) item.unit = product.unit_id?.name || 'ชิ้น';
+                item.model_origin = product.model_origin || '';
+            });
         }
 
         res.status(200).json({
@@ -4877,7 +4927,7 @@ router.get('/transactions/:id', async (req, res) => {
         const transaction = await Transaction.findById(req.params.id)
             .populate('branch_id')
             .populate('employee_id', 'name emp_id role')
-            .populate('items.product_id', 'name product_code')
+            .populate('items.product_id', 'name product_code condition_id model_origin')
             .populate('member_id', 'prefix first_name last_name first_name_en last_name_en phone address citizen_id member_number')
             .populate('cancelled_by', 'name')
             .lean();
@@ -4915,6 +4965,15 @@ router.get('/transactions/:id', async (req, res) => {
         }
         attachReceivedSplit(doc);
         await attachDepositCustomer([doc]);
+        // สภาพเครื่อง/ชนิดโมเดลของแต่ละรายการ (popup บิล, จัดการบิล, แก้ไขบิล) — สินค้า populate มาแล้ว แค่เปิดชื่อสภาพจากแคช
+        const mdTx = await mdCache.get();
+        (doc.items || []).forEach(it => {
+            const p = it.product_id;
+            if (!p || typeof p !== 'object') return;
+            const c = p.condition_id ? mdTx.maps.productConditions.get(String(p.condition_id)) : null;
+            it.condition_name = c && c.name ? c.name : '';
+            it.model_origin = p.model_origin || '';
+        });
 
         res.status(200).json({ success: true, data: doc });
     } catch (error) {
@@ -5018,7 +5077,7 @@ router.get('/order-verifications', async (req, res) => {
         const [md, products, receivables, updaters, appliedDeposits] = await Promise.all([
             mdCache.get(),
             productIds.length
-                ? Product.find({ _id: { $in: productIds } }).select('product_code type_id color_id unit_id cost_price').lean()
+                ? Product.find({ _id: { $in: productIds } }).select('product_code type_id color_id unit_id cost_price condition_id model_origin').lean()
                 : Promise.resolve([]),
             txnIds.length
                 ? FinanceReceivable.find({ transaction_id: { $in: txnIds } }).lean()
@@ -5062,6 +5121,7 @@ router.get('/order-verifications', async (req, res) => {
                 const typeDoc = p && p.type_id ? maps.productTypes.get(String(p.type_id)) : null;
                 const colorDoc = p && p.color_id ? maps.productColors.get(String(p.color_id)) : null;
                 const unitDoc = p && p.unit_id ? maps.productUnits.get(String(p.unit_id)) : null;
+                const condDoc = p && p.condition_id ? maps.productConditions.get(String(p.condition_id)) : null;
                 return {
                     product_name: it.product_name,
                     product_code: p ? (p.product_code || '') : '',
@@ -5073,7 +5133,9 @@ router.get('/order-verifications', async (req, res) => {
                     is_device: typeof it.is_device === 'boolean' ? it.is_device : null,
                     type_name: typeDoc ? typeDoc.name : '',
                     color_name: colorDoc ? colorDoc.name : '',
-                    unit_name: unitDoc ? unitDoc.name : ''
+                    unit_name: unitDoc ? unitDoc.name : '',
+                    condition_name: condDoc ? condDoc.name : '',
+                    model_origin: p ? (p.model_origin || '') : ''
                 };
             });
 
@@ -7737,6 +7799,7 @@ router.get('/warranty/check', async (req, res) => {
 // ==========================================
 
 // GET /api/purchasing/stock-summary?date=YYYY-MM-DD
+// stock_cost = มูลค่าต้นทุนของของที่เหลือในแถว (ราคาทุนของสินค้า × จำนวนคงเหลือ) — หน้าเว็บหารด้วย stock เป็นราคาเฉลี่ยต่อเครื่อง
 // สรุปสต็อกคงเหลือเทียบยอดขาย แยก รุ่น × ประเภท × ความจุ × สาขา — ให้ฝ่ายสั่งซื้อดูว่าสินค้าไหนที่สาขาไหนใกล้หมด
 // (รวมอุปกรณ์เสริมด้วย ซึ่งไม่มีความจุ) · ขายวันนี้ = วันที่เลือก, 7 วัน/30 วัน = ย้อนหลังนับรวมวันที่เลือก
 // ไม่ตัดสินสถานะ "ใกล้หมด" ที่นี่ — หน้าเว็บให้ผู้ใช้ปรับเกณฑ์เองแล้วคำนวณจาก stock + sold_* ที่ส่งไป
@@ -7759,7 +7822,7 @@ router.get('/purchasing/stock-summary', async (req, res) => {
 
         const md = await mdCache.get();
         const [products, txns] = await Promise.all([
-            Product.find({}).select('name type_id capacity_id condition_id unit_id stock_balances').lean(),
+            Product.find({}).select('name type_id capacity_id condition_id unit_id cost_price stock_balances').lean(),
             Transaction.find({ created_at: { $gte: d30, $lte: dayEnd }, status: { $ne: 'ยกเลิกแล้ว' } })
                 .select('branch_id created_at items.product_id items.product_name items.quantity').lean()
         ]);
@@ -7787,7 +7850,7 @@ router.get('/purchasing/stock-summary', async (req, res) => {
             let r = rows.get(key);
             if (!r) {
                 const b = bid ? mdCache.resolveRef(md.maps.branches, bid) : null;
-                r = { ...info, branch_id: bid, branch_name: b && b.name ? b.name : 'ไม่ระบุสาขา', stock: 0, sold_today: 0, sold_7d: 0, sold_30d: 0 };
+                r = { ...info, branch_id: bid, branch_name: b && b.name ? b.name : 'ไม่ระบุสาขา', stock: 0, stock_cost: 0, sold_today: 0, sold_7d: 0, sold_30d: 0 };
                 rows.set(key, r);
             }
             return r;
@@ -7798,7 +7861,11 @@ router.get('/purchasing/stock-summary', async (req, res) => {
             const info = describe(p);
             (p.stock_balances || []).forEach(b => {
                 const qty = (b.imeis && b.imeis.length > 0) ? b.imeis.length : Number(b.quantity || 0);
-                if (qty > 0 && b.branch_id) rowOf(info, b.branch_id).stock += qty;
+                if (qty > 0 && b.branch_id) {
+                    const r = rowOf(info, b.branch_id);
+                    r.stock += qty;
+                    r.stock_cost += qty * (Number(p.cost_price) || 0);
+                }
             });
         });
 
@@ -7815,12 +7882,11 @@ router.get('/purchasing/stock-summary', async (req, res) => {
         });
 
         const data = [...rows.values()];
-        const branchMap = new Map();
-        data.forEach(r => { if (r.branch_id) branchMap.set(r.branch_id, r.branch_name); });
         res.json({
             success: true,
             date: `${dayStart.getFullYear()}-${String(dayStart.getMonth() + 1).padStart(2, '0')}-${String(dayStart.getDate()).padStart(2, '0')}`, // วันที่ท้องถิ่น ไม่ใช้ toISOString เพราะแปลงเป็น UTC แล้วถอยไปวันก่อน
-            branches: [...branchMap].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'th')),
+            // ตัวเลือกสาขา = ทุกสาขาในระบบ (ไม่ใช่เฉพาะสาขาที่มีของ/ยอดขาย) — ผู้ใช้สั่งให้ทุกหน้าเห็นครบทุกสาขา
+            branches: md.lists.branches.map(b => ({ id: String(b._id), name: b.name || '' })).sort((a, b) => a.name.localeCompare(b.name, 'th')),
             data
         });
     } catch (error) {

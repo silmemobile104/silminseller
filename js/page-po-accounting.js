@@ -1929,8 +1929,17 @@
                 const branchFilter = document.getElementById('filter-po-branch');
                 const supplierFilter = document.getElementById('filter-po-supplier');
 
-                if (branchFilter && poHistoryCache.length > 0) {
-                    const uniqueBranches = [...new Set(poHistoryCache.filter(p => p.branch_id && p.branch_id.name).map(p => p.branch_id.name))];
+                if (branchFilter) {
+                    // ตัวเลือก = ทุกสาขาในระบบ + ชื่อสาขาที่อยู่ในประวัติ (เผื่อสาขาที่ถูกลบไปแล้ว) — ไม่ใช่เฉพาะสาขาที่เคยมีใบสั่งซื้อ
+                    if (!poAllBranchNames.length) {
+                        try {
+                            const bRes = await authFetch(`${API_BASE_URL}/branches`);
+                            const bJson = await bRes.json();
+                            if (bJson.success) poAllBranchNames = (bJson.data || []).map(b => b.name).filter(Boolean);
+                        } catch (e) { console.error('Error loading branches for PO history filter:', e); }
+                    }
+                    const uniqueBranches = [...new Set([...poAllBranchNames, ...poHistoryCache.filter(p => p.branch_id && p.branch_id.name).map(p => p.branch_id.name)])]
+                        .sort((a, b) => a.localeCompare(b, 'th'));
                     const currentBranch = branchFilter.value;
                     branchFilter.innerHTML = '<option value="">เลือกสาขา</option>' + uniqueBranches.map(b => `<option value="${b}">${b}</option>`).join('');
                     branchFilter.value = currentBranch;
@@ -4321,7 +4330,7 @@
                     return `<tr class="border-b border-line last:border-b-0">
                         <td class="${tdCls}">${colorDot(i.color)}</td>
                         <td class="${tdCls}">${imeis}</td>
-                        <td class="${tdCls}">${vEsc(i.product_name)}<span class="block text-[10px] text-body-muted font-mono">${vEsc(i.product_code)}</span></td>
+                        <td class="${tdCls}">${vEsc(i.product_name)}<span class="block text-[10px] text-body-muted font-mono">${vEsc(i.product_code)}</span>${window.condModelText && window.condModelText(i.condition, i.model_origin) ? `<span class="block text-xs text-body-muted mt-1">${vEsc(window.condModelText(i.condition, i.model_origin))}</span>` : ''}</td>
                         <td class="${tdCls}">${vEsc(i.capacity || '-')}</td>
                         <td class="${tdCls} text-center">${i.ordered_qty || 0} ${vEsc(i.unit || 'เครื่อง')}</td>
                         <td class="${tdCls} text-center">${rcvCell(i)}</td>
@@ -6528,7 +6537,7 @@
     // Connected PO Workflow: แจ้งของถึงสาขา (Sales/Front Store)
     // ตารางเดียวรวมทุกสถานะ + ตัวกรอง + แบ่งหน้า (ตามแบบที่ผู้ใช้กำหนด)
     // ==========================================
-    const ARRIVAL_COLS = 6;
+    const ARRIVAL_COLS = 7;
     const ARRIVAL_PER_PAGE = 10;
     let _arrivalCache = [];
     let _arrivalDefaultApplied = false;
@@ -6553,6 +6562,7 @@
                 <td class="px-6 py-4">${bar('w-36')}</td>
                 <td class="px-6 py-4">${bar('w-20')}</td>
                 <td class="px-6 py-4">${bar('w-full')}</td>
+                <td class="px-6 py-4">${bar('w-28')}</td>
                 <td class="px-6 py-4">${bar('w-20')}</td>
                 <td class="px-6 py-4">${bar('w-24')}</td>
                 <td class="px-6 py-4">${bar('w-28')}</td>
@@ -6622,6 +6632,18 @@
         const items = po.items || [];
         if (!items.length) return '-';
         return items.map(i => `${i.product_name} (${i.ordered_qty} ชิ้น)`).join(', ');
+    };
+
+    // สภาพ/โมเดลของเครื่องในใบ รวมจำนวนต่อแบบ เช่น ['มือหนึ่ง × 2', 'มือสอง · โมเดลไทย × 3'] — อุปกรณ์เสริมไม่นับ
+    const arCondGroups = (po) => {
+        const m = new Map();
+        (po.items || []).forEach(i => {
+            if (i.item_kind === 'accessory') return;
+            const label = window.condModelText ? window.condModelText(i.condition, i.model_origin) : '';
+            if (!label) return;
+            m.set(label, (m.get(label) || 0) + (Number(i.ordered_qty) || 0));
+        });
+        return [...m].map(([label, n]) => `${label} × ${n}`);
     };
 
     // ยังแจ้งของถึงไม่ได้เมื่อของยังไม่ออกจากสถานะ "รอจัดส่ง"
@@ -6848,6 +6870,7 @@
             <td class="px-6 py-4">
                 <span class="text-ink block max-w-[360px] truncate" title="${arEsc(desc)}">${arEsc(desc)}</span>
             </td>
+            <td class="px-6 py-4 text-ink/70 text-xs">${arCondGroups(po).map(g => `<span class="block">${arEsc(g)}</span>`).join('') || '-'}</td>
             <td class="px-6 py-4 text-ink">${arEsc(arDate(po.createdAt))}</td>
             <td class="px-6 py-4">${arStatusBadge(po.status)}</td>
             <td class="px-6 py-4 text-right">
@@ -6867,6 +6890,7 @@
             </div>
             <p class="text-ink font-medium mt-2.5 truncate">${arEsc(po.supplier_name || '-')}</p>
             <p class="text-xs text-ink/70 mt-3.5 pt-3 border-t border-hairline truncate" title="${arEsc(desc)}">${arEsc(desc)}</p>
+            ${arCondGroups(po).length ? `<p class="text-xs text-ink/70 mt-1.5">${arEsc(arCondGroups(po).join(' / '))}</p>` : ''}
             <div class="flex items-center justify-between mt-3.5 pt-3 border-t border-hairline gap-2">
                 <span class="text-xs text-ink/70 shrink-0">${arEsc(arDate(po.createdAt))}</span>
                 ${arActionButtonHtml(po, 'w-full max-w-[60%] text-center')}

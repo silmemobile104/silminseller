@@ -1074,6 +1074,16 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
         return rows;
     };
 
+    // ชื่อทุกสาขาในระบบ (โหลดครั้งเดียว) — ให้ตัวเลือก "ที่จัดเก็บ" มีครบทุกสาขา ไม่ใช่เฉพาะสาขาที่มีของ
+    let allBranchNames = null;
+    const loadAllBranchNames = async () => {
+        if (allBranchNames) return allBranchNames;
+        try {
+            allBranchNames = (await getJson(`${API_BASE_URL}/branches`)).map(b => b.name).filter(Boolean);
+        } catch (e) { console.error('Error loading branches for storage filter:', e); }
+        return allBranchNames || [];
+    };
+
     window.loadBranchInventoryGlobalStock = async () => {
         const tbody = document.getElementById('table-body-branch-globalstock');
         if (!tbody) return;
@@ -1084,7 +1094,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
         setMyStockValue(null);
 
         try {
-            const products = await getJson(`${API_BASE_URL}/products/global-stock`);
+            const [products, branchNames] = await Promise.all([getJson(`${API_BASE_URL}/products/global-stock`), loadAllBranchNames()]);
 
             const baseItems = products.filter(p => Number(p.global_total_quantity || 0) > 0);
             modelNames.globalstock = [...new Set(baseItems.map(p => p.name).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'th'));
@@ -1093,11 +1103,11 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
             const condFilter = document.getElementById('filter-branch-globalstock-condition')?.value || 'ALL';
             const allRows = expandBranchRows(baseItems.filter(p => matchesFilters(p, typeFilter, condFilter)));
 
-            // ตัวเลือก "ที่จัดเก็บ" มาจากสาขาที่มีของจริง — คงค่าที่เลือกไว้ตอนรีโหลด
+            // ตัวเลือก "ที่จัดเก็บ" = ทุกสาขาในระบบ + ที่จัดเก็บที่มีของจริง (เช่น กำลังโอนย้าย) — คงค่าที่เลือกไว้ตอนรีโหลด
             const branchEl = document.getElementById('filter-branch-globalstock-branch');
             const branchFilter = branchEl?.value || 'ALL';
             if (branchEl) {
-                const names = [...new Set([...expandBranchRows(baseItems).map(r => r.branch), ...(branchFilter !== 'ALL' ? [branchFilter] : [])])].sort((a, b) => a.localeCompare(b, 'th'));
+                const names = [...new Set([...branchNames, ...expandBranchRows(baseItems).map(r => r.branch), ...(branchFilter !== 'ALL' ? [branchFilter] : [])])].sort((a, b) => a.localeCompare(b, 'th'));
                 branchEl.innerHTML = '<option value="ALL">ที่จัดเก็บ: ทั้งหมด</option>'
                     + names.map(n => `<option value="${esc(n)}">ที่จัดเก็บ: ${esc(n)}</option>`).join('');
                 branchEl.value = names.includes(branchFilter) ? branchFilter : 'ALL';

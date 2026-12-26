@@ -173,7 +173,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // โหลดสคริปต์เฉพาะหน้า (js/page-<name>.js) แบบ dynamic ครั้งเดียว แล้ว cache ไว้
     // PAGE_SCRIPT_VERSION: บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน js/ เพื่อไม่ให้เบราว์เซอร์ใช้ของเก่าที่ cache ไว้
-    const PAGE_SCRIPT_VERSION = 'apple_active_v473';
+    const PAGE_SCRIPT_VERSION = 'apple_active_v483';
     const __loadedPageScripts = {};
     function loadPageScript(name) {
         if (__loadedPageScripts[name]) return __loadedPageScripts[name];
@@ -279,7 +279,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
     // ไม่ได้รอ init function ถ้า HTML ยังไม่ถูกแทรกเข้า DOM ก่อน ตัวแปรที่ query ไว้จะเป็น null ถาวร
     // ชื่อ name ต้องตรงกับชื่อที่ใช้ใน loadPageScript — ไฟล์เดียวอาจมีหลาย <div id="view-XXX"> รวมกัน
     // ถ้าหน้านั้นถูก share โดยสคริปต์เดียวกันหลาย view (ดูตาราง mapping ในแผน)
-    const VIEW_FRAGMENT_VERSION = 'v348'; // บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน views/
+    const VIEW_FRAGMENT_VERSION = 'v356'; // บัมพ์เลขนี้ทุกครั้งที่แก้ไฟล์ใน views/
     const __loadedPageViews = {};
     function loadPageView(name) {
         if (__loadedPageViews[name]) return __loadedPageViews[name];
@@ -1289,6 +1289,19 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
         return `<span class="rounded-full shrink-0 border border-gray-400" style="background-color:${hex};width:${sizePx}px;height:${sizePx}px;min-width:${sizePx}px;"></span>`;
     };
     window.productColorDot = productColorDot;
+    // ป้ายสภาพเครื่อง + ชนิดโมเดล ใช้ร่วมทุกหน้า (ขาย ประวัติการขาย ตรวจสอบออเดอร์ ใบสั่งซื้อ โอนย้าย เคลม สต็อก)
+    //   'มือ1' -> 'มือหนึ่ง' · 'มือ2 สภาพดี' + 'ไทย' -> 'มือสอง สภาพดี · โมเดลไทย' · มือสองที่ไม่รู้โมเดล -> 'มือสอง · ยังไม่ระบุโมเดล'
+    // cond รับได้ทั้งชื่อ (string) และออบเจกต์ master data ({ name }) · ไม่มีสภาพ (อุปกรณ์เสริม) = '' ไม่ต้องแสดง
+    window.condModelText = (cond, origin) => {
+        const raw = String((cond && typeof cond === 'object' ? cond.name : cond) || '').trim();
+        if (!raw) return '';
+        const flat = raw.replace(/\s+/g, '');
+        if (flat.startsWith('มือ1')) return raw.replace(/^มือ\s*1/, 'มือหนึ่ง');
+        if (!flat.startsWith('มือ2')) return raw;
+        return `${raw.replace(/^มือ\s*2/, 'มือสอง')} · ${origin ? `โมเดล${origin}` : 'ยังไม่ระบุโมเดล'}`;
+    };
+    // ป้ายเดียวกันจากออบเจกต์สินค้า (/products ส่ง condition_id ที่ hydrate แล้ว + model_origin)
+    window.productCondModelText = (p) => (p ? window.condModelText(p.condition_id, p.model_origin) : '');
     // สีเครื่องแบบ hex ล้วน — สำหรับหน้าที่ต้องวาดจุดสีขนาดอื่นเอง (เช่น ตารางใน popup ตรวจรับสินค้า PO)
     window.productColorHex = (colorName, colorDoc) => toSixDigitHex(resolveProductColorHex(colorName, colorDoc));
 
@@ -2685,7 +2698,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
         const unitName = product.unit_id ? product.unit_id.name : '';
         const colorName = product.color_id ? product.color_id.name : '';
         const capacityName = product.capacity_id ? product.capacity_id.name : '';
-        const conditionName = product.condition_id ? product.condition_id.name : '';
+        const conditionName = window.productCondModelText(product); // เช่น 'มือสอง สภาพดี · โมเดลไทย'
 
         const isDevice = checkIsDevice(categoryName, product);
         const stockQty = isDevice ? (product.quantity || product.imeis.length) : product.quantity;
@@ -5488,7 +5501,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
             colorName,
             colorDot: productColorDot(colorName, product.color_id, 24),
             branchName: (product.branch_id && product.branch_id.name) ? product.branch_id.name : '',
-            conditionName: (product.condition_id && product.condition_id.name) ? product.condition_id.name : '',
+            conditionName: window.productCondModelText(product), // ป้ายสภาพ · โมเดล เช่น 'มือสอง · โมเดลไทย' (อุปกรณ์เสริม = '')
             unitName: (product.unit_id && product.unit_id.name) ? product.unit_id.name : 'ชิ้น',
             isOutOfStock: stockQty <= 0,
             nameFull: `${product.name} ${capacityName} ${colorName}`.trim(),
@@ -5556,6 +5569,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
             <div class="pos-bento-info">
                 <h4 class="pos-bento-name line-clamp-2">${d.colorName && d.nameFull.endsWith(d.colorName) ? d.nameFull.slice(0, -d.colorName.length).trim() : d.nameFull}</h4>
                 <p class="pos-bento-meta ${d.colorName ? '' : 'text-ink-muted-48'}"><span class="pos-bento-dot" style="background-color:${d.colorName ? swatchHex : 'transparent'}${d.colorName ? '' : ';border:1px dashed currentColor;box-shadow:none'}"></span><span class="truncate">${d.colorName ? `สี${escHtml(d.colorName)}` : 'ไม่ระบุสี'}</span></p>
+                ${d.conditionName ? `<p class="pos-bento-meta"><i class="fa-solid fa-tag text-[10px] shrink-0"></i><span class="truncate" title="${escapeAttr(d.conditionName)}">${escHtml(d.conditionName)}</span></p>` : ''}
                 <p class="pos-bento-meta ${d.branchName ? '' : 'text-ink-muted-48'}">
                     <i class="fa-solid fa-shop text-[10px] shrink-0"></i>
                     <span class="truncate">${escHtml(d.branchName) || 'ไม่ระบุสาขา'}</span>
@@ -5601,7 +5615,7 @@ th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}t
                 </td>
                 <td class="px-4 py-3.5 align-middle">
                     <p class="text-[11px] text-body-muted truncate">สี: ${escHtml(d.colorName) || '–'}</p>
-                    <p class="text-[11px] text-body-muted mt-1 truncate">ประเภท: ${escHtml(d.conditionName) || escHtml(d.categoryName) || '–'}</p>
+                    <p class="text-[11px] text-body-muted mt-1 truncate">${d.conditionName ? `สภาพ: ${escHtml(d.conditionName)}` : `ประเภท: ${escHtml(d.categoryName) || '–'}`}</p>
                 </td>
                 <td class="px-4 py-3.5 align-middle">
                     <span class="inline-flex items-center gap-1.5 max-w-[170px] px-2.5 py-1 rounded-pill bg-surface-chip text-[11px] font-semibold ${d.branchName ? 'text-body-muted' : 'text-ink-muted-48'}">

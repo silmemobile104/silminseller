@@ -1053,6 +1053,7 @@
                 const sub = it.imei_sold
                     ? `IMEI : ${ovEsc(it.imei_sold)}`
                     : (it.product_code ? `รหัส : ${ovEsc(it.product_code)}` : '');
+                const condText = (window.condModelText ? window.condModelText(it.condition_name, it.model_origin) : '');
                 const price = it.is_gift
                     ? '<span class="text-amber-400 font-bold">ของแถม</span>'
                     : `<span class="font-mono">${ovBahtShort(it.price * it.quantity)}</span>`;
@@ -1062,6 +1063,7 @@
                             <p class="flex items-center gap-2">${dot}<span>${ovEsc(it.product_name)}</span>
                                 ${it.quantity > 1 ? `<span class="text-xs text-ink/70">× ${it.quantity}</span>` : ''}</p>
                             ${sub ? `<p class="text-xs text-ink/70 mt-0.5">${sub}</p>` : ''}
+                            ${condText ? `<p class="text-xs text-ink/70 mt-0.5">${ovEsc(condText)}</p>` : ''}
                         </div>
                         <div class="text-right shrink-0">${price}</div>
                     </div>
@@ -1428,7 +1430,7 @@
         box.innerHTML = ovEditItems.map((it, i) => `
             <div class="rounded-xl border border-hairline p-3 space-y-2">
                 <div class="flex items-start justify-between gap-3">
-                    <p class="min-w-0"><span class="font-medium">${ovEsc(it.product_name)}</span>${it.product_code ? ` <span class="text-xs text-body-muted">รหัส ${ovEsc(it.product_code)}</span>` : ''}</p>
+                    <p class="min-w-0"><span class="font-medium">${ovEsc(it.product_name)}</span>${it.product_code ? ` <span class="text-xs text-body-muted">รหัส ${ovEsc(it.product_code)}</span>` : ''}${it.cond_text ? `<span class="block text-xs text-body-muted mt-0.5">${ovEsc(it.cond_text)}</span>` : ''}</p>
                     <button type="button" data-ovx-remove="${i}" aria-label="ลบ ${ovEsc(it.product_name)} ออกจากบิล"
                         class="shrink-0 text-red-500 hover:text-red-400 transition-colors"><i class="fa-solid fa-trash"></i></button>
                 </div>
@@ -1616,7 +1618,8 @@
                 original_imei: it.imei_sold || '',
                 quantity: Number(it.quantity) || 1,
                 price: Number(it.price) || 0,
-                is_gift: it.is_gift === true
+                is_gift: it.is_gift === true,
+                cond_text: (window.condModelText ? window.condModelText(it.condition_name, it.model_origin) : '') // แสดงอย่างเดียว ไม่ส่งไปบันทึก
             }));
             ovSetText('order-detail-edit-receipt', ovEditTxn.receipt_number || '');
             ovBranchProducts.clear(); // สต็อกอาจเปลี่ยนตั้งแต่เปิดครั้งก่อน
@@ -1781,7 +1784,8 @@
                     original_imei: '',
                     quantity: 1,
                     price: Number(r.product.selling_price) || 0,
-                    is_gift: false
+                    is_gift: false,
+                    cond_text: window.productCondModelText ? window.productCondModelText(r.product) : ''
                 });
                 const search = document.getElementById('ovx-add-search');
                 if (search) search.value = '';

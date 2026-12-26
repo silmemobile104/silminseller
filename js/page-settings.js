@@ -277,7 +277,7 @@
 
     // ฟอร์มแก้ไขผู้จัดจำหน่าย: ชื่อ + วงเงิน (บังคับ) ในหน้าต่างเดียว
     // showConfirm ปิดตัวเองหลังกดยืนยันเสมอ ถ้าข้อมูลไม่ผ่านจึงแจ้งเตือนแล้วเปิดใหม่พร้อมค่าที่กรอกไว้
-    const stSupplierEditDialog = (id, oldName, oldLimit) => {
+    const stSupplierEditDialog = (id, oldName, oldLimit, oldCode = '') => {
         const fieldCls = 'elev-field w-full px-4 py-2.5 rounded-xl bg-field text-ink focus:ring-2 focus:ring-accent-ink focus:outline-none transition-all text-sm';
         const labelCls = 'text-ink font-medium flex items-center gap-2 text-xs mb-1.5';
         showConfirm('แก้ไขผู้จัดจำหน่าย',
@@ -285,6 +285,10 @@
                 <div>
                     <label for="st-supplier-edit-name" class="${labelCls}"><i class="fa-solid fa-truck-front"></i> ชื่อผู้จัดจำหน่าย <span class="text-red-500">*</span></label>
                     <input type="text" id="st-supplier-edit-name" autocomplete="off" value="${stEsc(oldName)}" class="${fieldCls}">
+                </div>
+                <div>
+                    <label for="st-supplier-edit-code" class="${labelCls}"><i class="fa-solid fa-barcode"></i> รหัสผู้จัดจำหน่าย</label>
+                    <input type="text" id="st-supplier-edit-code" autocomplete="off" maxlength="30" value="${stEsc(oldCode)}" placeholder="เช่น SUP-001 (ไม่บังคับ)" class="${fieldCls} font-mono">
                 </div>
                 <div>
                     <label for="st-supplier-edit-limit" class="${labelCls}"><i class="fa-solid fa-hand-holding-dollar"></i> วงเงิน (บาท) <span class="text-red-500">*</span></label>
@@ -295,17 +299,18 @@
             () => {
                 const nameVal = (document.getElementById('st-supplier-edit-name')?.value || '').trim();
                 const limitRaw = (document.getElementById('st-supplier-edit-limit')?.value || '').trim();
+                const codeVal = (document.getElementById('st-supplier-edit-code')?.value || '').trim();
                 const lim = Number(limitRaw);
                 if (!nameVal) {
                     showToast('กรุณาระบุชื่อผู้จัดจำหน่าย', 'error');
-                    return setTimeout(() => stSupplierEditDialog(id, nameVal, limitRaw), 350);
+                    return setTimeout(() => stSupplierEditDialog(id, nameVal, limitRaw, codeVal), 350);
                 }
                 if (!limitRaw || !Number.isFinite(lim) || lim <= 0) {
                     showToast('กรุณาระบุวงเงิน (ต้องมากกว่า 0)', 'error');
-                    return setTimeout(() => stSupplierEditDialog(id, nameVal, limitRaw), 350);
+                    return setTimeout(() => stSupplierEditDialog(id, nameVal, limitRaw, codeVal), 350);
                 }
-                if (nameVal === oldName && lim === Number(oldLimit)) return;
-                editMasterData(id, nameVal, '', undefined, undefined, lim);
+                if (nameVal === oldName && lim === Number(oldLimit) && codeVal === oldCode) return;
+                editMasterData(id, nameVal, codeVal, undefined, undefined, lim);
             },
             'บันทึก', 'success', 'max-w-md');
     };
@@ -339,7 +344,7 @@
     };
 
     // popup เพิ่มผู้จัดจำหน่าย: ชื่อ + วงเงิน (บังคับ) — ถ้าข้อมูลไม่ผ่านจะแจ้งเตือนแล้วเปิดใหม่พร้อมค่าที่กรอกไว้
-    const stSupplierAddDialog = (oldName = '', oldLimit = '') => {
+    const stSupplierAddDialog = (oldName = '', oldLimit = '', oldCode = '') => {
         const fieldCls = 'elev-field w-full px-4 py-2.5 rounded-xl bg-field text-ink focus:ring-2 focus:ring-accent-ink focus:outline-none transition-all text-sm';
         const labelCls = 'text-ink font-medium flex items-center gap-2 text-xs mb-1.5';
         showConfirm('เพิ่มผู้จัดจำหน่าย',
@@ -347,6 +352,10 @@
                 <div>
                     <label for="st-supplier-add-name" class="${labelCls}"><i class="fa-solid fa-truck-front"></i> ชื่อผู้จัดจำหน่าย <span class="text-red-500">*</span></label>
                     <input type="text" id="st-supplier-add-name" autocomplete="off" value="${stEsc(oldName)}" placeholder="เช่น SYSNEX" class="${fieldCls}">
+                </div>
+                <div>
+                    <label for="st-supplier-add-code" class="${labelCls}"><i class="fa-solid fa-barcode"></i> รหัสผู้จัดจำหน่าย</label>
+                    <input type="text" id="st-supplier-add-code" autocomplete="off" maxlength="30" value="${stEsc(oldCode)}" placeholder="เช่น SUP-001 (ไม่บังคับ)" class="${fieldCls} font-mono">
                 </div>
                 <div>
                     <label for="st-supplier-add-limit" class="${labelCls}"><i class="fa-solid fa-hand-holding-dollar"></i> วงเงิน (บาท) <span class="text-red-500">*</span></label>
@@ -357,20 +366,21 @@
             async () => {
                 const nameVal = (document.getElementById('st-supplier-add-name')?.value || '').trim();
                 const limitRaw = (document.getElementById('st-supplier-add-limit')?.value || '').trim();
+                const codeVal = (document.getElementById('st-supplier-add-code')?.value || '').trim();
                 const lim = Number(limitRaw);
                 if (!nameVal) {
                     showToast('กรุณาระบุชื่อผู้จัดจำหน่าย', 'error');
-                    return setTimeout(() => stSupplierAddDialog(nameVal, limitRaw), 350);
+                    return setTimeout(() => stSupplierAddDialog(nameVal, limitRaw, codeVal), 350);
                 }
                 if (!limitRaw || !Number.isFinite(lim) || lim <= 0) {
                     showToast('กรุณาระบุวงเงิน (ต้องมากกว่า 0)', 'error');
-                    return setTimeout(() => stSupplierAddDialog(nameVal, limitRaw), 350);
+                    return setTimeout(() => stSupplierAddDialog(nameVal, limitRaw, codeVal), 350);
                 }
                 try {
                     const response = await authFetch(`${API_BASE_URL}/master/supplier`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ name: nameVal, credit_limit: lim })
+                        body: JSON.stringify({ name: nameVal, code: codeVal, credit_limit: lim })
                     });
                     const result = await response.json();
                     if (result.success) {
@@ -378,7 +388,7 @@
                         await fetchMasterData();
                     } else {
                         showToast('เกิดข้อผิดพลาด: ' + result.message, 'error');
-                        setTimeout(() => stSupplierAddDialog(nameVal, limitRaw), 350);
+                        setTimeout(() => stSupplierAddDialog(nameVal, limitRaw, codeVal), 350);
                     }
                 } catch (error) {
                     console.error('Error adding supplier:', error);
@@ -476,13 +486,14 @@
             <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0 space-y-1.5">
                     <div class="text-ink font-semibold text-sm truncate" title="${stEsc(item.name)}">${stEsc(item.name)}</div>
+                    <div class="text-ink/55 text-xs font-mono truncate">${item.code ? `รหัส ${stEsc(item.code)}` : 'ยังไม่มีรหัส'}</div>
                     <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-semibold ${tone.tint} ${escHtml(tone.text)}">
                         <span class="w-1.5 h-1.5 rounded-full ${tone.bar}" aria-hidden="true"></span>${escHtml(st.label)}
                     </span>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
                     <button type="button" class="btn-edit-master w-7 h-7 rounded-[0.4375rem] bg-chip text-ink hover:text-amber-400 transition-colors flex items-center justify-center cursor-pointer"
-                        data-id="${sid}" data-name="${stEsc(item.name)}" data-code="" data-limit="${stEsc(item.credit_limit == null ? '' : item.credit_limit)}"
+                        data-id="${sid}" data-name="${stEsc(item.name)}" data-code="${stEsc(item.code || '')}" data-limit="${stEsc(item.credit_limit == null ? '' : item.credit_limit)}"
                         title="แก้ไข" aria-label="แก้ไข ${stEsc(item.name)}">
                         <i class="fa-solid fa-pen text-xs"></i>
                     </button>
@@ -692,7 +703,7 @@
                         });
                     }
                 } else if (currentSettingsTab === 'supplier') {
-                    stSupplierEditDialog(id, oldName, btn.dataset.limit || '');
+                    stSupplierEditDialog(id, oldName, btn.dataset.limit || '', btn.dataset.code || '');
                 } else {
                     showPrompt('แก้ไขข้อมูล', oldName, (newName) => {
                         if (newName && newName.trim() !== '' && newName !== oldName) {
@@ -791,6 +802,7 @@
             const payload = { name };
             if (currentSettingsTab === 'productcolor' && colorCode !== undefined) payload.color_code = colorCode;
             if (currentSettingsTab === 'supplier' && creditLimit !== undefined) payload.credit_limit = creditLimit;
+            if (currentSettingsTab === 'supplier' && code !== undefined) payload.code = code || '';
             if (currentSettingsTab === 'financecompany' && commissionRate !== undefined) payload.commission_rate = commissionRate;
             if (currentSettingsTab === 'productname') {
                 payload.code = code || '';

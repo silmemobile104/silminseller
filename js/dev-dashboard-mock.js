@@ -380,6 +380,39 @@
         return { success: true, data };
     };
 
+    // ----- ภาพรวมการสั่งซื้อ (/api/purchasing/stock-summary?date=) -----
+    // ครอบคลุม: หมดแล้ว (สต็อก 0 แต่มียอดขาย) / ใกล้หมด / ปกติ / ไม่มียอดขายเลย / อุปกรณ์เสริม / รายการยาวพอให้เลื่อน
+    // วันในอนาคต = ยังไม่มีการขาย · ?empty=1 = ไม่มีข้อมูลเลย · ?fail=1 = โหลดไม่สำเร็จ
+    const psModels = [
+        ['iPhone 15', 'iPhone', '128GB', 'เครื่อง', 24500, 'device'], ['iPhone 15', 'iPhone', '256GB', 'เครื่อง', 28900, 'device'],
+        ['iPhone 15 Pro Max', 'iPhone', '1TB', 'เครื่อง', 49900, 'device'], ['iPhone 13', 'iPhone', '128GB', 'เครื่อง', 13900, 'device'],
+        ['Samsung S24 Ultra', 'Android', '512GB', 'เครื่อง', 40500, 'device'], ['OPPO Reno11 5G', 'Android', '256GB', 'เครื่อง', 11200, 'device'],
+        ['vivo V30', 'Android', '256GB', 'เครื่อง', 12800, 'device'], ['iPad Gen10', 'iPad', '64GB', 'เครื่อง', 10200, 'device'],
+        ['หัวชาร์จ 20W USB-C', 'อุปกรณ์เสริม', '', 'ชิ้น', 390, 'accessory'], ['ฟิล์มกระจกเต็มจอ', 'อุปกรณ์เสริม', '', 'ชิ้น', 45, 'accessory'],
+        ['หูฟังบลูทูธตัดเสียงรบกวนรุ่นใหม่ล่าสุดพร้อมเคสชาร์จไร้สาย', 'อุปกรณ์เสริม', '', 'ชิ้น', 800, 'accessory']
+    ];
+    const psData = (qs) => {
+        if (/[?&]fail=1\b/.test(location.search)) return { success: false, message: 'โหมดจำลอง: ทดสอบโหลดไม่สำเร็จ' };
+        const date = new URLSearchParams(qs || '').get('date') || '';
+        const branches = dhBranches.map(b => ({ id: b._id, name: b.name }));
+        if (/[?&]empty=1\b/.test(location.search)) return { success: true, date, branches: [], data: [] };
+        const future = date && date > (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
+        const seed = date.split('-').reduce((s, x) => s + Number(x || 0), 0);
+        const data = [];
+        psModels.forEach((m, i) => dhBranches.forEach((b, k) => {
+            const n = i * 4 + k;
+            if (n % 7 === 6) return; // บางรุ่นไม่มีที่บางสาขา
+            const acc = m[5] === 'accessory';
+            const stock = acc ? [0, 3, 18, 42, 7][n % 5] : [0, 1, 2, 5, 9, 14][n % 6];
+            const sold30 = n % 9 === 4 ? 0 : (acc ? 20 + (n % 30) : 2 + (n % 11));
+            const sold7 = Math.min(sold30, Math.round(sold30 / 4) + (n % 3));
+            const today = future || sold30 === 0 ? 0 : (i * 2 + k + seed) % 3 === 0 ? (acc ? 4 + (n % 5) : 1 + (n % 3)) : 0;
+            data.push({ name: m[0], type: m[1], capacity: m[2], unit: m[3], kind: m[5], branch_id: b._id, branch_name: b.name,
+                stock, stock_cost: stock * m[4], sold_today: today, sold_7d: Math.max(sold7, today), sold_30d: Math.max(sold30, today) });
+        }));
+        return { success: true, date, branches, data };
+    };
+
     if (window.__dashMockInstalled) { console.log('ตัวจำลองแดชบอร์ดทำงานอยู่แล้ว'); return; }
     window.__dashMockInstalled = true;
     const realFetch = window.fetch.bind(window);
@@ -401,6 +434,14 @@
         if (location.hash === '#branch-inventory' && /\/products(\/global-stock)?(\?|$)/.test(url)
             && String((init && init.method) || 'GET').toUpperCase() === 'GET') {
             return Promise.resolve(new Response(JSON.stringify(bvData(url)), {
+                status: 200, headers: { 'Content-Type': 'application/json' }
+            }));
+        }
+        // ภาพรวมการสั่งซื้อ: endpoint นี้มีแต่การอ่าน (GET) — คำขออื่นไม่ส่งไปเซิร์ฟเวอร์จริง
+        if (url.includes('/purchasing/stock-summary')) {
+            const method = String((init && init.method) || 'GET').toUpperCase();
+            const body = method === 'GET' ? psData(url.split('?')[1]) : { success: false, message: 'โหมดจำลอง: ไม่บันทึกจริง' };
+            return Promise.resolve(new Response(JSON.stringify(body), {
                 status: 200, headers: { 'Content-Type': 'application/json' }
             }));
         }

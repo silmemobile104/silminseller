@@ -1133,10 +1133,12 @@
                 const itemRow = document.createElement('tr');
                 itemRow.className = 'border-t border-hairline';
                 const isGift = item.is_gift === true;
+                const condText = (window.condModelText ? window.condModelText(item.condition_name, item.model_origin) : '');
                 itemRow.innerHTML = `
                     <td class="py-2.5 pr-2 text-ink">
                         ${escHtml(item.product_name)}
                         ${isGift ? '<span class="ml-2 px-1.5 py-0.5 text-[10px] font-bold bg-amber-500/20 text-amber-400 rounded">ของแถม</span>' : ''}
+                        ${condText ? `<span class="block text-xs text-body-muted mt-0.5">${escHtml(condText)}</span>` : ''}
                     </td>
                     <td class="py-2.5 px-2 text-center">${productCode ? `<span class="font-mono font-bold text-accent-ink tracking-wide">${productCode}</span>` : '<span class="text-body-muted">-</span>'}</td>
                     <td class="py-2.5 px-2 text-center text-body-muted">${item.quantity}</td>
@@ -1272,9 +1274,10 @@
             populateTransactionDetails(txn); // จัดการการโชว์/ซ่อนปุ่มยกเลิกบิลตามสิทธิ์ให้เหมือนเดิม
 
             txEl('tx-edit-receipt').textContent = txn.receipt_number || '';
-            txEl('tx-edit-items').innerHTML = (txn.items || []).map(it =>
-                `<div class="flex justify-between gap-3"><span class="truncate">${escHtml(it.product_name)}${it.imei_sold ? ` <span class="text-body-muted font-mono text-xs">${escHtml(it.imei_sold)}</span>` : ''} × ${Number(it.quantity) || 1}</span><span class="font-mono shrink-0">${txFormatBaht(it.price)}</span></div>`
-            ).join('') || '<span class="text-body-muted">-</span>';
+            txEl('tx-edit-items').innerHTML = (txn.items || []).map(it => {
+                const condText = (window.condModelText ? window.condModelText(it.condition_name, it.model_origin) : '');
+                return `<div class="flex justify-between gap-3"><span class="min-w-0"><span class="block truncate">${escHtml(it.product_name)}${it.imei_sold ? ` <span class="text-body-muted font-mono text-xs">${escHtml(it.imei_sold)}</span>` : ''} × ${Number(it.quantity) || 1}</span>${condText ? `<span class="block text-xs text-body-muted">${escHtml(condText)}</span>` : ''}</span><span class="font-mono shrink-0">${txFormatBaht(it.price)}</span></div>`;
+            }).join('') || '<span class="text-body-muted">-</span>';
 
             // สมาชิก
             const m = txn.member_id;

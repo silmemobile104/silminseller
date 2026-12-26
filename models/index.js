@@ -304,6 +304,8 @@ const ProductName = mongoose.model('ProductName', productNameSchema, 'productnam
 // 10. Supplier (ผู้จัดจำหน่าย)
 const supplierSchema = new mongoose.Schema({
     name: { type: String, required: true },
+    // รหัสผู้จัดจำหน่าย (ไม่บังคับ) — รายเดิมเป็นค่าว่าง, ถ้ากรอกต้องไม่ซ้ำกับรายอื่น (ตรวจที่ routes/api.js)
+    code: { type: String, default: '', trim: true },
     // วงเงินเครดิตที่ซื้อจากผู้จัดจำหน่ายรายนี้ได้ (บาท) — บังคับตอนเพิ่มใหม่ผ่านหน้าตั้งค่า
     // รายเดิมที่สร้างก่อนมีฟิลด์นี้เป็น null = ยังไม่ได้ตั้งวงเงิน
     credit_limit: { type: Number, default: null, min: 0 },
@@ -311,6 +313,8 @@ const supplierSchema = new mongoose.Schema({
     // goods = ได้รับสินค้า, cash = ได้รับเงินสด, discount = ได้รับส่วนลด, null = ยังไม่กำหนด
     claim_type: { type: String, enum: ['goods', 'cash', 'discount', null], default: null }
 }, { timestamps: true });
+// กันรหัสซ้ำอีกชั้นที่ฐานข้อมูล (กรณีสองคนบันทึกพร้อมกัน) — ไม่สนตัวพิมพ์เล็ก-ใหญ่, รายที่ไม่มีรหัสไม่นับ
+supplierSchema.index({ code: 1 }, { unique: true, collation: { locale: 'en', strength: 2 }, partialFilterExpression: { code: { $gt: '' } }, name: 'supplier_code_unique' });
 const Supplier = mongoose.model('Supplier', supplierSchema, 'supplier');
 
 // Partner (ทะเบียนคู่ค้า) — ผู้จัดจำหน่าย / ลูกค้าองค์กร / ทั้งสองอย่าง เก็บข้อมูลติดต่อและเลขผู้เสียภาษี

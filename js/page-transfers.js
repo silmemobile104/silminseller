@@ -583,7 +583,8 @@
 
                 const colorStr = item.color ? `สี: ${item.color}` : '';
                 const capStr = item.capacity ? `ความจุ: ${item.capacity}` : '';
-                const details = [colorStr, capStr].filter(Boolean).join(' / ') || '-';
+                const condStr = window.condModelText ? window.condModelText(item.condition, item.model_origin) : '';
+                const details = [colorStr, capStr, condStr].filter(Boolean).join(' / ') || '-';
 
                 const imeiHtml = item.imeis && item.imeis.length > 0
                     ? `<div class="flex flex-wrap gap-1 mt-1.5">
@@ -848,7 +849,8 @@
                             unit: product.unit_id?.name || 'เครื่อง',
                             color: product.color_id?.name || '',
                             capacity: product.capacity_id?.name || '',
-                            condition: product.condition_id?.name || ''
+                            condition: product.condition_id?.name || '',
+                            model_origin: product.model_origin || '' // แสดงป้ายอย่างเดียว เซิร์ฟเวอร์ไม่เก็บ
                         });
                     }
                 } else {
@@ -878,7 +880,8 @@
                             unit: product.unit_id?.name || 'ชิ้น',
                             color: product.color_id?.name || '',
                             capacity: product.capacity_id?.name || '',
-                            condition: product.condition_id?.name || ''
+                            condition: product.condition_id?.name || '',
+                            model_origin: product.model_origin || '' // แสดงป้ายอย่างเดียว เซิร์ฟเวอร์ไม่เก็บ
                         });
                     }
                 }
@@ -934,6 +937,7 @@
                     <div class="text-ink/70 text-xs mt-0.5">
                         <span class="font-mono text-accent-ink">${escHtml(item.product_code)}</span> · จำนวน ${item.quantity}
                     </div>
+                    ${window.condModelText && window.condModelText(item.condition, item.model_origin) ? `<div class="text-ink/70 text-xs mt-0.5">${escHtml(window.condModelText(item.condition, item.model_origin))}</div>` : ''}
                     ${item.imeis && item.imeis.length > 0 ? `
                         <div class="flex flex-wrap gap-1 mt-1.5">
                             ${item.imeis.map(imei => `

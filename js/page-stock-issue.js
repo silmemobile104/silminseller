@@ -20,6 +20,8 @@
     const $ = (id) => document.getElementById(id);
     const esc = (v) => String(v == null ? '' : v)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    // ป้ายสภาพ · โมเดล ของเครื่อง เช่น 'มือสอง · โมเดลไทย' (ตัวช่วยกลางใน script.js) — อุปกรณ์เสริม/ไม่มีข้อมูล = ''
+    const condTag = (x) => (window.condModelText ? window.condModelText(x.condition_name, x.model_origin) : '');
 
     const getUser = () => {
         try { return JSON.parse(localStorage.getItem('silmin_user') || '{}'); } catch (e) { return {}; }
@@ -367,7 +369,7 @@
                 <div class="flex items-center justify-between gap-2">
                     <p class="text-sm text-ink"><span class="font-mono text-accent-ink">${esc(c.claim_no)}</span> · ${esc(c.supplier_name || 'ไม่ระบุ')}</p>${claimBadge(c.status)}</div>
                 <p class="text-xs text-ink/70 mt-1">กรณี: ${esc(CLAIM_TYPE_LABEL[c.claim_type] || 'ยังไม่กำหนด (เลือกตอนปิดเคลม)')} · ${c.item_kind === 'accessory' ? `อุปกรณ์เสริม ${c.total_qty} ชิ้น` : `เครื่อง ${c.total_qty} เครื่อง`} · ต้นทุน ${baht(c.total_cost)}</p>
-                <p class="text-xs text-ink/60 mt-1">${(c.items || []).map(x => x.imei ? `<span class="font-mono">${esc(x.imei)}</span>` : `${esc(x.product_name)} × ${Number(x.quantity) || 1}`).join(' · ')}</p>
+                <p class="text-xs text-ink/60 mt-1">${(c.items || []).map(x => x.imei ? `<span class="font-mono">${esc(x.imei)}</span>${condTag(x) ? ` (${esc(condTag(x))})` : ''}` : `${esc(x.product_name)} × ${Number(x.quantity) || 1}`).join(' · ')}</p>
                 ${outcomeHtml}${result}${actions}</div>`;
         }).join('');
         return `<div class="mb-5"><p class="text-xs text-ink/70 mb-2">ใบเคลม</p><div class="space-y-2">${cards}</div></div>`;
@@ -599,7 +601,7 @@
         ].join('');
         const groups = groupBySupplier(i.items || []).map(g => {
             const rowsHtml = g.entries.map(({ item: it }) => `<tr>
-                <td class="px-4 py-2 text-ink text-sm">${esc(it.product_name)}${it.color_name ? ` <span class="text-xs text-ink/70 ml-2">${colorTag(it.color_name)}</span>` : ''}${it.capacity_name ? ` <span class="text-xs text-ink/70 ml-2">${esc(it.capacity_name)}</span>` : ''}${it.product_code ? ` <span class="text-xs text-ink/70 font-mono">${esc(it.product_code)}</span>` : ''}</td>
+                <td class="px-4 py-2 text-ink text-sm">${esc(it.product_name)}${it.color_name ? ` <span class="text-xs text-ink/70 ml-2">${colorTag(it.color_name)}</span>` : ''}${it.capacity_name ? ` <span class="text-xs text-ink/70 ml-2">${esc(it.capacity_name)}</span>` : ''}${it.product_code ? ` <span class="text-xs text-ink/70 font-mono">${esc(it.product_code)}</span>` : ''}${condTag(it) ? `<span class="block text-xs text-ink/70 mt-0.5">${esc(condTag(it))}</span>` : ''}</td>
                 <td class="px-4 py-2 font-mono text-sm text-ink">${it.imei ? esc(it.imei) : `× ${Number(it.quantity) || 1}`}</td>
                 <td class="px-4 py-2 font-mono text-xs text-ink/80">${esc(it.po_number || '-')}</td>
                 <td class="px-4 py-2 text-xs ${it.claim_type === 'loss' ? 'text-state-danger-soft' : 'text-ink/80'}">${esc(CLAIM_TYPE_LABEL[it.claim_type] || '-')}</td>
@@ -705,6 +707,7 @@
             <td class="px-4 py-3 text-ink text-sm">
                 <p class="font-medium">${esc(s.product_name)}</p>
                 <p class="text-xs text-ink/70 flex items-center gap-1.5">${s.kind === 'accessory' ? '<span class="px-1.5 py-0.5 rounded bg-line text-[10px]">อุปกรณ์เสริม</span>' : ''}${colorTag(s.color) || ''}${s.color && s.capacity ? ' · ' : ''}${esc(s.capacity || (s.color ? '' : (s.product_code || '-')))}</p>
+                ${condTag(s) ? `<p class="text-xs text-ink/70 mt-0.5">${esc(condTag(s))}</p>` : ''}
             </td>
             <td class="px-4 py-3 text-sm">${s.kind === 'accessory'
                 ? `<label for="si-qty-${idx}" class="sr-only">จำนวนของ ${esc(s.product_name)}</label>

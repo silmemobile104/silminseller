@@ -369,12 +369,20 @@
         return acrRows.filter(r => !branch || String(r.branch_id) === branch);
     };
 
-    // ตัวเลือกสาขาสร้างจากข้อมูลที่โหลดมา (คงค่าที่เลือกไว้ถ้ายังมีอยู่)
+    // ตัวเลือกสาขา = ทุกสาขาในระบบ (โหลดครั้งเดียว) + สาขาที่อยู่ในข้อมูล (คงค่าที่เลือกไว้ถ้ายังมีอยู่)
+    let acrAllBranches = null;
+    const acrLoadAllBranches = async () => {
+        if (acrAllBranches) return;
+        try {
+            const json = await api('/branches');
+            acrAllBranches = (json.data || []).map(b => [String(b._id), b.name]);
+        } catch (e) { console.error('Error loading branches for accessory count filter:', e); }
+    };
     const acrFillBranches = () => {
         const sel = $('acr-branch-filter');
         if (!sel) return;
         const keep = sel.value;
-        const map = new Map();
+        const map = new Map(acrAllBranches || []);
         acrRows.forEach(r => map.set(String(r.branch_id), r.branch_name));
         const opts = [...map.entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'th'));
         sel.innerHTML = `<option value="">ทุกสาขา</option>` + opts.map(([id, name]) => `<option value="${esc(id)}">${esc(name)}</option>`).join('');
@@ -428,6 +436,7 @@
         try {
             const json = await api(`/accessory-counts/review${params.toString() ? `?${params}` : ''}`);
             acrRows = json.data || [];
+            await acrLoadAllBranches();
             acrFillBranches();
             acrRender();
         } catch (err) {

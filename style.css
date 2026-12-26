@@ -5345,3 +5345,147 @@ html {
     #view-branch-inventory .bv-bar { padding: 16px 16px 12px; }
     #view-branch-inventory .bv-chips { padding: 0 16px 12px; }
 }
+
+/* ==========================================================================
+   ภาพรวมการสั่งซื้อ (#purchasing-stock) — iOS เรียบ + bento 30 ช่อง · คลาส .pst-*
+   ========================================================================== */
+#view-purchasing-stock {
+    --pst-ink-66: color-mix(in srgb, var(--color-ink) 66%, transparent);
+    --pst-ink-45: color-mix(in srgb, var(--color-ink) 45%, transparent);
+    --pst-ink-12: color-mix(in srgb, var(--color-ink) 12%, transparent);
+    --pst-ink-8: color-mix(in srgb, var(--color-ink) 8%, transparent);
+    --pst-ink-6: color-mix(in srgb, var(--color-ink) 6%, transparent);
+}
+#view-purchasing-stock .pst { display: flex; flex-direction: column; gap: 16px; width: 100%; color: var(--color-ink); font-size: 14px; }
+#view-purchasing-stock h4 { margin: 0; font-size: 17px; font-weight: 600; color: var(--color-ink); }
+#view-purchasing-stock .pst-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; }
+#view-purchasing-stock .pst-title { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.01em; color: var(--color-ink); }
+
+/* ---- แคปซูลตัวกรอง ---- */
+#view-purchasing-stock .pst-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+#view-purchasing-stock .pst-f {
+    display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px;
+    border-radius: 9999px; background: var(--color-field);
+}
+#view-purchasing-stock .pst-f label { font-size: 13px; color: var(--pst-ink-66); white-space: nowrap; }
+#view-purchasing-stock .pst-f :is(input, select) {
+    min-width: 0; border: 0; outline: 0; background: transparent; color: var(--color-ink);
+    font: inherit; font-size: 14px; font-variant-numeric: tabular-nums; cursor: pointer;
+}
+#view-purchasing-stock .pst-f select option { background: var(--color-canvas-elevated); color: var(--color-ink); }
+#view-purchasing-stock .pst-f .pst-num-in { width: 44px; text-align: right; cursor: text; font-weight: 600; }
+#view-purchasing-stock .pst-f:focus-within { box-shadow: inset 0 0 0 1px var(--color-accent-ink); }
+#view-purchasing-stock .pst-pill {
+    height: 40px; padding: 0 18px; border: 0; border-radius: 9999px; background: var(--color-field);
+    color: var(--color-ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: background .15s;
+}
+#view-purchasing-stock .pst-round {
+    width: 40px; height: 40px; border: 0; border-radius: 9999px; background: var(--color-field);
+    color: var(--color-ink); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font-size: 16px;
+}
+#view-purchasing-stock :is(.pst-pill, .pst-round):hover { background: var(--pst-ink-12); }
+#view-purchasing-stock :is(.pst-pill, .pst-round, .pst-seg button):focus-visible { outline: 0; box-shadow: 0 0 0 1px var(--color-accent-ink); }
+#view-purchasing-stock .pst-round.is-spin i { animation: pst-spin .8s linear infinite; }
+@keyframes pst-spin { to { transform: rotate(360deg); } }
+
+/* ---- bento ---- */
+#view-purchasing-stock .pst-grid { display: flex; flex-direction: column; gap: 16px; }
+#view-purchasing-stock .pst-card { display: flex; flex-direction: column; min-width: 0; border-radius: 26px; background: var(--color-canvas-elevated); }
+@media (min-width: 1280px) {
+    #view-purchasing-stock .pst-grid { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); }
+    #view-purchasing-stock .pst-kpi { grid-column: span 9; }
+    #view-purchasing-stock .pst-kpi--hero { grid-column: span 12; }
+    #view-purchasing-stock :is(.pst-list, .pst-sales) { grid-column: span 30; }
+}
+
+/* ---- การ์ดตัวเลข ---- */
+#view-purchasing-stock .pst-kpi { padding: 24px; gap: 12px; }
+#view-purchasing-stock .pst-kpi-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--pst-ink-66); }
+#view-purchasing-stock .pst-ico {
+    width: 36px; height: 36px; flex: none; border-radius: 9999px; background: var(--pst-ink-6);
+    display: inline-flex; align-items: center; justify-content: center; color: var(--color-ink); font-size: 16px;
+}
+#view-purchasing-stock .pst-kpi-num { height: 60px; display: flex; align-items: flex-end; gap: 6px; }
+#view-purchasing-stock .pst-kpi-num b {
+    font-size: 40px; line-height: 1; font-weight: 700; letter-spacing: -0.028em; font-variant-numeric: tabular-nums; color: var(--color-ink);
+}
+#view-purchasing-stock .pst-kpi--hero .pst-kpi-num b { font-size: 56px; }
+#view-purchasing-stock .pst-kpi-num small { padding-bottom: 6px; font-size: 14px; color: var(--pst-ink-45); }
+#view-purchasing-stock .pst-kpi-sub {
+    padding-top: 12px; border-top: 1px solid var(--pst-ink-8);
+    font-size: 13px; color: var(--pst-ink-45); font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#view-purchasing-stock .pst-kpi-sub span { color: var(--pst-ink-66); font-weight: 600; }
+
+/* ---- หัวการ์ดรายการ ---- */
+#view-purchasing-stock .pst-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; padding: 24px 24px 16px; }
+#view-purchasing-stock .pst-card-title { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+#view-purchasing-stock .pst-count { font-size: 13px; color: var(--pst-ink-45); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#view-purchasing-stock .pst-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#view-purchasing-stock .pst-search { position: relative; display: flex; align-items: center; }
+#view-purchasing-stock .pst-search i { position: absolute; left: 14px; font-size: 14px; color: var(--pst-ink-45); pointer-events: none; }
+#view-purchasing-stock .pst-search input {
+    width: 240px; height: 40px; padding: 0 16px 0 38px; border: 0; border-radius: 9999px; outline: 0;
+    background: var(--color-field); color: var(--color-ink); font: inherit; font-size: 14px;
+}
+#view-purchasing-stock .pst-search input::placeholder { color: var(--pst-ink-45); }
+#view-purchasing-stock .pst-search input:focus { box-shadow: inset 0 0 0 1px var(--color-accent-ink); }
+#view-purchasing-stock .pst-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 9999px; background: var(--color-field); }
+#view-purchasing-stock .pst-seg button {
+    height: 34px; padding: 0 14px; border: 0; border-radius: 9999px; background: transparent;
+    color: var(--pst-ink-66); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; transition: background .15s, color .15s;
+}
+#view-purchasing-stock .pst-seg button:hover { color: var(--color-ink); }
+#view-purchasing-stock .pst-seg button[aria-pressed="true"] { background: var(--pst-ink-12); color: var(--color-accent-ink); font-weight: 600; box-shadow: inset 0 0 0 1.5px var(--color-accent-ink); }
+
+/* ---- ตาราง (หัวค้างบน) ---- */
+#view-purchasing-stock .pst-scroll { max-height: 560px; overflow: auto; margin: 0 0 12px; }
+#view-purchasing-stock .pst-scroll:focus-visible { outline: 0; box-shadow: inset 0 0 0 1px var(--color-accent-ink); border-radius: 12px; }
+#view-purchasing-stock .pst-table { width: 100%; min-width: 960px; border-collapse: collapse; text-align: left; white-space: nowrap; font-size: 14px; }
+#view-purchasing-stock .pst-table th {
+    position: sticky; top: 0; z-index: 1; padding: 10px 12px; background: var(--color-canvas-elevated);
+    box-shadow: inset 0 -1px 0 var(--pst-ink-8); font-size: 12px; font-weight: 500; color: var(--pst-ink-45);
+}
+#view-purchasing-stock .pst-table td { padding: 14px 12px; border-top: 1px solid var(--pst-ink-8); color: var(--pst-ink-66); font-variant-numeric: tabular-nums; }
+#view-purchasing-stock .pst-table tbody tr:first-child td { border-top: 0; }
+#view-purchasing-stock .pst-table :is(th, td):first-child { padding-left: 24px; }
+#view-purchasing-stock .pst-table :is(th, td):last-child { padding-right: 24px; }
+#view-purchasing-stock .pst-table .r { text-align: right; }
+#view-purchasing-stock .pst-table .pst-name { color: var(--color-ink); font-weight: 600; }
+#view-purchasing-stock .pst-table .pst-strong { color: var(--color-ink); font-weight: 600; }
+#view-purchasing-stock .pst-table .pst-unit { margin-left: 4px; font-size: 12.5px; font-weight: 400; color: var(--pst-ink-45); }
+#view-purchasing-stock .pst-table tbody tr:hover td { background: var(--pst-ink-6); }
+#view-purchasing-stock :is(.pst-table td.pst-empty, .pst-slist .pst-empty) { padding: 48px 24px; text-align: center; color: var(--pst-ink-45); white-space: normal; }
+
+/* ---- สรุปขายรายวัน: แถวละรุ่น 2 คอลัมน์ ---- */
+#view-purchasing-stock .pst-slist { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 32px; padding: 0 24px 12px; }
+@media (min-width: 1024px) { #view-purchasing-stock .pst-slist { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+#view-purchasing-stock .pst-srow { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-top: 1px solid var(--pst-ink-8); min-width: 0; }
+#view-purchasing-stock .pst-srow-main { min-width: 0; }
+#view-purchasing-stock .pst-srow-name { font-size: 14px; font-weight: 600; color: var(--color-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#view-purchasing-stock .pst-srow-meta { margin-top: 2px; font-size: 12.5px; color: var(--pst-ink-45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#view-purchasing-stock .pst-srow-qty { flex: none; display: flex; align-items: baseline; gap: 4px; }
+#view-purchasing-stock .pst-srow-qty b { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--color-ink); }
+#view-purchasing-stock .pst-srow-qty small { font-size: 12.5px; color: var(--pst-ink-45); }
+#view-purchasing-stock .pst-srow.is-top .pst-srow-qty b { color: var(--color-accent-ink); }
+#view-purchasing-stock .pst-slist .pst-empty { grid-column: 1 / -1; }
+
+/* ---- จอเล็ก ---- */
+@media (max-width: 1279px) {
+    #view-purchasing-stock .pst-filters { margin-left: 0; width: 100%; }
+}
+@media (max-width: 640px) {
+    #view-purchasing-stock .pst-title { font-size: 24px; }
+    #view-purchasing-stock .pst-f { flex: 1 1 140px; justify-content: space-between; }
+    #view-purchasing-stock .pst-f select { text-align: right; }
+    #view-purchasing-stock .pst-pill { flex: 1 1 auto; }
+    #view-purchasing-stock .pst-tools, #view-purchasing-stock .pst-search, #view-purchasing-stock .pst-search input { width: 100%; }
+    #view-purchasing-stock .pst-seg { width: 100%; overflow-x: auto; }
+    #view-purchasing-stock .pst-seg button { flex: 1 1 auto; }
+    #view-purchasing-stock .pst-card-head { padding: 16px 16px 12px; }
+    #view-purchasing-stock .pst-kpi { padding: 16px; }
+    #view-purchasing-stock .pst-table :is(th, td):first-child { padding-left: 16px; }
+    #view-purchasing-stock .pst-table :is(th, td):last-child { padding-right: 16px; }
+    #view-purchasing-stock .pst-slist { padding: 0 16px 8px; }
+}
