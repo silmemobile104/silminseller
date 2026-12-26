@@ -413,6 +413,36 @@
         return { success: true, date, branches, data };
     };
 
+    // ----- ภาพรวมจัดซื้อ (/api/purchase-orders) — ตอบเฉพาะตอนอยู่หน้า #accounting-po -----
+    // 42 ใบ ครบทุกสถานะ (รอจัดส่ง/ของถึง/ตรวจรับ/นำเข้าสำเร็จ/ยกเลิก) ทุกสถานะชำระ และกำหนดจ่ายทุกช่วง
+    const poSuppliers = ['บจก. โมบายเทรด', 'หจก. ไอโฟนเซ็นเตอร์', 'บจก. แกดเจ็ตพลัส', 'ร้านมือถือมือสองหาดใหญ่', 'บจก. สมาร์ทดีไวซ์'];
+    const poStatuses = ['รอจัดส่ง', 'ของถึงสาขาแล้ว', 'กำลังตรวจรับ', 'นำเข้าสำเร็จ', 'นำเข้าสำเร็จ', 'นำเข้าสำเร็จ'];
+    const poDueOffsets = [-75, -45, -20, -8, -2, 0, 3, 6, 15, 40, null];
+    const poRowsAll = Array.from({ length: 42 }, (_, i) => {
+        const created = daysAgo(1 + i * 3);
+        const cancelled = i % 13 === 7;
+        const status = cancelled ? 'ยกเลิก' : poStatuses[i % poStatuses.length];
+        const items = Array.from({ length: 1 + (i % 3) }, (_, k) => ({
+            cost_price: [8500, 12900, 23500, 31900, 4500][(i + k) % 5], ordered_qty: 1 + ((i * 7 + k) % 6)
+        }));
+        const total = items.reduce((s, it) => s + it.cost_price * it.ordered_qty, 0);
+        const discount = i % 4 === 1 ? Math.round(total * 0.02 / 100) * 100 : 0;
+        const net = total - discount;
+        const payKind = i % 5; // 0,1 = ยังไม่ชำระ, 2 = บางส่วน, 3,4 = ชำระแล้ว
+        const payment_status = payKind <= 1 ? 'ยังไม่ชำระ' : payKind === 2 ? 'ชำระเงินบางส่วน' : 'ชำระเงินแล้ว';
+        const paid_amount = payKind <= 1 ? 0 : payKind === 2 ? Math.round(net * 0.4 / 100) * 100 : net;
+        const off = poDueOffsets[i % poDueOffsets.length];
+        const br = dhBranches[i % 4];
+        return {
+            _id: 'po' + (i + 1),
+            po_number: 'PO-' + created.toISOString().slice(0, 10).replace(/-/g, '') + '-' + String(i + 1).padStart(3, '0'),
+            createdAt: iso(created), supplier_name: poSuppliers[i % poSuppliers.length],
+            branch_id: { _id: br._id, name: br.name }, items, status, payment_status, paid_amount,
+            discount, discount_remark: discount ? 'ส่วนลดเงินสด' : '',
+            payment_due_date: off === null ? null : iso(daysAgo(-off))
+        };
+    });
+
     if (window.__dashMockInstalled) { console.log('ตัวจำลองแดชบอร์ดทำงานอยู่แล้ว'); return; }
     window.__dashMockInstalled = true;
     const realFetch = window.fetch.bind(window);
@@ -442,6 +472,17 @@
             const method = String((init && init.method) || 'GET').toUpperCase();
             const body = method === 'GET' ? psData(url.split('?')[1]) : { success: false, message: 'โหมดจำลอง: ไม่บันทึกจริง' };
             return Promise.resolve(new Response(JSON.stringify(body), {
+                status: 200, headers: { 'Content-Type': 'application/json' }
+            }));
+        }
+        // ภาพรวมจัดซื้อ: ตอบเฉพาะตอนอยู่หน้านี้ เพราะ /purchase-orders ใช้ร่วมกับหน้าแจ้งของถึง/ตรวจรับ
+        // คำสั่งเขียน (ยกเลิก/จ่ายเงิน/สร้างใบ) ไม่ส่งไปเซิร์ฟเวอร์จริง
+        if (location.hash === '#accounting-po' && /\/(purchase-orders|po\/|accounting\/po-pay)/.test(url)) {
+            const method = String((init && init.method) || 'GET').toUpperCase();
+            let body = null;
+            if (method !== 'GET') body = { success: false, message: 'โหมดจำลอง: ไม่บันทึกจริง' };
+            else if (/\/purchase-orders(\?|$)/.test(url)) body = { success: true, data: poRowsAll };
+            if (body) return Promise.resolve(new Response(JSON.stringify(body), {
                 status: 200, headers: { 'Content-Type': 'application/json' }
             }));
         }

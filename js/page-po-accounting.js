@@ -1823,7 +1823,11 @@
     const poHistoryViewListBtn = document.getElementById('po-history-view-list');
     const poHistoryViewCardBtn = document.getElementById('po-history-view-card');
     if (poHistoryViewListBtn && poHistoryViewCardBtn) {
-        const syncPoHistoryViewButtons = (mode) => window.syncViewToggleButtons(poHistoryViewListBtn, poHistoryViewCardBtn, mode);
+        // สไตล์ปุ่มอยู่ใน style.css (.poa-seg button[aria-pressed]) — ตั้งแค่ aria-pressed ไม่ทับ className
+        const syncPoHistoryViewButtons = (mode) => {
+            poHistoryViewListBtn.setAttribute('aria-pressed', String(mode === 'list'));
+            poHistoryViewCardBtn.setAttribute('aria-pressed', String(mode === 'card'));
+        };
         const applyPoHistoryViewMode = (mode) => {
             poHistoryViewMode = mode;
             localStorage.setItem('po_history_view_mode', mode);
@@ -1862,9 +1866,6 @@
                     ${canPayPO() ? `<td class="px-6 py-4 text-center">
                         <div class="h-5 w-20 mx-auto rounded-[0.375rem] bg-skeleton animate-pulse"></div>
                     </td>` : ''}
-                    <td class="px-6 py-4 text-center">
-                        <div class="h-5 w-20 mx-auto rounded-[0.375rem] bg-skeleton animate-pulse"></div>
-                    </td>
                     <td class="px-6 py-4 text-right">
                         <div class="flex items-center justify-end gap-1">
                             <div class="w-8 h-8 rounded-lg bg-skeleton animate-pulse"></div>
@@ -1920,6 +1921,7 @@
         renderPOHistorySkeleton();
 
         try {
+            await ensureMock();
             const res = await authFetch(`${API_BASE_URL}/purchase-orders`);
             const json = await res.json();
             if (json.success) {
@@ -1941,14 +1943,14 @@
                     const uniqueBranches = [...new Set([...poAllBranchNames, ...poHistoryCache.filter(p => p.branch_id && p.branch_id.name).map(p => p.branch_id.name)])]
                         .sort((a, b) => a.localeCompare(b, 'th'));
                     const currentBranch = branchFilter.value;
-                    branchFilter.innerHTML = '<option value="">เลือกสาขา</option>' + uniqueBranches.map(b => `<option value="${b}">${b}</option>`).join('');
+                    branchFilter.innerHTML = '<option value="">ทั้งหมด</option>' + uniqueBranches.map(b => `<option value="${poDashEsc(b)}">${poDashEsc(b)}</option>`).join('');
                     branchFilter.value = currentBranch;
                 }
 
                 if (supplierFilter && poHistoryCache.length > 0) {
                     const uniqueSuppliers = [...new Set(poHistoryCache.filter(p => p.supplier_name).map(p => p.supplier_name))];
                     const currentSupplier = supplierFilter.value;
-                    supplierFilter.innerHTML = '<option value="">ซัพพลายเออร์</option>' + uniqueSuppliers.map(s => `<option value="${s}">${s}</option>`).join('');
+                    supplierFilter.innerHTML = '<option value="">ทั้งหมด</option>' + uniqueSuppliers.map(s => `<option value="${poDashEsc(s)}">${poDashEsc(s)}</option>`).join('');
                     supplierFilter.value = currentSupplier;
                 }
 
@@ -2013,12 +2015,8 @@
 
         box.innerHTML = tabs.map(f => {
             const on = f.key === poQuickFilter;
-            const base = 'px-3.5 py-2 rounded-xl text-sm font-medium transition-colors cursor-pointer flex items-center gap-2';
-            const look = on
-                ? 'bg-surface-chip text-accent-ink ring-1 ring-accent-ink'
-                : 'bg-field text-body-muted hover:text-ink';
-            const countLook = (f.danger && counts[f.key] > 0) ? 'text-state-danger-soft font-semibold' : '';
-            return `<button type="button" data-quick="${f.key}" aria-pressed="${on}" class="${base} ${look}">${escHtml(f.label)}<span class="font-mono text-xs ${countLook}">${counts[f.key].toLocaleString('th-TH')}</span></button>`;
+            const warn = (f.danger && counts[f.key] > 0) ? ' is-warn' : '';
+            return `<button type="button" data-quick="${f.key}" aria-pressed="${on}">${escHtml(f.label)}<span class="poa-qn${warn}">${counts[f.key].toLocaleString('th-TH')}</span></button>`;
         }).join('');
 
         box.querySelectorAll('button[data-quick]').forEach(btn => {
@@ -2030,6 +2028,17 @@
     };
 
     // ข้อมูลที่คำนวณร่วมกันระหว่างแถวตารางกับการ์ด — แยกออกมาครั้งเดียวเพื่อไม่ให้สองมุมมองเพี้ยนจากกัน
+    // แคปซูลสถานะ (คลาสกลาง .st-pill ใน style.css): เหลือง = รอฝ่ายเราลงมือ · เทา = อยู่ในมือคนอื่น · เขียว = เสร็จ · แดง = ยกเลิก
+    const PO_STATUS_TONE = { 'รอจัดส่ง': 'muted', 'ของถึงสาขาแล้ว': 'warn', 'กำลังตรวจรับ': 'warn', 'นำเข้าสำเร็จ': 'ok', 'ยกเลิก': 'danger' };
+    const poPillHtml = (tone, label) => `<span class="st-pill st-pill--${tone}"><i class="st-dot"></i>${escHtml(label)}</span>`;
+    const poStatusPill = (status) => poPillHtml(PO_STATUS_TONE[status] || 'muted', status || '-');
+    const poPayPill = (po) => {
+        if (po.status === 'ยกเลิก') return poPillHtml('muted', '-');
+        if (po.payment_status === 'ชำระเงินแล้ว') return poPillHtml('ok', 'ชำระแล้ว');
+        if (po.payment_status === 'ชำระเงินบางส่วน') return poPillHtml('warn', 'ชำระบางส่วน');
+        return poPillHtml('warn', 'ยังไม่ชำระ');
+    };
+
     const buildPoHistoryCardData = (po) => {
         let dateStr = '-';
         if (po.createdAt) {
@@ -2096,28 +2105,20 @@
         // จ่ายได้ = ไม่ยกเลิก + ยังจ่ายไม่ครบ (เกณฑ์เดียวกับแท็บบัญชีเจ้าหนี้)
         const canPayNow = po.status !== 'ยกเลิก' && po.payment_status !== 'ชำระเงินแล้ว';
 
-        return { dateStr, branchName, totalAmount, totalQty, st, pay, dueStr, isOverdue, overdueDays, paidAmount, discount, outstanding, canPayNow };
+        return { dateStr, branchName, totalAmount, totalQty, st, pay, dueStr, isOverdue, overdueDays, paidAmount, discount, outstanding, canPayNow,
+            statusPill: poStatusPill(po.status), payPill: poPayPill(po) };
     };
 
     // ทุกแถวใช้โครงเดียวกัน: ป้ายสถานะ · ข้อความกำหนดจ่าย · ปุ่มจ่ายเงิน เรียงในบรรทัดเดียว (ห่อบรรทัดเมื่อจอแคบ)
     // ใบที่เลยกำหนดบอกจำนวนวันตรง ๆ ด้วยสีแดงอ่อนที่อ่านง่ายบนพื้นดำ
     const poPaymentBadgeHtml = (d, po) => `
-        <div class="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1.5">
-            <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] ${d.pay.badge}">
-                <div class="w-2 h-2 rounded-full ${d.pay.dot}"></div>
-                <span class="${escHtml(d.pay.text)} font-medium text-xs">${escHtml(d.pay.label)}</span>
-            </div>
-            ${d.dueStr ? `
-                <span class="text-xs ${d.isOverdue ? 'text-state-danger-soft font-semibold' : 'text-ink/70'}" title="กำหนดจ่าย ${d.dueStr}">
-                    ${d.isOverdue ? `เลยกำหนด ${d.overdueDays} วัน` : `กำหนดจ่าย ${d.dueStr}`}
-                </span>
-            ` : ''}
+        <div class="poa-pay">
+            ${d.isOverdue ? poPillHtml('danger', `เลยกำหนด ${d.overdueDays} วัน`) : d.payPill}
+            ${d.dueStr && !d.isOverdue ? `<span class="poa-dim" title="กำหนดจ่าย ${d.dueStr}">กำหนดจ่าย ${d.dueStr}</span>` : ''}
             ${d.canPayNow ? `
-                <button type="button" class="btn-pay-po px-3 py-1.5 bg-primary hover:bg-[#E2B93C] text-on-primary font-semibold rounded-[0.375rem] text-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                <button type="button" class="btn-pay-po poa-paybtn"
                     data-id="${po._id}" data-no="${po.po_number || ''}" data-amount="${d.totalAmount}"
-                    data-paid="${d.paidAmount}" data-discount="${d.discount}" data-outstanding="${d.outstanding}">
-                    <i class="fa-solid fa-money-bill-wave"></i> จ่ายเงิน
-                </button>
+                    data-paid="${d.paidAmount}" data-discount="${d.discount}" data-outstanding="${d.outstanding}">จ่ายเงิน</button>
             ` : ''}
         </div>
     `;
@@ -2222,13 +2223,13 @@
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePoMoreMenu(); });
 
     const poHistoryActionButtonsHtml = (po) => `
-        <button class="btn-view-po text-ink hover:text-indigo-400 transition-colors p-2" title="รายละเอียดใบ PO" aria-label="ดูรายละเอียดใบ PO">
-            <i class="fa-solid fa-eye"></i>
+        <button type="button" class="btn-view-po poa-icon" title="รายละเอียดใบ PO" aria-label="ดูรายละเอียดใบ PO ${escHtml(po.po_number || '')}">
+            <i class="bi bi-eye" aria-hidden="true"></i>
         </button>
-        <button class="btn-print-po text-ink hover:text-amber-400 transition-colors p-2" title="พิมพ์ใบ PO" aria-label="พิมพ์ใบ PO">
-            <i class="fa-solid fa-print"></i>
+        <button type="button" class="btn-print-po poa-icon" title="พิมพ์ใบ PO" aria-label="พิมพ์ใบ PO ${escHtml(po.po_number || '')}">
+            <i class="fa-solid fa-print" aria-hidden="true"></i>
         </button>
-        <button class="btn-more-po text-ink hover:text-accent-ink transition-colors p-2 w-9 h-9 inline-flex items-center justify-center" title="เพิ่มเติม" aria-label="เมนูเพิ่มเติม" aria-haspopup="true">
+        <button type="button" class="btn-more-po poa-icon" title="เพิ่มเติม" aria-label="เมนูเพิ่มเติม" aria-haspopup="true">
             <span class="flex flex-col gap-[3px]" aria-hidden="true">
                 <span class="block w-[3.5px] h-[3.5px] rounded-full bg-current"></span>
                 <span class="block w-[3.5px] h-[3.5px] rounded-full bg-current"></span>
@@ -2240,29 +2241,19 @@
     const poHistoryRowMarkup = (po) => {
         const d = buildPoHistoryCardData(po);
         const tr = document.createElement('tr');
-        tr.className = 'hover:bg-divider transition-colors';
+        tr.className = 'poa-click';
         tr.innerHTML = `
-            <td class="pl-5 pr-6 py-4 text-ink text-sm whitespace-nowrap border-l-4 ${d.isOverdue ? 'border-state-danger' : 'border-transparent'}">
-                <i class="fa-regular fa-clock text-ink/70 mr-1.5"></i>${d.dateStr}
-            </td>
-            <td class="px-6 py-4 font-mono font-semibold text-accent-ink whitespace-nowrap">${po.po_number || '-'}</td>
-            <td class="px-6 py-4 text-ink font-medium whitespace-nowrap">${escHtml(po.supplier_name) || '-'}</td>
-            <td class="px-6 py-4 text-ink text-sm whitespace-nowrap">
-                <i class="fa-solid fa-location-dot text-ink/70 mr-1.5"></i>${escHtml(d.branchName)}
-            </td>
-            <td class="px-6 py-4 text-right font-mono text-ink whitespace-nowrap">฿${d.totalAmount.toLocaleString()}</td>
-            <td class="px-6 py-4 text-center whitespace-nowrap">
-                <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] ${d.st.badge}">
-                    <div class="w-2 h-2 rounded-full ${d.st.dot}"></div>
-                    <span class="${escHtml(d.st.text)} font-medium text-xs">${po.status || '-'}</span>
-                </div>
-            </td>
-            ${canPayPO() ? `<td class="px-6 py-4 text-center whitespace-nowrap">${poPaymentBadgeHtml(d, po)}</td>` : ''}
-            <td class="px-6 py-4 text-right whitespace-nowrap">
-                <div class="flex items-center justify-end gap-1">${poHistoryActionButtonsHtml(po)}</div>
-            </td>
+            <td class="poa-dim">${d.dateStr}</td>
+            <td class="poa-strong">${escHtml(po.po_number || '-')}</td>
+            <td class="poa-ink">${escHtml(po.supplier_name) || '-'}</td>
+            <td>${escHtml(d.branchName)}</td>
+            <td class="r poa-ink">฿${d.totalAmount.toLocaleString()}</td>
+            <td>${d.statusPill}</td>
+            ${canPayPO() ? `<td>${poPaymentBadgeHtml(d, po)}</td>` : ''}
+            <td class="r"><div class="poa-acts">${poHistoryActionButtonsHtml(po)}</div></td>
         `;
         bindPoHistoryActionHandlers(tr, po);
+        tr.addEventListener('click', () => openViewPOModal(po));
         return tr;
     };
 
@@ -2270,37 +2261,17 @@
     const renderPOHistoryCard = (po) => {
         const d = buildPoHistoryCardData(po);
         const card = document.createElement('div');
-        card.className = 'elev-card pos-card bg-surface-tile-3 rounded-md p-3.5 transition-all hover:-translate-y-1 border-none cursor-pointer';
+        card.className = 'poa-pcard';
         card.innerHTML = `
-            <div class="flex items-start justify-between gap-2">
-                <span class="font-mono font-semibold text-accent-ink truncate">${po.po_number || '-'}</span>
-                <div class="shrink-0 inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] ${d.st.badge}">
-                    <div class="w-2 h-2 rounded-full ${d.st.dot}"></div>
-                    <span class="${escHtml(d.st.text)} font-medium text-xs">${po.status || '-'}</span>
-                </div>
+            <div class="poa-pcard-top">
+                <span class="poa-strong">${escHtml(po.po_number || '-')}</span>
+                ${d.statusPill}
             </div>
-            <p class="text-ink font-medium mt-2.5 truncate">${escHtml(po.supplier_name) || '-'}</p>
-
-            <div class="grid grid-cols-2 gap-2 mt-3.5 pt-3 border-t border-hairline text-xs">
-                <div class="min-w-0">
-                    <p class="text-ink/60">สาขาปลายทาง</p>
-                    <p class="text-ink mt-0.5 truncate">${escHtml(d.branchName)}</p>
-                </div>
-                <div class="min-w-0">
-                    <p class="text-ink/60">ยอดรวม</p>
-                    <p class="font-mono text-ink mt-0.5 truncate">฿${d.totalAmount.toLocaleString()}</p>
-                </div>
-                ${canPayPO() ? `
-                <div class="col-span-2 min-w-0">
-                    <p class="text-ink/60 mb-1">การชำระเงิน</p>
-                    ${poPaymentBadgeHtml(d, po)}
-                </div>` : ''}
-            </div>
-
-            <div class="flex items-center justify-between mt-3.5 pt-3 border-t border-hairline">
-                <span class="text-xs text-ink/70"><i class="fa-regular fa-clock mr-1"></i>${d.dateStr}</span>
-                <div class="flex items-center gap-1">${poHistoryActionButtonsHtml(po)}</div>
-            </div>
+            <div class="poa-pcard-sup">${escHtml(po.supplier_name) || '-'}</div>
+            <div class="poa-pcard-amt">฿${d.totalAmount.toLocaleString()}</div>
+            <div class="poa-dim">${escHtml(d.branchName)} · ${d.dateStr}</div>
+            ${canPayPO() ? `<div class="poa-pcard-pay">${poPaymentBadgeHtml(d, po)}</div>` : ''}
+            <div class="poa-pcard-foot"><div class="poa-acts">${poHistoryActionButtonsHtml(po)}</div></div>
         `;
         bindPoHistoryActionHandlers(card, po);
         card.addEventListener('click', () => openViewPOModal(po));
@@ -2349,8 +2320,8 @@
         if (countLabel) countLabel.textContent = filtered.length;
 
         if (filtered.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="${poHistoryColCount()}" class="px-6 py-8 text-center text-body-muted italic">ไม่มีรายการใบสั่งซื้อ</td></tr>`;
-            if (cardsWrap) cardsWrap.innerHTML = '<div class="col-span-full py-12 text-center text-body-muted italic">ไม่มีรายการใบสั่งซื้อ</div>';
+            tbody.innerHTML = `<tr><td colspan="${poHistoryColCount()}" class="poa-empty">ไม่มีใบสั่งซื้อตามที่เลือก</td></tr>`;
+            if (cardsWrap) cardsWrap.innerHTML = '<div class="poa-empty">ไม่มีใบสั่งซื้อตามที่เลือก</div>';
             return;
         }
 
@@ -2381,8 +2352,7 @@
         }
     };
 
-    const PO_PAGE_TAB_ON = 'border border-transparent px-4 py-2.5 rounded-xl text-sm font-bold transition-colors flex items-center gap-2 cursor-pointer bg-primary text-on-primary ring-1 ring-accent-ink';
-    const PO_PAGE_TAB_OFF = 'elev-field px-4 py-2.5 rounded-xl text-sm font-bold transition-colors flex items-center gap-2 cursor-pointer bg-field text-body-muted hover:ring-1 hover:ring-accent-ink hover:text-ink';
+    // แท็บแดชบอร์ด/ประวัติ: สไตล์อยู่ใน style.css (.poa-seg button[aria-pressed])
     let poPageMode = 'history';
     let poPagesBound = false;
     // รายชื่อสาขาทั้งหมดจาก /branches (initAccountingPO เติมให้) — dropdown สาขาของแดชบอร์ดต้องเห็นครบทุกสาขา
@@ -2398,11 +2368,9 @@
         const histTab = document.getElementById('po-page-tab-history');
         if (dashTab) {
             dashTab.classList.toggle('hidden', !canViewPoDashboard());
-            if (canViewPoDashboard()) dashTab.className = poPageMode === 'dashboard' ? PO_PAGE_TAB_ON : PO_PAGE_TAB_OFF;
             dashTab.setAttribute('aria-pressed', String(poPageMode === 'dashboard'));
         }
         if (histTab) {
-            histTab.className = poPageMode === 'history' ? PO_PAGE_TAB_ON : PO_PAGE_TAB_OFF;
             histTab.setAttribute('aria-pressed', String(poPageMode === 'history'));
         }
         document.getElementById('po-page-dashboard')?.classList.toggle('hidden', poPageMode !== 'dashboard');
@@ -2458,18 +2426,16 @@
         fill('po-dash-supplier', [...new Set(poHistoryCache.map(p => p.supplier_name).filter(Boolean))].sort(), 'ทุกซัพพลายเออร์');
     };
 
-    const poDashBarRow = (label, dotCls, amount, count, pct) => `
-        <div>
-            <div class="flex items-center justify-between gap-3 text-xs mb-1.5">
-                <span class="text-ink flex items-center gap-2 min-w-0">
-                    <span class="w-2.5 h-2.5 rounded-full shrink-0 ${dotCls}"></span>
-                    <span class="truncate">${escHtml(label)}</span>
-                </span>
-                <span class="font-mono text-ink shrink-0">${poDashBaht(amount)} <span class="text-ink/50">· ${count} ใบ</span></span>
+    // ยอดเงินในการ์ดตัวเลข (ไม่มีทศนิยม ให้อ่านเร็ว) — ตารางยังใช้ poDashBaht แบบมีสตางค์
+    const poDashBahtShort = (n) => '฿' + Math.round(Number(n || 0)).toLocaleString('th-TH');
+    // หนึ่งแถว = หนึ่งเรื่อง: ซ้ายชื่อ + จำนวนใบ (เทา) · ขวายอดเงินเด่น — top = อันดับ 1 ตัวเลขเหลือง
+    const poDashListRow = (label, amount, count, top = false) => `
+        <div class="poa-row${top ? ' is-top' : ''}">
+            <div class="poa-row-main">
+                <div class="poa-row-name" title="${poDashEsc(label)}">${poDashEsc(label)}</div>
+                <div class="poa-dim">${count.toLocaleString('th-TH')} ใบ</div>
             </div>
-            <div class="h-1.5 rounded-full bg-ink/10 overflow-hidden">
-                <div class="h-full rounded-full ${dotCls}" style="width:${Math.max(0, Math.min(100, pct))}%"></div>
-            </div>
+            <div class="poa-row-num">${poDashBahtShort(amount)}</div>
         </div>`;
 
     const renderPoDashboard = () => {
@@ -2508,37 +2474,33 @@
         // ---- แถว 1: หนี้ที่ต้องจ่าย ----
         const partialCount = unpaid.filter(r => r.po.payment_status === 'ชำระเงินบางส่วน').length;
         set('po-kpi-unpaid-count', `${unpaid.length.toLocaleString()} ใบ`);
-        set('po-kpi-unpaid-count-sub', partialCount ? `ในนี้ชำระบางส่วนแล้ว ${partialCount} ใบ` : 'ยังไม่ชำระ / ชำระบางส่วน');
-        set('po-kpi-unpaid-amount', poDashBaht(sum(unpaid, 'outstanding')));
+        set('po-kpi-unpaid-count-sub', partialCount ? `ชำระบางส่วน ${partialCount} ใบ` : 'ยังไม่ได้ชำระ');
+        set('po-kpi-unpaid-amount', poDashBahtShort(sum(unpaid, 'outstanding')));
 
         const overdue = unpaid.filter(r => r.due && r.due < today);
         const oldestOverdue = overdue.reduce((m, r) => Math.max(m, poDashDaysBetween(r.due, today)), 0);
-        set('po-kpi-overdue-amount', poDashBaht(sum(overdue, 'outstanding')));
+        set('po-kpi-overdue-amount', poDashBahtShort(sum(overdue, 'outstanding')));
         set('po-kpi-overdue-sub', overdue.length ? `${overdue.length} ใบ · เก่าสุดเลยมา ${oldestOverdue} วัน` : 'ไม่มีใบที่เลยกำหนด');
 
         const due7 = unpaid.filter(r => r.due && r.due >= today && r.due <= in7);
-        set('po-kpi-due7-amount', poDashBaht(sum(due7, 'outstanding')));
+        set('po-kpi-due7-amount', poDashBahtShort(sum(due7, 'outstanding')));
         set('po-kpi-due7-sub', due7.length ? `${due7.length} ใบ ภายใน ${poDashThaiDate(in7)}` : 'ไม่มีใบที่ใกล้ครบกำหนด');
 
         // ---- แถว 2: ภาพรวมการสั่งซื้อ ----
         const totalAll = sum(rows, 'total');
         const paidAll = sum(rows, 'paid');
-        set('po-kpi-total-amount', poDashBaht(totalAll));
-        set('po-kpi-total-count', `${rows.length.toLocaleString()} ใบ`);
-        set('po-kpi-total-count-sub', cancelledCount ? `ไม่นับที่ยกเลิก ${cancelledCount} ใบ` : 'ไม่รวมใบที่ยกเลิก');
-        set('po-kpi-total-sub', rows.length ? `เฉลี่ย ${poDashBaht(totalAll / rows.length)} ต่อใบ` : '-');
+        set('po-kpi-total-amount', poDashBahtShort(totalAll));
+        set('po-kpi-total-count', cancelledCount ? `${rows.length.toLocaleString()} ใบ (ไม่นับยกเลิก ${cancelledCount})` : `${rows.length.toLocaleString()} ใบ`);
+        set('po-kpi-total-sub', rows.length ? `เฉลี่ย ${poDashBahtShort(totalAll / rows.length)} ต่อใบ` : 'ยังไม่มีใบสั่งซื้อ');
         const paidRows = rows.filter(r => r.po.payment_status === 'ชำระเงินแล้ว');
-        set('po-kpi-paid-count', `${paidRows.length.toLocaleString()} ใบ`);
-        set('po-kpi-paid-count-sub', rows.length ? `คิดเป็น ${((paidRows.length / rows.length) * 100).toFixed(1)}% ของใบสั่งซื้อทั้งหมด` : '-');
-        set('po-kpi-paid-amount', poDashBaht(paidAll));
-        set('po-kpi-paid-sub', totalAll > 0 ? `คิดเป็น ${((paidAll / totalAll) * 100).toFixed(1)}% ของมูลค่าสั่งซื้อ` : '-');
-        set('po-kpi-discount-amount', poDashBaht(sum(rows, 'discount')));
+        set('po-kpi-paid-count', `ครบ ${paidRows.length.toLocaleString()} ใบ`);
+        set('po-kpi-paid-amount', poDashBahtShort(paidAll));
+        set('po-kpi-discount-amount', poDashBahtShort(sum(rows, 'discount')));
         const pending = rows.filter(r => ['รอจัดส่ง', 'ของถึงสาขาแล้ว', 'กำลังตรวจรับ'].includes(r.po.status));
-        set('po-kpi-pending-count', `${pending.length.toLocaleString()} ใบ`);
-        set('po-kpi-pending-sub', pending.length ? `มูลค่า ${poDashBaht(sum(pending, 'total'))}` : 'ไม่มีใบที่รอรับสินค้า');
+        set('po-kpi-pending-count', pending.length.toLocaleString());
+        set('po-kpi-pending-sub', pending.length ? `มูลค่า ${poDashBahtShort(sum(pending, 'total'))}` : 'ไม่มีใบที่รอรับสินค้า');
 
         // ---- อายุหนี้ ----
-        const unpaidTotal = sum(unpaid, 'outstanding');
         const buckets = [
             { label: 'ยังไม่ถึงกำหนด', dot: 'bg-state-ok', test: r => r.due && r.due >= today },
             { label: 'เลยกำหนด 1–30 วัน', dot: 'bg-state-pending', test: r => r.due && r.due < today && poDashDaysBetween(r.due, today) <= 30 },
@@ -2551,10 +2513,9 @@
             agingEl.innerHTML = unpaid.length
                 ? buckets.map(b => {
                     const list = unpaid.filter(b.test);
-                    const amt = sum(list, 'outstanding');
-                    return poDashBarRow(b.label, b.dot, amt, list.length, unpaidTotal > 0 ? (amt / unpaidTotal) * 100 : 0);
+                    return poDashListRow(b.label, sum(list, 'outstanding'), list.length);
                 }).join('')
-                : '<p class="text-sm text-ink/50 italic text-center py-6">ไม่มียอดค้างชำระ</p>';
+                : '<div class="poa-empty">ไม่มียอดค้างจ่าย</div>';
         }
 
         // ---- ค้างชำระตามซัพพลายเออร์ (5 อันดับ) ----
@@ -2569,9 +2530,8 @@
         const supEl = document.getElementById('po-dash-suppliers');
         if (supEl) {
             supEl.innerHTML = topSuppliers.length
-                ? topSuppliers.map(([name, v]) => poDashBarRow(poDashEsc(name), 'bg-primary', v.amount, v.count,
-                    unpaidTotal > 0 ? (v.amount / unpaidTotal) * 100 : 0)).join('')
-                : '<p class="text-sm text-ink/50 italic text-center py-6">ไม่มียอดค้างชำระ</p>';
+                ? topSuppliers.map(([name, v], i) => poDashListRow(name, v.amount, v.count, i === 0)).join('')
+                : '<div class="poa-empty">ไม่มียอดค้างจ่าย</div>';
         }
 
         // ---- ใบสั่งซื้อที่ต้องจ่าย: มีกำหนดจ่ายเรียงก่อน (เลยกำหนดขึ้นบนสุด) แล้วตามด้วยใบที่ไม่ได้กำหนด ----
@@ -2585,53 +2545,45 @@
             }).slice(0, 10);
 
             if (!list.length) {
-                dueBody.innerHTML = '<tr><td colspan="8" class="px-6 py-8 text-center text-body-muted italic">ไม่มีใบสั่งซื้อที่ค้างชำระ</td></tr>';
+                dueBody.innerHTML = '<tr><td colspan="8" class="poa-empty">ไม่มีใบสั่งซื้อที่ค้างจ่าย</td></tr>';
             } else {
                 const canPay = canPayPO();
                 dueBody.innerHTML = list.map(r => {
-                    const { st } = buildPoHistoryCardData(r.po); // สีป้ายสถานะชุดเดียวกับตารางประวัติ
-                    let dueCell = '<span class="text-ink/50">ไม่ได้กำหนด</span>';
+                    let dueCell = '<span class="poa-dim">ไม่ได้กำหนด</span>';
                     if (r.due) {
                         const diff = poDashDaysBetween(today, r.due);
-                        const note = diff < 0 ? `<span class="text-state-danger font-semibold">เลย ${-diff} วัน</span>`
-                            : diff === 0 ? '<span class="text-state-pending font-semibold">ครบกำหนดวันนี้</span>'
-                            : `<span class="text-ink/50">อีก ${diff} วัน</span>`;
-                        dueCell = `<span class="text-ink">${poDashThaiDate(r.due)}</span><span class="block text-[11px] mt-0.5">${note}</span>`;
+                        const note = diff < 0 ? poPillHtml('danger', `เลย ${-diff} วัน`)
+                            : diff === 0 ? poPillHtml('warn', 'ครบวันนี้')
+                            : `<span class="poa-dim">อีก ${diff} วัน</span>`;
+                        dueCell = `<div class="poa-ink">${poDashThaiDate(r.due)}</div><div class="poa-due-note">${note}</div>`;
                     }
                     const payBtn = canPay ? `
-                        <button type="button" class="btn-pay-po px-3 py-1.5 bg-primary hover:bg-[#E2B93C] text-on-primary font-semibold rounded-[0.375rem] text-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                        <button type="button" class="btn-pay-po poa-paybtn"
                             data-id="${poDashEsc(r.po._id)}" data-no="${poDashEsc(r.po.po_number)}" data-amount="${r.total}"
-                            data-paid="${r.paid}" data-discount="${r.discount}" data-outstanding="${r.outstanding}">
-                            <i class="fa-solid fa-money-bill-wave"></i> จ่ายเงิน
-                        </button>` : '';
+                            data-paid="${r.paid}" data-discount="${r.discount}" data-outstanding="${r.outstanding}">จ่ายเงิน</button>` : '';
                     // ยกเลิกได้เฉพาะใบที่ยังรอจัดส่งและยังไม่เคยจ่ายเงิน (เซิร์ฟเวอร์ตรวจซ้ำ) และต้องมีสิทธิ์สร้าง/จัดการใบสั่งซื้อ
                     const cancelBtn = (canManagePO() && r.po.status === 'รอจัดส่ง' && !(r.paid > 0)) ? `
-                                <button type="button" class="btn-dash-cancel-po text-ink hover:text-red-400 transition-colors p-2 cursor-pointer"
+                                <button type="button" class="btn-dash-cancel-po poa-icon poa-icon--danger"
                                     data-id="${poDashEsc(r.po._id)}" title="ยกเลิกการสั่งซื้อ"
                                     aria-label="ยกเลิกการสั่งซื้อ ${poDashEsc(r.po.po_number)}">
-                                    <i class="fa-solid fa-trash-can"></i>
+                                    <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
                                 </button>` : '';
                     return `
-                    <tr class="hover:bg-divider transition-colors">
-                        <td class="px-6 py-4 text-sm">${dueCell}</td>
-                        <td class="px-6 py-4 font-mono font-semibold text-accent-ink">${poDashEsc(r.po.po_number || '-')}</td>
-                        <td class="px-6 py-4 text-ink">${poDashEsc(r.po.supplier_name || '-')}</td>
-                        <td class="px-6 py-4 text-center">
-                            <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-[0.375rem] ${st.badge}">
-                                <div class="w-2 h-2 rounded-full ${st.dot}"></div>
-                                <span class="${escHtml(st.text)} font-medium text-xs">${poDashEsc(r.po.status || '-')}</span>
-                            </div>
-                        </td>
-                        <td class="px-6 py-4 text-right font-mono text-ink">${poDashBaht(r.total)}</td>
-                        <td class="px-6 py-4 text-right font-mono ${r.discount > 0 ? 'text-state-ok' : 'text-ink/40'}" title="${poDashEsc(r.po.discount_remark || 'ไม่มีส่วนลด')}">${r.discount > 0 ? '− ' + poDashBaht(r.discount) : '-'}</td>
-                        <td class="px-6 py-4 text-right font-mono font-semibold text-orange-400">${poDashBaht(r.outstanding)}</td>
-                        <td class="px-6 py-4 text-right">
-                            <div class="flex items-center justify-end gap-1">
+                    <tr class="poa-click" data-id="${poDashEsc(r.po._id)}">
+                        <td>${dueCell}</td>
+                        <td class="poa-strong">${poDashEsc(r.po.po_number || '-')}</td>
+                        <td class="poa-ink">${poDashEsc(r.po.supplier_name || '-')}</td>
+                        <td>${poStatusPill(r.po.status)}</td>
+                        <td class="r">${poDashBaht(r.total)}</td>
+                        <td class="r" title="${poDashEsc(r.po.discount_remark || 'ไม่มีส่วนลด')}">${r.discount > 0 ? '− ' + poDashBaht(r.discount) : '-'}</td>
+                        <td class="r poa-strong">${poDashBaht(r.outstanding)}</td>
+                        <td class="r">
+                            <div class="poa-acts">
                                 ${payBtn}
-                                <button type="button" class="btn-dash-view-po text-ink hover:text-indigo-400 transition-colors p-2 cursor-pointer"
+                                <button type="button" class="btn-dash-view-po poa-icon"
                                     data-id="${poDashEsc(r.po._id)}" title="ดูรายละเอียดใบสั่งซื้อ"
                                     aria-label="ดูรายละเอียดใบสั่งซื้อ ${poDashEsc(r.po.po_number)}">
-                                    <i class="fa-solid fa-eye"></i>
+                                    <i class="bi bi-eye" aria-hidden="true"></i>
                                 </button>
                                 ${cancelBtn}
                             </div>
@@ -2639,15 +2591,20 @@
                     </tr>`;
                 }).join('');
 
+                // ปุ่มในแถวกันคลิกทะลุไปเปิดรายละเอียดซ้ำ (แถวทั้งแถวกดเปิดรายละเอียดได้)
                 dueBody.querySelectorAll('.btn-pay-po').forEach(btn =>
-                    btn.addEventListener('click', () => openPoPaymentDialog(btn, () => loadPOHistory())));
+                    btn.addEventListener('click', (e) => { e.stopPropagation(); openPoPaymentDialog(btn, () => loadPOHistory()); }));
                 dueBody.querySelectorAll('.btn-dash-cancel-po').forEach(btn => {
                     const po = poHistoryCache.find(p => String(p._id) === btn.dataset.id);
-                    if (po) btn.addEventListener('click', () => confirmCancelPO(po));
+                    if (po) btn.addEventListener('click', (e) => { e.stopPropagation(); confirmCancelPO(po); });
                 });
                 dueBody.querySelectorAll('.btn-dash-view-po').forEach(btn => {
                     const po = poHistoryCache.find(p => String(p._id) === btn.dataset.id);
-                    if (po) btn.addEventListener('click', () => openViewPOModal(po));
+                    if (po) btn.addEventListener('click', (e) => { e.stopPropagation(); openViewPOModal(po); });
+                });
+                dueBody.querySelectorAll('tr.poa-click').forEach(tr => {
+                    const po = poHistoryCache.find(p => String(p._id) === tr.dataset.id);
+                    if (po) tr.addEventListener('click', () => openViewPOModal(po));
                 });
             }
         }
@@ -2683,7 +2640,19 @@
         showPoPage(saved);
     };
 
+    // ?mock=1 = โหลดข้อมูลจำลองไว้ดูหน้าตา (ไม่แตะฐานข้อมูล) — ไม่มีพารามิเตอร์นี้จะไม่ทำอะไรเลย
+    const ensureMock = () => {
+        if (!/[?&]mock=1\b/.test(location.search) || window.__dashMockInstalled) return Promise.resolve();
+        return new Promise((resolve) => {
+            const sc = document.createElement('script');
+            sc.src = 'js/dev-dashboard-mock.js?v=' + Date.now();
+            sc.onload = sc.onerror = () => resolve();
+            document.head.appendChild(sc);
+        });
+    };
+
     window.initAccountingPO = async () => {
+        await ensureMock();
         // Default view to history
         switchPoTab('history');
         initPoPages();

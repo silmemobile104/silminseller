@@ -5489,3 +5489,200 @@ html {
     #view-purchasing-stock .pst-table :is(th, td):last-child { padding-right: 16px; }
     #view-purchasing-stock .pst-slist { padding: 0 16px 8px; }
 }
+
+/* ==========================================================================
+   ภาพรวมจัดซื้อ (#accounting-po) — iOS เรียบ + bento 30 ช่อง · คลาส .poa-*
+   หน้าย่อยแดชบอร์ด/ประวัติ (หน้าต่างสร้างใบสั่งซื้อและรายละเอียดคงสไตล์เดิม)
+   ใส่ div./button. นำหน้าบางตัวให้ชนะกฎกลาง :is(#view-accounting-po, ...) ด้านบน โดยไม่ใช้ !important
+   ========================================================================== */
+#view-accounting-po {
+    --poa-ink-66: color-mix(in srgb, var(--color-ink) 66%, transparent);
+    --poa-ink-45: color-mix(in srgb, var(--color-ink) 56%, transparent); /* ข้อความรอง — ต่ำกว่า 56% ไม่ผ่านเกณฑ์ความคมชัดบนพื้นการ์ด */
+    --poa-ink-12: color-mix(in srgb, var(--color-ink) 12%, transparent);
+    --poa-ink-8: color-mix(in srgb, var(--color-ink) 8%, transparent);
+    --poa-ink-6: color-mix(in srgb, var(--color-ink) 6%, transparent);
+}
+#view-accounting-po h4 { margin: 0; font-size: 17px; font-weight: 600; color: var(--color-ink); }
+#view-accounting-po .poa-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; margin-bottom: 16px; }
+#view-accounting-po .poa-title { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.01em; color: var(--color-ink); }
+#view-accounting-po .poa-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+#view-accounting-po .poa-dim { color: var(--poa-ink-45); font-size: 12.5px; }
+#view-accounting-po .poa-ink { color: var(--color-ink); }
+#view-accounting-po .poa-strong { color: var(--color-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ---- ปุ่ม ---- */
+#view-accounting-po button.poa-pill {
+    display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px; border: 0; border-radius: 9999px;
+    background: var(--color-field); color: var(--color-ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: background .15s;
+}
+#view-accounting-po button.poa-primary {
+    display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 20px; border: 0; border-radius: 9999px;
+    background: var(--color-primary); color: var(--color-on-primary); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+#view-accounting-po button.poa-primary:active, #view-accounting-po button.poa-pill:active { transform: scale(0.97); }
+#view-accounting-po .poa-badge:not(.hidden) {
+    display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 7px;
+    border-radius: 9999px; background: var(--color-primary); color: var(--color-on-primary); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+#view-accounting-po button.poa-round {
+    width: 40px; height: 40px; border: 0; border-radius: 9999px; background: var(--color-field); color: var(--color-ink);
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font-size: 16px;
+}
+#view-accounting-po :is(button.poa-pill, button.poa-round):hover { background: var(--poa-ink-12); }
+#view-accounting-po button.poa-paybtn {
+    height: 30px; padding: 0 14px; border: 0; border-radius: 9999px; background: var(--color-primary); color: var(--color-on-primary);
+    font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+#view-accounting-po button.poa-paybtn:hover { background: var(--color-primary); filter: brightness(0.95); }
+#view-accounting-po button.poa-icon {
+    width: 32px; height: 32px; border: 0; border-radius: 9999px; background: transparent; color: var(--poa-ink-66);
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font-size: 14px; transition: background .15s, color .15s;
+}
+#view-accounting-po button.poa-icon:hover { background: var(--poa-ink-12); color: var(--color-ink); }
+#view-accounting-po button.poa-icon--danger:hover { color: var(--color-state-danger-soft, var(--color-ink)); }
+#view-accounting-po :is(button.poa-pill, button.poa-primary, button.poa-round, button.poa-icon, button.poa-paybtn, .poa-seg button):focus-visible {
+    outline: 0; box-shadow: 0 0 0 1px var(--color-accent-ink);
+}
+#view-accounting-po .poa-acts { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; }
+
+/* ---- แคปซูลสลับ (segmented) ---- */
+#view-accounting-po div.poa-seg { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 9999px; background: var(--color-field); max-width: 100%; overflow-x: auto; }
+#view-accounting-po div.poa-seg button:not(.hidden) {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; height: 34px; padding: 0 14px;
+    border: 0; border-radius: 9999px; background: transparent; box-shadow: none; color: var(--poa-ink-66);
+    font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; transition: background .15s, color .15s;
+}
+#view-accounting-po div.poa-seg button:hover { color: var(--color-ink); }
+#view-accounting-po div.poa-seg button[aria-pressed="true"] {
+    background: var(--poa-ink-12); color: var(--color-accent-ink); font-weight: 600; box-shadow: inset 0 0 0 1.5px var(--color-accent-ink);
+}
+#view-accounting-po div.poa-seg--page { margin-bottom: 16px; }
+#view-accounting-po div.poa-seg--page button:not(.hidden) { height: 38px; padding: 0 18px; font-size: 14px; }
+#view-accounting-po .poa-qn { margin-left: 2px; font-variant-numeric: tabular-nums; color: var(--poa-ink-45); font-weight: 600; }
+#view-accounting-po .poa-qn.is-warn { color: var(--color-state-danger-soft, var(--color-ink)); }
+#view-accounting-po [aria-pressed="true"] .poa-qn { color: inherit; }
+
+/* ---- แคปซูลตัวกรอง ---- */
+#view-accounting-po .poa-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
+#view-accounting-po .poa-f { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 9999px; background: var(--color-field); min-width: 0; }
+#view-accounting-po .poa-f label { font-size: 13px; color: var(--poa-ink-66); white-space: nowrap; }
+#view-accounting-po .poa-f :is(input, select) {
+    min-width: 0; max-width: 220px; border: 0; outline: 0; background: transparent; color: var(--color-ink);
+    font: inherit; font-size: 14px; font-variant-numeric: tabular-nums; cursor: pointer; color-scheme: dark;
+}
+html[data-theme="light"] #view-accounting-po .poa-f input { color-scheme: light; }
+#view-accounting-po .poa-f select option { background: var(--color-canvas-elevated); color: var(--color-ink); }
+#view-accounting-po .poa-f:focus-within { box-shadow: inset 0 0 0 1px var(--color-accent-ink); }
+
+/* ---- bento ---- */
+#view-accounting-po .poa-dash:not(.hidden) { display: block; }
+#view-accounting-po .poa-grid { display: flex; flex-direction: column; gap: 16px; }
+#view-accounting-po .poa-card { display: flex; flex-direction: column; min-width: 0; border-radius: 26px; background: var(--color-canvas-elevated); }
+@media (min-width: 1280px) {
+    #view-accounting-po .poa-grid { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); }
+    #view-accounting-po .poa-kpi { grid-column: span 9; }
+    #view-accounting-po .poa-kpi--hero { grid-column: span 12; }
+    #view-accounting-po .poa-kpi--third { grid-column: span 10; }
+    #view-accounting-po .poa-half { grid-column: span 15; }
+    #view-accounting-po .poa-full { grid-column: span 30; }
+}
+
+/* ---- การ์ดตัวเลข ---- */
+#view-accounting-po .poa-kpi { padding: 24px; gap: 12px; }
+#view-accounting-po .poa-kpi-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--poa-ink-66); }
+#view-accounting-po .poa-ico {
+    width: 36px; height: 36px; flex: none; border-radius: 9999px; background: var(--poa-ink-6);
+    display: inline-flex; align-items: center; justify-content: center; color: var(--color-ink); font-size: 16px;
+}
+#view-accounting-po .poa-kpi-num { height: 60px; display: flex; align-items: flex-end; gap: 6px; min-width: 0; }
+#view-accounting-po .poa-kpi-num b {
+    font-size: 40px; line-height: 1; font-weight: 700; letter-spacing: -0.028em; font-variant-numeric: tabular-nums; color: var(--color-ink);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#view-accounting-po .poa-kpi--hero .poa-kpi-num b { font-size: 56px; margin-bottom: -3px; } /* ชดเชยช่องใต้ตัวเลขที่ใหญ่กว่า ให้ฐานตัวเลขตรงกับการ์ดข้างๆ */
+#view-accounting-po .poa-kpi-num small { padding-bottom: 6px; font-size: 14px; color: var(--poa-ink-45); }
+#view-accounting-po .poa-kpi-sub {
+    padding-top: 12px; border-top: 1px solid var(--poa-ink-8); font-size: 13px; color: var(--poa-ink-66);
+    font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#view-accounting-po .poa-kpi-sub .poa-dim { font-size: 13px; }
+
+/* ---- หัวการ์ดรายการ ---- */
+#view-accounting-po .poa-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; padding: 24px 24px 12px; }
+#view-accounting-po .poa-card-title { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+#view-accounting-po .poa-count { font-size: 13px; color: var(--poa-ink-45); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#view-accounting-po .poa-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#view-accounting-po .poa-search { position: relative; display: flex; align-items: center; }
+#view-accounting-po .poa-search i { position: absolute; left: 14px; font-size: 14px; color: var(--poa-ink-45); pointer-events: none; }
+#view-accounting-po .poa-search input {
+    width: 260px; height: 40px; padding: 0 16px 0 38px; border: 0; border-radius: 9999px; outline: 0;
+    background: var(--color-field); color: var(--color-ink); font: inherit; font-size: 14px;
+}
+#view-accounting-po .poa-search input::placeholder { color: var(--poa-ink-45); }
+#view-accounting-po .poa-search input:focus { box-shadow: inset 0 0 0 1px var(--color-accent-ink); }
+#view-accounting-po .poa-subbar { padding: 0 24px 12px; }
+
+/* ---- รายการแถว (อายุหนี้ / ซัพพลายเออร์) ---- */
+#view-accounting-po .poa-rows { padding: 0 24px 12px; }
+#view-accounting-po .poa-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-top: 1px solid var(--poa-ink-8); }
+#view-accounting-po .poa-row:first-child { border-top: 0; }
+#view-accounting-po .poa-row-main { min-width: 0; }
+#view-accounting-po .poa-row-name { font-size: 14px; font-weight: 600; color: var(--color-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#view-accounting-po .poa-row-num { flex: none; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--color-ink); }
+#view-accounting-po .poa-row.is-top .poa-row-num { color: var(--color-accent-ink); }
+
+/* ---- ตาราง (หัวค้างบน) ---- */
+#view-accounting-po .poa-scroll { max-height: 520px; overflow: auto; margin-bottom: 12px; }
+#view-accounting-po .poa-scroll--tall { max-height: 640px; }
+#view-accounting-po .poa-scroll.hidden { display: none; }
+#view-accounting-po .poa-scroll:focus-visible { outline: 0; box-shadow: inset 0 0 0 1px var(--color-accent-ink); border-radius: 12px; }
+#view-accounting-po table.poa-table { width: 100%; min-width: 960px; border-collapse: collapse; text-align: left; white-space: nowrap; font-size: 14px; }
+#view-accounting-po table.poa-table thead { background: transparent; }
+#view-accounting-po table.poa-table thead th {
+    position: sticky; top: 0; z-index: 1; padding: 10px 12px; background: var(--color-canvas-elevated);
+    border-bottom: 0; box-shadow: inset 0 -1px 0 var(--poa-ink-8); font-size: 12px; font-weight: 500; color: var(--poa-ink-45);
+}
+#view-accounting-po table.poa-table tbody td { padding: 14px 12px; border-bottom: 0; border-top: 1px solid var(--poa-ink-8); color: var(--poa-ink-66); font-variant-numeric: tabular-nums; vertical-align: middle; }
+#view-accounting-po table.poa-table tbody tr:first-child td { border-top: 0; }
+#view-accounting-po table.poa-table :is(th, td):first-child { padding-left: 24px; }
+#view-accounting-po table.poa-table :is(th, td):last-child { padding-right: 24px; }
+#view-accounting-po table.poa-table .r { text-align: right; }
+#view-accounting-po table.poa-table tbody tr.poa-click { cursor: pointer; }
+#view-accounting-po table.poa-table tbody tr:hover td { background: var(--poa-ink-6); }
+#view-accounting-po table.poa-table tbody tr:hover { background: transparent; }
+#view-accounting-po .poa-due-note { margin-top: 4px; }
+#view-accounting-po .poa-pay { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+#view-accounting-po table.poa-table .poa-pay { flex-wrap: nowrap; white-space: nowrap; } /* ในตารางไม่ให้ป้ายกับปุ่มจ่ายเงินตกบรรทัด — จอแคบเลื่อนตารางซ้ายขวาแทน */
+#view-accounting-po :is(table.poa-table td.poa-empty, .poa-rows .poa-empty, .poa-cards .poa-empty) {
+    padding: 40px 24px; text-align: center; color: var(--poa-ink-45); white-space: normal; grid-column: 1 / -1; font-size: 14px;
+}
+
+/* ---- มุมมองการ์ดประวัติ ---- */
+#view-accounting-po .poa-cards:not(.hidden) { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; padding: 0 24px 24px; }
+#view-accounting-po .poa-pcard { display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: 20px; background: var(--poa-ink-6); cursor: pointer; transition: background .15s; min-width: 0; }
+#view-accounting-po .poa-pcard:hover { background: var(--poa-ink-8); }
+#view-accounting-po .poa-pcard-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#view-accounting-po .poa-pcard-sup { font-size: 14px; color: var(--poa-ink-66); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#view-accounting-po .poa-pcard-amt { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--color-ink); }
+#view-accounting-po .poa-pcard-pay { padding-top: 8px; border-top: 1px solid var(--poa-ink-8); }
+#view-accounting-po .poa-pcard-foot { display: flex; justify-content: flex-end; padding-top: 4px; }
+
+/* ---- จอเล็ก ---- */
+@media (max-width: 767px) {
+    #view-accounting-po .poa-title { display: none; }
+}
+@media (max-width: 640px) {
+    #view-accounting-po .poa-actions { width: 100%; }
+    #view-accounting-po :is(button.poa-pill, button.poa-primary) { flex: 1 1 auto; justify-content: center; }
+    #view-accounting-po .poa-f { flex: 1 1 140px; justify-content: space-between; }
+    #view-accounting-po .poa-f select { text-align: right; }
+    #view-accounting-po .poa-tools, #view-accounting-po .poa-search, #view-accounting-po .poa-search input { width: 100%; }
+    #view-accounting-po div.poa-seg--quick { width: 100%; }
+    #view-accounting-po .poa-card-head { padding: 16px 16px 12px; }
+    #view-accounting-po .poa-kpi { padding: 16px; }
+    #view-accounting-po .poa-kpi--hero .poa-kpi-num b { font-size: 44px; }
+    #view-accounting-po :is(.poa-rows, .poa-subbar) { padding-left: 16px; padding-right: 16px; }
+    #view-accounting-po table.poa-table :is(th, td):first-child { padding-left: 16px; }
+    #view-accounting-po table.poa-table :is(th, td):last-child { padding-right: 16px; }
+    #view-accounting-po .poa-cards:not(.hidden) { padding: 0 16px 16px; }
+}

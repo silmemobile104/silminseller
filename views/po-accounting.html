@@ -732,25 +732,21 @@
 </div>
 
 <div id="view-accounting-po">
-    <!-- Custom Header Area matching mockup -->
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-        <div class="flex items-center gap-4">
-            <i class="hidden md:block bi bi-cart-plus text-ink w-5 text-2xl text-center"></i>
-            <h3 class="hidden md:block text-2xl  text-ink">ระบบสั่งซื้อ (PO)</h3>
-        </div>
-        <div class="flex items-center gap-3">
-            <!-- ดูว่าตอนนี้สาขาไหนรอสินค้าอะไรอยู่ (คำขอเบิกที่ยังต้องสั่งซื้อ ทุกสาขา) -->
-            <button type="button" id="po-pending-all-btn"
-                class="px-4 py-2 cursor-pointer bg-field border border-line text-ink font-medium rounded-xl hover:border-primary transition-colors flex items-center gap-2 w-fit">
-                <i class="fa-solid fa-clipboard-list"></i>
-                <p>สาขาที่รอสินค้า</p>
-                <span id="po-pending-all-count" class="hidden min-w-[1.5rem] px-2 h-6 inline-flex items-center justify-center rounded-full bg-primary text-on-primary text-xs font-bold"></span>
+    <!-- ภาพรวมจัดซื้อ (เมนู ระบบสั่งซื้อ PO) — สไตล์ iOS + bento 30 ช่อง · คลาส .poa-* ใน style.css
+         หน้าย่อย: แดชบอร์ด / ประวัติการสั่งซื้อ (สลับใน js/page-po-accounting.js → showPoPage) -->
+    <div class="poa-head">
+        <h3 class="poa-title">ภาพรวมจัดซื้อ</h3>
+        <div class="poa-actions">
+            <!-- ดูว่าตอนนี้สาขาไหนรอสินค้าอะไรอยู่ (คำขอเบิกที่ยังต้องสั่งซื้อ) -->
+            <button type="button" id="po-pending-all-btn" class="poa-pill">
+                <i class="bi bi-inbox" aria-hidden="true"></i>
+                <span>สาขาที่รอสินค้า</span>
+                <span id="po-pending-all-count" class="hidden poa-badge"></span>
             </button>
-            <!-- Proxy button to trigger the hidden Create PO tab -->
-            <button type="button" onclick="document.getElementById('tab-btn-create-po').click()"
-                class="px-4 py-2 bg-primary relative cursor-pointer hover:bg-[#E2B93C] text-on-primary font-medium rounded-xl shadow-lg shadow-cyan-500/20 transition-all flex items-center gap-2 w-fit glow-button">
-                <i class="fa-solid fa-plus"></i>
-                <p>สร้างใบสั่งซื้อ</p>
+            <!-- ปุ่มตัวแทน: กดแท็บสร้างใบสั่งซื้อที่ซ่อนไว้ -->
+            <button type="button" onclick="document.getElementById('tab-btn-create-po').click()" class="poa-primary">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                <span>สร้างใบสั่งซื้อ</span>
             </button>
         </div>
     </div>
@@ -761,236 +757,118 @@
         <button type="button" id="tab-btn-po-history">ประวัติใบสั่งซื้อ</button>
     </div>
 
-    <!-- สลับ 2 หน้า: แดชบอร์ด / ประวัติการสั่งซื้อ — ใช้สูตรแท็บเดียวกับหน้าบัญชี
-         ปุ่มแดชบอร์ดซ่อนไว้ก่อน แสดงเมื่อมีสิทธิ์ view_po_dashboard (page-po-accounting.js → initPoPages) -->
-    <div id="po-page-tabs" class="flex flex-wrap items-center gap-2 mb-6">
-        <button id="po-page-tab-dashboard" type="button" aria-pressed="false"
-            class="hidden elev-field px-4 py-2.5 rounded-xl text-sm font-bold transition-colors flex items-center gap-2 cursor-pointer bg-field text-body-muted hover:ring-1 hover:ring-accent-ink hover:text-ink">
-            <i class="fa-solid fa-chart-pie"></i> แดชบอร์ด
+    <!-- สลับ 2 หน้า: แดชบอร์ด / ประวัติการสั่งซื้อ — ปุ่มแดชบอร์ดซ่อนไว้ก่อน แสดงเมื่อมีสิทธิ์ view_po_dashboard -->
+    <div id="po-page-tabs" class="poa-seg poa-seg--page" role="group" aria-label="สลับหน้า">
+        <button id="po-page-tab-dashboard" type="button" aria-pressed="false" class="hidden">
+            <i class="bi bi-graph-up" aria-hidden="true"></i> แดชบอร์ด
         </button>
-        <button id="po-page-tab-history" type="button" aria-pressed="true"
-            class="border border-transparent px-4 py-2.5 rounded-xl text-sm font-bold transition-colors flex items-center gap-2 cursor-pointer bg-primary text-on-primary ring-1 ring-accent-ink">
-            <i class="fa-regular fa-clipboard"></i> ประวัติการสั่งซื้อ
+        <button id="po-page-tab-history" type="button" aria-pressed="true">
+            <i class="bi bi-list-ul" aria-hidden="true"></i> ประวัติการสั่งซื้อ
         </button>
     </div>
 
     <!-- ============================ หน้า 1: แดชบอร์ดระบบสั่งซื้อ ============================ -->
-    <div id="po-page-dashboard" class="hidden space-y-6">
-        <!-- ตัวกรองแดชบอร์ด — กรองตามวันที่สร้างใบสั่งซื้อ สาขาปลายทาง และซัพพลายเออร์ -->
-        <div class="bg-panel/40 rounded-2xl shadow-lg backdrop-blur-sm p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-            <span class="text-body-muted font-bold text-xs uppercase tracking-wider px-1">ตัวกรองแดชบอร์ด</span>
-            <div class="flex flex-wrap items-center gap-2.5">
-                <label for="po-dash-range" class="sr-only">ช่วงเวลา</label>
-                <select id="po-dash-range"
-                    class="page-filter-control bg-panel/40 cursor-pointer text-sm rounded-[0.5rem] px-3 py-2 text-ink focus:outline-none focus:ring-1 focus:ring-accent-ink w-full sm:w-auto [&>option]:bg-panel">
-                    <option value="all">ช่วงเวลา: ทั้งหมด</option>
-                    <option value="month">ช่วงเวลา: เดือนนี้</option>
-                    <option value="30d">ช่วงเวลา: 30 วันล่าสุด</option>
-                    <option value="quarter">ช่วงเวลา: ไตรมาสนี้</option>
-                    <option value="year">ช่วงเวลา: ปีนี้</option>
-                    <option value="custom">ช่วงเวลา: กำหนดเอง</option>
+    <div id="po-page-dashboard" class="hidden poa-dash">
+        <!-- แคปซูลตัวกรอง — กรองตามวันที่สร้างใบสั่งซื้อ สาขาปลายทาง และซัพพลายเออร์ -->
+        <div class="poa-filters" role="group" aria-label="ตัวกรองแดชบอร์ด">
+            <div class="poa-f">
+                <label for="po-dash-range">ช่วงเวลา</label>
+                <select id="po-dash-range">
+                    <option value="all">ทั้งหมด</option>
+                    <option value="month">เดือนนี้</option>
+                    <option value="30d">30 วันล่าสุด</option>
+                    <option value="quarter">ไตรมาสนี้</option>
+                    <option value="year">ปีนี้</option>
+                    <option value="custom">กำหนดเอง</option>
                 </select>
-                <div class="flex items-center gap-1.5">
-                    <label for="po-dash-start" class="sr-only">วันที่เริ่มต้น</label>
-                    <input type="date" id="po-dash-start"
-                        class="page-filter-control elev-chip bg-transparent rounded-[10px] text-sm px-3 py-2 text-ink focus:outline-none focus:ring-1 focus:ring-accent-ink [color-scheme:dark]">
-                    <i class="fa-solid fa-arrow-right-long text-ink/40 text-xs" aria-hidden="true"></i>
-                    <label for="po-dash-end" class="sr-only">วันที่สิ้นสุด</label>
-                    <input type="date" id="po-dash-end"
-                        class="page-filter-control elev-chip bg-transparent rounded-[10px] text-sm px-3 py-2 text-ink focus:outline-none focus:ring-1 focus:ring-accent-ink [color-scheme:dark]">
-                </div>
-                <label for="po-dash-branch" class="sr-only">สาขาปลายทาง</label>
-                <select id="po-dash-branch"
-                    class="page-filter-control bg-panel/40 cursor-pointer text-sm rounded-[0.5rem] px-3 py-2 text-ink focus:outline-none focus:ring-1 focus:ring-accent-ink w-full sm:w-auto [&>option]:bg-panel">
-                    <option value="">ทุกสาขา</option>
-                </select>
-                <label for="po-dash-supplier" class="sr-only">ซัพพลายเออร์</label>
-                <select id="po-dash-supplier"
-                    class="page-filter-control bg-panel/40 cursor-pointer text-sm rounded-[0.5rem] px-3 py-2 text-ink focus:outline-none focus:ring-1 focus:ring-accent-ink w-full sm:w-auto [&>option]:bg-panel">
-                    <option value="">ทุกซัพพลายเออร์</option>
-                </select>
-                <button id="po-dash-reset" type="button"
-                    class="page-filter-control px-3 py-2 bg-panel/40 cursor-pointer text-ink flex items-center justify-center gap-1.5 rounded-[0.5rem] text-sm hover:bg-skeleton transition-colors">
-                    <i class="fa-solid fa-xmark"></i> ล้างตัวกรอง
-                </button>
-                <button id="po-dash-refresh" type="button"
-                    class="page-filter-control px-3 py-2 bg-panel/40 cursor-pointer text-ink flex items-center justify-center gap-1.5 rounded-[0.5rem] text-sm hover:bg-skeleton transition-colors">
-                    <i class="fa-solid fa-rotate"></i> รีเฟรช
-                </button>
             </div>
+            <div class="poa-f">
+                <label for="po-dash-start">ตั้งแต่</label>
+                <input type="date" id="po-dash-start">
+            </div>
+            <div class="poa-f">
+                <label for="po-dash-end">ถึง</label>
+                <input type="date" id="po-dash-end">
+            </div>
+            <div class="poa-f">
+                <label for="po-dash-branch">สาขา</label>
+                <select id="po-dash-branch"><option value="">ทุกสาขา</option></select>
+            </div>
+            <div class="poa-f">
+                <label for="po-dash-supplier">ซัพพลายเออร์</label>
+                <select id="po-dash-supplier"><option value="">ทุกซัพพลายเออร์</option></select>
+            </div>
+            <button id="po-dash-reset" type="button" class="poa-pill">ล้างตัวกรอง</button>
+            <button id="po-dash-refresh" type="button" class="poa-round" aria-label="รีเฟรช" title="รีเฟรช">
+                <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+            </button>
         </div>
 
-        <!-- แถว 1: หนี้ที่ต้องจ่าย — สิ่งที่การเงินต้องเห็นก่อน -->
-        <div class="space-y-3">
-            <span class="text-body-muted font-bold text-xs uppercase tracking-wider block px-1">ยอดค้างชำระซัพพลายเออร์</span>
-            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                <div class="bg-panel/40 rounded-2xl shadow-lg backdrop-blur-sm p-5 flex items-start gap-4">
-                    <div class="w-11 h-11 rounded-full flex items-center justify-center shrink-0"
-                        style="color:#FFE169;background-color:#FFE1691F;">
-                        <i class="fa-solid fa-hourglass-half text-lg"></i>
-                    </div>
-                    <div class="min-w-0 flex-1">
-                        <p class="text-xs text-ink/70 truncate">ใบสั่งซื้อที่ค้างชำระ</p>
-                        <p id="po-kpi-unpaid-count" class="text-2xl font-semibold text-ink font-mono mt-0.5 truncate">-</p>
-                        <p id="po-kpi-unpaid-count-sub" class="text-xs text-ink/50 mt-1">ยังไม่ชำระ / ชำระบางส่วน</p>
-                    </div>
-                </div>
-                <div class="bg-panel/40 rounded-2xl shadow-lg backdrop-blur-sm p-5 flex items-start gap-4">
-                    <div class="w-11 h-11 rounded-full flex items-center justify-center shrink-0"
-                        style="color:#FB923C;background-color:#FB923C1F;">
-                        <i class="fa-solid fa-file-invoice-dollar text-lg"></i>
-                    </div>
-                    <div class="min-w-0 flex-1">
-                        <p class="text-xs text-ink/70 truncate">ยอดค้างชำระทั้งหมด</p>
-                        <p id="po-kpi-unpaid-amount" class="text-2xl font-semibold text-ink font-mono mt-0.5 truncate">-</p>
-                        <p id="po-kpi-unpaid-amount-sub" class="text-xs text-ink/50 mt-1">หักยอดชำระแล้วและส่วนลด</p>
-                    </div>
-                </div>
-                <div class="bg-panel/40 rounded-2xl shadow-lg backdrop-blur-sm p-5 flex items-start gap-4">
-                    <div class="w-11 h-11 rounded-full flex items-center justify-center shrink-0"
-                        style="color:#FE0000;background-color:#FE00001F;">
-                        <i class="fa-solid fa-triangle-exclamation text-lg"></i>
-                    </div>
-                    <div class="min-w-0 flex-1">
-                        <p class="text-xs text-ink/70 truncate">เลยกำหนดชำระ</p>
-                        <p id="po-kpi-overdue-amount" class="text-2xl font-semibold text-ink font-mono mt-0.5 truncate">-</p>
-                        <p id="po-kpi-overdue-sub" class="text-xs text-ink/50 mt-1">-</p>
-                    </div>
-                </div>
-                <div class="bg-panel/40 rounded-2xl shadow-lg backdrop-blur-sm p-5 flex items-start gap-4">
-                    <div class="w-11 h-11 rounded-full flex items-center justify-center shrink-0"
-                        style="color:#22D3EE;background-color:#22D3EE1F;">
-                        <i class="fa-solid fa-calendar-day text-lg"></i>
-                    </div>
-                    <div class="min-w-0 flex-1">
-                        <p class="text-xs text-ink/70 truncate">ครบกำหนดภายใน 7 วัน</p>
-                        <p id="po-kpi-due7-amount" class="text-2xl font-semibold text-ink font-mono mt-0.5 truncate">-</p>
-                        <p id="po-kpi-due7-sub" class="text-xs text-ink/50 mt-1">-</p>
-                    </div>
-                </div>
+        <div class="poa-grid">
+            <!-- ชั้น 1: หนี้ที่ต้องจ่าย (12 / 9 / 9) -->
+            <div class="poa-card poa-kpi poa-kpi--hero">
+                <div class="poa-kpi-top"><span>ยอดค้างจ่าย</span><span class="poa-ico"><i class="bi bi-wallet2" aria-hidden="true"></i></span></div>
+                <div class="poa-kpi-num"><b id="po-kpi-unpaid-amount">-</b></div>
+                <div class="poa-kpi-sub"><span id="po-kpi-unpaid-count">-</span> · <span id="po-kpi-unpaid-count-sub" class="poa-dim">-</span></div>
             </div>
-        </div>
+            <div class="poa-card poa-kpi">
+                <div class="poa-kpi-top"><span>เลยกำหนด</span><span class="poa-ico"><i class="bi bi-exclamation-circle" aria-hidden="true"></i></span></div>
+                <div class="poa-kpi-num"><b id="po-kpi-overdue-amount">-</b></div>
+                <div class="poa-kpi-sub" id="po-kpi-overdue-sub">-</div>
+            </div>
+            <div class="poa-card poa-kpi">
+                <div class="poa-kpi-top"><span>ครบใน 7 วัน</span><span class="poa-ico"><i class="bi bi-clock" aria-hidden="true"></i></span></div>
+                <div class="poa-kpi-num"><b id="po-kpi-due7-amount">-</b></div>
+                <div class="poa-kpi-sub" id="po-kpi-due7-sub">-</div>
+            </div>
 
-        <!-- แถว 2: ภาพรวมการสั่งซื้อในช่วงที่เลือก -->
-        <!-- 3 คอลัมน์ 2 แถว: แถวบน = ทั้งหมด (จำนวน · มูลค่า · รอรับของ) / แถวล่าง = ที่ชำระแล้ว (จำนวน · ยอดเงิน · ส่วนลด) -->
-        <div class="space-y-3">
-            <span class="text-body-muted font-bold text-xs uppercase tracking-wider block px-1">ภาพรวมการสั่งซื้อตามตัวกรอง</span>
-            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-                <div class="bg-panel/40 rounded-2xl shadow-lg backdrop-blur-sm p-5 flex items-start gap-4">
-                    <div class="w-11 h-11 rounded-full flex items-center justify-center shrink-0"
-                        style="color:#A78BFA;background-color:#A78BFA1F;">
-                        <i class="fa-regular fa-clipboard text-lg"></i>
-                    </div>
-                    <div class="min-w-0 flex-1">
-                        <p class="text-xs text-ink/70 truncate">ใบสั่งซื้อทั้งหมด</p>
-                        <p id="po-kpi-total-count" class="text-2xl font-semibold text-ink font-mono mt-0.5 truncate">-</p>
-                        <p id="po-kpi-total-count-sub" class="text-xs text-ink/50 mt-1">-</p>
-                    </div>
-                </div>
-                <div class="bg-panel/40 rounded-2xl shadow-lg backdrop-blur-sm p-5 flex items-start gap-4">
-                    <div class="w-11 h-11 rounded-full flex items-center justify-center shrink-0"
-                        style="color:#FFE169;background-color:#FFE1691F;">
-                        <i class="fa-solid fa-file-invoice text-lg"></i>
-                    </div>
-                    <div class="min-w-0 flex-1">
-                        <p class="text-xs text-ink/70 truncate">มูลค่าสั่งซื้อรวม</p>
-                        <p id="po-kpi-total-amount" class="text-2xl font-semibold text-ink font-mono mt-0.5 truncate">-</p>
-                        <p id="po-kpi-total-sub" class="text-xs text-ink/50 mt-1">-</p>
-                    </div>
-                </div>
-                <div class="bg-panel/40 rounded-2xl shadow-lg backdrop-blur-sm p-5 flex items-start gap-4">
-                    <div class="w-11 h-11 rounded-full flex items-center justify-center shrink-0"
-                        style="color:#38BDF8;background-color:#38BDF81F;">
-                        <i class="fa-solid fa-truck-ramp-box text-lg"></i>
-                    </div>
-                    <div class="min-w-0 flex-1">
-                        <p class="text-xs text-ink/70 truncate">รอรับสินค้าเข้าสต็อก</p>
-                        <p id="po-kpi-pending-count" class="text-2xl font-semibold text-ink font-mono mt-0.5 truncate">-</p>
-                        <p id="po-kpi-pending-sub" class="text-xs text-ink/50 mt-1">-</p>
-                    </div>
-                </div>
-                <div class="bg-panel/40 rounded-2xl shadow-lg backdrop-blur-sm p-5 flex items-start gap-4">
-                    <div class="w-11 h-11 rounded-full flex items-center justify-center shrink-0"
-                        style="color:#20D500;background-color:#20D5001F;">
-                        <i class="fa-solid fa-circle-check text-lg"></i>
-                    </div>
-                    <div class="min-w-0 flex-1">
-                        <p class="text-xs text-ink/70 truncate">ใบสั่งซื้อที่ชำระแล้ว</p>
-                        <p id="po-kpi-paid-count" class="text-2xl font-semibold text-ink font-mono mt-0.5 truncate">-</p>
-                        <p id="po-kpi-paid-count-sub" class="text-xs text-ink/50 mt-1">-</p>
-                    </div>
-                </div>
-                <div class="bg-panel/40 rounded-2xl shadow-lg backdrop-blur-sm p-5 flex items-start gap-4">
-                    <div class="w-11 h-11 rounded-full flex items-center justify-center shrink-0"
-                        style="color:#20D500;background-color:#20D5001F;">
-                        <i class="fa-solid fa-money-bill-wave text-lg"></i>
-                    </div>
-                    <div class="min-w-0 flex-1">
-                        <p class="text-xs text-ink/70 truncate">ยอดชำระแล้ว</p>
-                        <p id="po-kpi-paid-amount" class="text-2xl font-semibold text-ink font-mono mt-0.5 truncate">-</p>
-                        <p id="po-kpi-paid-sub" class="text-xs text-ink/50 mt-1">-</p>
-                    </div>
-                </div>
-                <div class="bg-panel/40 rounded-2xl shadow-lg backdrop-blur-sm p-5 flex items-start gap-4">
-                    <div class="w-11 h-11 rounded-full flex items-center justify-center shrink-0"
-                        style="color:#F472B6;background-color:#F472B61F;">
-                        <i class="fa-solid fa-tag text-lg"></i>
-                    </div>
-                    <div class="min-w-0 flex-1">
-                        <p class="text-xs text-ink/70 truncate">ส่วนลดที่ได้รับ</p>
-                        <p id="po-kpi-discount-amount" class="text-2xl font-semibold text-ink font-mono mt-0.5 truncate">-</p>
-                        <p class="text-xs text-ink/50 mt-1">ส่วนลดจากซัพพลายเออร์สะสม</p>
-                    </div>
-                </div>
+            <!-- ชั้น 2: ภาพรวมการสั่งซื้อตามตัวกรอง (10 / 10 / 10) -->
+            <div class="poa-card poa-kpi poa-kpi--third">
+                <div class="poa-kpi-top"><span>มูลค่าสั่งซื้อ</span><span class="poa-ico"><i class="bi bi-receipt" aria-hidden="true"></i></span></div>
+                <div class="poa-kpi-num"><b id="po-kpi-total-amount">-</b></div>
+                <div class="poa-kpi-sub"><span id="po-kpi-total-count">-</span> · <span id="po-kpi-total-sub" class="poa-dim">-</span></div>
             </div>
-        </div>
+            <div class="poa-card poa-kpi poa-kpi--third">
+                <div class="poa-kpi-top"><span>จ่ายแล้ว</span><span class="poa-ico"><i class="bi bi-cash-stack" aria-hidden="true"></i></span></div>
+                <div class="poa-kpi-num"><b id="po-kpi-paid-amount">-</b></div>
+                <div class="poa-kpi-sub"><span id="po-kpi-paid-count">-</span> · <span class="poa-dim">ส่วนลด</span> <span id="po-kpi-discount-amount">-</span></div>
+            </div>
+            <div class="poa-card poa-kpi poa-kpi--third">
+                <div class="poa-kpi-top"><span>รอรับของ</span><span class="poa-ico"><i class="bi bi-box-seam" aria-hidden="true"></i></span></div>
+                <div class="poa-kpi-num"><b id="po-kpi-pending-count">-</b><small>ใบ</small></div>
+                <div class="poa-kpi-sub" id="po-kpi-pending-sub">-</div>
+            </div>
 
-        <!-- แถว 3: อายุหนี้ + ค้างชำระตามซัพพลายเออร์ -->
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div class="bg-panel/40 rounded-2xl shadow-lg overflow-hidden backdrop-blur-sm">
-                <div class="p-6 pb-0">
-                    <h3 class="text-lg text-ink flex items-center gap-2">
-                        <i class="fa-regular fa-clock text-accent-ink"></i> อายุหนี้ค้างชำระ
-                    </h3>
-                    <p class="text-xs text-ink/50 mt-1">แยกยอดค้างชำระตามจำนวนวันที่เลยกำหนดจ่าย</p>
-                </div>
-                <div id="po-dash-aging" class="p-6 space-y-4"></div>
+            <!-- อายุหนี้ + ค้างจ่ายตามซัพพลายเออร์ (15 / 15) -->
+            <div class="poa-card poa-half">
+                <div class="poa-card-head"><h4>อายุหนี้</h4></div>
+                <div id="po-dash-aging" class="poa-rows"></div>
             </div>
-            <div class="bg-panel/40 rounded-2xl shadow-lg overflow-hidden backdrop-blur-sm">
-                <div class="p-6 pb-0">
-                    <h3 class="text-lg text-ink flex items-center gap-2">
-                        <i class="fa-solid fa-building-user text-accent-ink"></i> ค้างชำระตามซัพพลายเออร์
-                    </h3>
-                    <p class="text-xs text-ink/50 mt-1">5 อันดับที่ค้างชำระสูงสุด</p>
-                </div>
-                <div id="po-dash-suppliers" class="p-6 space-y-4"></div>
+            <div class="poa-card poa-half">
+                <div class="poa-card-head"><h4>ค้างจ่ายตามซัพพลายเออร์</h4></div>
+                <div id="po-dash-suppliers" class="poa-rows"></div>
             </div>
-        </div>
 
-        <!-- แถว 4: รายการที่ต้องจ่ายเร็วๆ นี้ -->
-        <div class="bg-panel/40 rounded-2xl shadow-lg overflow-hidden backdrop-blur-sm">
-            <div class="p-6 pb-0 flex flex-wrap items-center justify-between gap-3">
-                <h3 class="text-lg text-ink flex items-center gap-2">
-                    <i class="fa-solid fa-list-check text-accent-ink"></i> ใบสั่งซื้อที่ต้องจ่าย
-                </h3>
-                <span class="text-xs text-ink/50">เรียงตามกำหนดจ่าย — เลยกำหนดขึ้นก่อน</span>
-            </div>
-            <div class="overflow-x-auto mt-4" tabindex="0">
-                <table class="w-full text-left text-sm whitespace-nowrap border-collapse">
-                    <thead class="bg-panel/40 text-ink">
-                        <tr>
-                            <th class="px-6 py-4 font-semibold text-[15px]">กำหนดจ่าย</th>
-                            <th class="px-6 py-4 font-semibold text-[15px]">เลขที่ PO</th>
-                            <th class="px-6 py-4 font-semibold text-[15px]">Supplier</th>
-                            <th class="px-6 py-4 font-semibold text-[15px] text-center">สถานะนำเข้าสต็อก</th>
-                            <th class="px-6 py-4 font-semibold text-[15px] text-right">ยอดรวม</th>
-                            <th class="px-6 py-4 font-semibold text-[15px] text-right">ส่วนลด</th>
-                            <th class="px-6 py-4 font-semibold text-[15px] text-right">ค้างชำระ</th>
-                            <th class="px-6 py-4 font-semibold text-[15px] text-right">จัดการ</th>
-                        </tr>
-                    </thead>
-                    <tbody id="po-dash-due-body" class="divide-y divide-divider"></tbody>
-                </table>
+            <!-- ชั้น 3: ใบที่ต้องจ่าย (เต็มแถว) — กดทั้งแถวเพื่อดูรายละเอียด -->
+            <div class="poa-card poa-full">
+                <div class="poa-card-head"><h4>ใบที่ต้องจ่าย</h4></div>
+                <div class="poa-scroll" tabindex="0" role="region" aria-label="ตารางใบสั่งซื้อที่ต้องจ่าย">
+                    <table class="poa-table">
+                        <thead>
+                            <tr>
+                                <th>กำหนดจ่าย</th>
+                                <th>เลขที่ PO</th>
+                                <th>ซัพพลายเออร์</th>
+                                <th>สถานะ</th>
+                                <th class="r">ยอดรวม</th>
+                                <th class="r">ส่วนลด</th>
+                                <th class="r">ค้างจ่าย</th>
+                                <th class="r">จัดการ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="po-dash-due-body"></tbody>
+                    </table>
+                </div>
             </div>
         </div>
     </div>
@@ -1213,116 +1091,73 @@
          ห่อด้วย #po-page-history เพราะ #tab-content-po-history ถูกบังคับ display:block !important (สไตล์ด้านบน)
          ส่วนโมดัลสร้างใบสั่งซื้อต้องอยู่นอกตัวห่อนี้ ไม่งั้นกดสร้างจากหน้าแดชบอร์ดแล้วโมดัลจะไม่โผล่ -->
     <div id="po-page-history">
-    <!-- TAB CONTENT 2: PO History & Printing -->
-    <div id="tab-content-po-history" class="space-y-6 animate-fade-in">
-
-        <!-- Main Card matching mockup -->
-        <div class="bg-panel/40 rounded-2xl shadow-lg overflow-hidden backdrop-blur-sm">
-            <!-- Filters Header -->
-            <div class="p-6 pb-0 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-                <h3 class="text-lg text-ink flex items-center gap-2">
-                    <i class="fa-regular fa-clipboard"></i>
-                    ประวัติการสั่งซื้อ
-                </h3>
-
-                <div class="flex flex-wrap items-center gap-2.5 relative w-full lg:w-auto">
-                    <!-- Search -->
-                    <div
-                        class="relative group w-full sm:w-64 cursor-pointer shadow-lg rounded-[0.5rem] overflow-hidden backdrop-blur-sm">
-                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                            <i
-                                class="fa-solid fa-search text-ink group-focus-within:text-accent-ink transition-colors"></i>
-                        </div>
-                        <input type="text" id="search-po-history" placeholder="ค้นหา..."
-                            class="bg-transparent text-sm pl-10 pr-4 py-2 w-full text-ink focus:outline-none focus:ring-2 focus:ring-accent-ink focus:ring-1 focus:ring-accent-ink transition-all placeholder-body-muted">
+    <div id="tab-content-po-history" class="animate-fade-in">
+        <div class="poa-card poa-hist">
+            <div class="poa-card-head">
+                <div class="poa-card-title">
+                    <h4>ประวัติการสั่งซื้อ</h4>
+                    <span class="poa-count"><span id="po-history-total-count">0</span> ใบ</span>
+                </div>
+                <div class="poa-tools">
+                    <div class="poa-search">
+                        <i class="bi bi-search" aria-hidden="true"></i>
+                        <label for="search-po-history" class="sr-only">ค้นหาใบสั่งซื้อ</label>
+                        <input type="text" id="search-po-history" placeholder="ค้นหาเลขที่ PO หรือซัพพลายเออร์" autocomplete="off">
                     </div>
-                    <!-- Status Filter -->
-                    <select id="filter-po-status"
-                        class="page-filter-control bg-panel/40 rounded-2xl shadow-lg cursor-pointer text-sm rounded-[0.5rem] px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-accent-ink focus:ring-1 focus:ring-accent-ink w-full sm:w-auto [&>option]:bg-panel [&>option:hover]:bg-primary [&>option:hover]:text-on-primary [&>option:checked]:bg-primary [&>option:checked]:text-on-primary">
-                        <option value="">สถานะ: ทั้งหมด</option>
-                        <option value="รอจัดส่ง">สถานะ: รอจัดส่ง</option>
-                        <option value="ของถึงสาขาแล้ว">สถานะ: ของถึงสาขาแล้ว</option>
-                        <option value="กำลังตรวจรับ">สถานะ: กำลังตรวจรับ</option>
-                        <option value="นำเข้าสำเร็จ">สถานะ: นำเข้าสำเร็จ</option>
-                        <option value="ยกเลิก">สถานะ: ยกเลิก</option>
-                    </select>
-                    <!-- Branch Filter -->
-                    <select id="filter-po-branch"
-                        class="page-filter-control bg-panel/40 rounded-2xl shadow-lg cursor-pointer text-sm rounded-[0.5rem] px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-accent-ink focus:ring-1 focus:ring-accent-ink w-full sm:w-auto [&>option]:bg-panel [&>option:hover]:bg-primary [&>option:hover]:text-on-primary [&>option:checked]:bg-primary [&>option:checked]:text-on-primary">
-                        <option value="">เลือกสาขา</option>
-                    </select>
-                    <!-- Supplier Filter -->
-                    <select id="filter-po-supplier"
-                        class="page-filter-control bg-panel/40 rounded-2xl shadow-lg cursor-pointer text-sm rounded-[0.5rem] px-3 py-2 text-ink focus:outline-none focus:ring-2 focus:ring-accent-ink focus:ring-1 focus:ring-accent-ink w-full sm:w-auto [&>option]:bg-panel [&>option:hover]:bg-primary [&>option:hover]:text-on-primary [&>option:checked]:bg-primary [&>option:checked]:text-on-primary">
-                        <option value="">ซัพพลายเออร์</option>
-                    </select>
-                    <!-- Hidden refresh button to keep JS working -->
+                    <div class="poa-f">
+                        <label for="filter-po-status">สถานะ</label>
+                        <select id="filter-po-status">
+                            <option value="">ทั้งหมด</option>
+                            <option value="รอจัดส่ง">รอจัดส่ง</option>
+                            <option value="ของถึงสาขาแล้ว">ของถึงสาขาแล้ว</option>
+                            <option value="กำลังตรวจรับ">กำลังตรวจรับ</option>
+                            <option value="นำเข้าสำเร็จ">นำเข้าสำเร็จ</option>
+                            <option value="ยกเลิก">ยกเลิก</option>
+                        </select>
+                    </div>
+                    <div class="poa-f">
+                        <label for="filter-po-branch">สาขา</label>
+                        <select id="filter-po-branch"><option value="">ทั้งหมด</option></select>
+                    </div>
+                    <div class="poa-f">
+                        <label for="filter-po-supplier">ซัพพลายเออร์</label>
+                        <select id="filter-po-supplier"><option value="">ทั้งหมด</option></select>
+                    </div>
+                    <!-- ปุ่มรีเฟรชซ่อนไว้ให้ JS เดิมใช้ -->
                     <button type="button" id="btn-refresh-po-history" class="hidden"></button>
+                    <div class="poa-seg" role="group" aria-label="สลับมุมมอง">
+                        <button type="button" id="po-history-view-list" aria-label="มุมมองรายการ" aria-pressed="true"><i class="bi bi-list-ul" aria-hidden="true"></i></button>
+                        <button type="button" id="po-history-view-card" aria-label="มุมมองการ์ด" aria-pressed="false"><i class="bi bi-grid" aria-hidden="true"></i></button>
+                    </div>
                 </div>
             </div>
 
             <!-- ปุ่มลัดกรองสถานะ + ตัวเลข (เขียนจาก renderPoQuickTabs ใน js/page-po-accounting.js) -->
-            <div id="po-quick-tabs" class="px-6 pt-4 flex flex-wrap gap-2"></div>
-
-            <!-- Active filters chip and count + สลับมุมมอง -->
-            <div class="px-6 py-4">
-                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                    <div class="flex flex-wrap gap-2" id="po-active-filters-container">
-                        <div
-                            class="elev-card inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-panel/40 text-sm text-ink font-medium">
-                            <i class="fa-solid fa-magnifying-glass text-[10px]"></i>
-                            <span id="po-active-filter-text">สถานะ:ทั้งหมด</span>
-                            <button type="button" class="ml-1 hover:text-accent-ink transition-colors"
-                                onclick="document.getElementById('filter-po-status').value=''; document.getElementById('search-po-history').value=''; document.getElementById('filter-po-branch').value=''; document.getElementById('filter-po-supplier').value=''; document.getElementById('search-po-history').dispatchEvent(new Event('input'));">
-                                <i class="fa-solid fa-xmark text-[10px]"></i>
-                            </button>
-                        </div>
-                    </div>
-                    <div class="flex items-center gap-3">
-                        <div class="text-xs text-ink font-medium">
-                            ใบสั่งซื้อ <span id="po-history-total-count">0</span> ใบ
-                        </div>
-                        <div class="flex items-center gap-1 shrink-0">
-                            <button type="button" id="po-history-view-list" aria-label="มุมมองรายการ"
-                                aria-pressed="true"
-                                class="w-9 h-9 rounded-md flex items-center justify-center transition-colors bg-primary text-on-primary">
-                                <i class="fa-solid fa-list text-sm"></i>
-                            </button>
-                            <button type="button" id="po-history-view-card" aria-label="มุมมองการ์ด"
-                                aria-pressed="false"
-                                class="w-9 h-9 rounded-md flex items-center justify-center transition-colors bg-surface-chip text-body-muted hover:text-ink">
-                                <i class="fa-solid fa-table-cells-large text-sm"></i>
-                            </button>
-                        </div>
-                    </div>
-                </div>
+            <div class="poa-subbar">
+                <div id="po-quick-tabs" class="poa-seg poa-seg--quick" role="group" aria-label="กรองด่วน"></div>
             </div>
 
-            <!-- PO History Table -->
-            <div id="po-history-view-list-wrap" class="overflow-x-auto">
-                <table class="w-full text-left text-sm whitespace-nowrap border-collapse">
-                    <thead class="bg-panel/40 text-ink">
+            <!-- ตารางประวัติ — กดทั้งแถวเพื่อดูรายละเอียด -->
+            <div id="po-history-view-list-wrap" class="poa-scroll poa-scroll--tall" tabindex="0" role="region" aria-label="ตารางประวัติการสั่งซื้อ">
+                <table class="poa-table">
+                    <thead>
                         <tr>
-                            <th class="px-6 py-4 font-semibold text-[15px]">วันที่สร้าง</th>
-                            <th class="px-6 py-4 font-semibold text-[15px]">เลขที่ PO</th>
-                            <th class="px-6 py-4 font-semibold text-[15px]">Supplier</th>
-                            <th class="px-6 py-4 font-semibold text-[15px]">สาขาปลายทาง</th>
-                            <th class="px-6 py-4 font-semibold text-[15px] text-right">ยอดรวม</th>
-                            <th class="px-6 py-4 font-semibold text-[15px] text-center">สถานะนำเข้าสต็อก</th>
+                            <th>วันที่สร้าง</th>
+                            <th>เลขที่ PO</th>
+                            <th>ซัพพลายเออร์</th>
+                            <th>สาขาปลายทาง</th>
+                            <th class="r">ยอดรวม</th>
+                            <th>สถานะนำเข้าสต็อก</th>
                             <!-- ซ่อนเมื่อไม่มีสิทธิ์ pay_po (page-po-accounting.js → syncPoHistoryPaymentHeader) -->
-                            <th id="th-po-history-payment" class="hidden px-6 py-4 font-semibold text-[15px] text-center">การชำระเงิน</th>
-                            <th class="px-6 py-4 font-semibold text-[15px] text-right">จัดการ</th>
+                            <th id="th-po-history-payment" class="hidden">การชำระเงิน</th>
+                            <th class="r">จัดการ</th>
                         </tr>
                     </thead>
-                    <tbody id="table-body-po-history" class="divide-y divide-divider">
-                        <!-- Dynamic rows will be rendered here by JS -->
-                    </tbody>
+                    <tbody id="table-body-po-history"></tbody>
                 </table>
             </div>
-            <!-- มุมมองการ์ด (ทางเลือก — ซ่อนไว้ก่อน สลับผ่านปุ่มด้านบน) -->
-            <div id="po-history-view-cards" class="hidden grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 p-6">
-                <!-- การ์ดถูกสร้างจาก js/page-po-accounting.js -->
-            </div>
+            <!-- มุมมองการ์ด (สลับผ่านปุ่มด้านบน) -->
+            <div id="po-history-view-cards" class="hidden poa-cards"></div>
         </div>
     </div>
     </div><!-- /#po-page-history -->
