@@ -52,7 +52,7 @@
          ที่เหลือปล่อยให้โหลดตามที่ CSS สั่ง เพื่อไม่ให้แย่ง bandwidth ตอนเปิดหน้าแรก -->
     <link rel="preload" as="font" type="font/woff2" crossorigin href="vendor/fonts/sarabun-thai-400.woff2">
     <link rel="preload" as="font" type="font/woff2" crossorigin href="vendor/fonts/sarabun-thai-700.woff2">
-    <link rel="stylesheet" href="style.css?v=115">
+    <link rel="stylesheet" href="style.css?v=125">
 
 </head>
 
@@ -115,11 +115,9 @@
 
             <!-- Navigation -->
             <nav class="flex-1 overflow-y-auto py-4 px-3 space-y-1">
-                <div
-                    class="sidebar-text nav-section-header pt-0 pb-2 px-3 text-md font-semibold text-ink uppercase tracking-wider">
-                    ภาพรวม
-                </div>
-
+                <!-- เมนูหลักแบ่งเป็นกลุ่ม dropdown: ขาย / สต็อก / ซื้อ / บัญชี / อื่นๆ
+                     (ปุ่มหัวกลุ่ม data-nav-group-toggle + กล่อง .nav-submenu — ดู setNavGroupOpen / applyPermissions ใน script.js)
+                     เพิ่มเมนูใหม่โดยใส่ <a class="nav-menu-item ..."> ลงในกล่องของกลุ่มที่เกี่ยวข้อง -->
                 <a href="#" id="nav-dashboard" data-tooltip="แดชบอร์ด"
                     class="flex items-center px-3 py-3 rounded-xl text-body-muted hover:bg-field/50 hover:text-ink transition-all group nav-menu-item">
                     <i class="bi bi-bar-chart text-body-muted w-5 text-center text-xl"></i>
@@ -127,6 +125,17 @@
 
                 </a>
 
+                <!-- กลุ่ม: ขาย -->
+                <button type="button" id="nav-group-sales" data-tooltip="ขาย"
+                    data-nav-group-toggle="nav-group-sales-submenu"
+                    aria-expanded="false" aria-controls="nav-group-sales-submenu"
+                    class="w-full flex items-center px-3 py-3 rounded-xl text-body-muted hover:bg-field/50 hover:text-ink transition-all group nav-menu-item nav-group-toggle nav-group-top">
+                    <i class="bi bi-cash-stack text-body-muted w-5 text-center text-xl"></i>
+                    <span class="sidebar-text ml-3 font-medium">ขาย</span>
+                    <i class="fa-solid fa-chevron-down sidebar-text nav-group-chevron ml-auto text-xs" aria-hidden="true"></i>
+                </button>
+
+                <div id="nav-group-sales-submenu" class="nav-submenu" hidden>
                 <a href="#" id="nav-daily-summary" data-tooltip="สรุปยอดขายรายวัน"
                     class="flex items-center px-3 py-3 rounded-xl text-body-muted hover:bg-field/50 hover:text-ink transition-all group nav-menu-item"
                     style="display: none;">
@@ -135,11 +144,6 @@
                     <span class="sidebar-text ml-3 font-medium">สรุปยอดขายรายวัน</span>
 
                 </a>
-
-                <div
-                    class="sidebar-text nav-section-header pt-4 pb-2 px-3 text-md font-semibold text-ink uppercase tracking-wider">
-                    การขายและลูกค้า
-                </div>
 
                 <a href="#" id="nav-transactions" data-tooltip="รายการขาย"
                     class="flex items-center px-3 py-3 rounded-xl text-body-muted hover:bg-field/50 hover:text-ink transition-all group nav-menu-item">
@@ -162,7 +166,7 @@
 
                 <a href="#" id="nav-sales-history" data-tooltip="ประวัติการขาย"
                     class="flex items-center px-3 py-3 rounded-xl text-body-muted hover:bg-field/50 hover:text-ink transition-all group nav-menu-item">
-                    <i class="bi bi-clock text-body-muted w-5 text-center text-xl"></i>
+                    <i class="bi bi-receipt text-body-muted w-5 text-center text-xl"></i>
                     <span class="sidebar-text ml-3 font-medium">ประวัติการขาย</span>
 
                 </a>
@@ -178,11 +182,19 @@
                     <i class="bi bi-shield-check text-body-muted w-5 text-center text-xl"></i>
                     <span class="sidebar-text ml-3 font-medium">เช็คประกัน</span>
                 </a>
-
-                <div
-                    class="sidebar-text nav-section-header pt-4 pb-2 px-3 text-md font-semibold text-ink uppercase tracking-wider">
-                    สต็อกและคลังสินค้า
                 </div>
+
+                <!-- กลุ่ม: สต็อก -->
+                <button type="button" id="nav-group-stock" data-tooltip="สต็อก"
+                    data-nav-group-toggle="nav-group-stock-submenu"
+                    aria-expanded="false" aria-controls="nav-group-stock-submenu"
+                    class="w-full flex items-center px-3 py-3 rounded-xl text-body-muted hover:bg-field/50 hover:text-ink transition-all group nav-menu-item nav-group-toggle nav-group-top">
+                    <i class="bi bi-boxes text-body-muted w-5 text-center text-xl"></i>
+                    <span class="sidebar-text ml-3 font-medium">สต็อก</span>
+                    <i class="fa-solid fa-chevron-down sidebar-text nav-group-chevron ml-auto text-xs" aria-hidden="true"></i>
+                </button>
+
+                <div id="nav-group-stock-submenu" class="nav-submenu" hidden>
 
                 <a href="#" id="nav-branch-inventory" data-tooltip="สินค้าในสาขา"
                     class="flex items-center px-3 py-3 rounded-xl text-body-muted hover:bg-field/50 hover:text-ink transition-all group nav-menu-item">
@@ -262,15 +274,32 @@
                     <span class="sidebar-text ml-3 font-medium">ตรวจนับสต็อกอุปกรณ์เสริม</span>
                 </a>
 
-                <div
-                    class="sidebar-text nav-section-header pt-4 pb-2 px-3 text-md font-semibold text-ink uppercase tracking-wider">
-                    การสั่งซื้อและรับสินค้า
                 </div>
+
+                <!-- กลุ่ม: ซื้อ (สั่งซื้อ/รับสินค้า/โอนย้าย) -->
+                <button type="button" id="nav-group-purchase" data-tooltip="ซื้อ"
+                    data-nav-group-toggle="nav-group-purchase-submenu"
+                    aria-expanded="false" aria-controls="nav-group-purchase-submenu"
+                    class="w-full flex items-center px-3 py-3 rounded-xl text-body-muted hover:bg-field/50 hover:text-ink transition-all group nav-menu-item nav-group-toggle nav-group-top">
+                    <i class="bi bi-cart text-body-muted w-5 text-center text-xl"></i>
+                    <span class="sidebar-text ml-3 font-medium">ซื้อ</span>
+                    <i class="fa-solid fa-chevron-down sidebar-text nav-group-chevron ml-auto text-xs" aria-hidden="true"></i>
+                </button>
+
+                <div id="nav-group-purchase-submenu" class="nav-submenu" hidden>
 
                 <a href="#" id="nav-accounting-po" data-tooltip="ระบบสั่งซื้อ (PO)"
                     class="flex items-center px-3 py-3 rounded-xl text-body-muted hover:bg-field/50 hover:text-ink transition-all group nav-menu-item">
                     <i class="bi bi-cart-plus text-body-muted w-5 text-center text-xl"></i>
                     <span class="sidebar-text ml-3 font-medium">ระบบสั่งซื้อ (PO)</span>
+                </a>
+
+                <!-- สรุปสต็อกสำหรับสั่งซื้อ — ยอดขายรายวันทุกสาขาเทียบสต็อก รุ่น/ประเภท/ความจุ (views/purchasing-stock.html, js/page-purchasing-stock.js) -->
+                <a href="#" id="nav-purchasing-stock" data-tooltip="สรุปสต็อกสำหรับสั่งซื้อ"
+                    class="flex items-center px-3 py-3 rounded-xl text-body-muted hover:bg-field/50 hover:text-ink transition-all group nav-menu-item"
+                    style="display: none;">
+                    <i class="bi bi-basket text-body-muted w-5 text-center text-xl"></i>
+                    <span class="sidebar-text ml-3 font-medium">สรุปสต็อกสำหรับสั่งซื้อ</span>
                 </a>
 
                 <a href="#" id="nav-approve-import" data-tooltip="ตรวจสอบนำเข้า"
@@ -307,32 +336,41 @@
 
                 </a>
 
-                <div
-                    class="sidebar-text nav-section-header pt-4 pb-2 px-3 text-md font-semibold text-ink uppercase tracking-wider">
-                    บัญชีและการเงิน
                 </div>
+
+                <!-- กลุ่ม: บัญชี (รวม dropdown ย่อย "ตั้งค่าบัญชี") -->
+                <button type="button" id="nav-group-account" data-tooltip="บัญชี"
+                    data-nav-group-toggle="nav-group-account-submenu"
+                    aria-expanded="false" aria-controls="nav-group-account-submenu"
+                    class="w-full flex items-center px-3 py-3 rounded-xl text-body-muted hover:bg-field/50 hover:text-ink transition-all group nav-menu-item nav-group-toggle nav-group-top">
+                    <i class="bi bi-wallet2 text-body-muted w-5 text-center text-xl"></i>
+                    <span class="sidebar-text ml-3 font-medium">บัญชี</span>
+                    <i class="fa-solid fa-chevron-down sidebar-text nav-group-chevron ml-auto text-xs" aria-hidden="true"></i>
+                </button>
+
+                <div id="nav-group-account-submenu" class="nav-submenu" hidden>
 
                 <a href="#" id="nav-order-verification" data-tooltip="ตรวจสอบออเดอร์"
                     class="flex items-center px-3 py-3 rounded-xl text-body-muted hover:bg-field/50 hover:text-ink transition-all group nav-menu-item">
-                    <i class="bi bi-journal-check text-body-muted w-5 text-center text-xl"></i>
+                    <i class="bi bi-search text-body-muted w-5 text-center text-xl"></i>
                     <span class="sidebar-text ml-3 font-medium">ตรวจสอบออเดอร์</span>
                 </a>
 
                 <a href="#" id="nav-other-entries" data-tooltip="รายได้และรายจ่ายอื่นๆ"
                     class="flex items-center px-3 py-3 rounded-xl text-body-muted hover:bg-field/50 hover:text-ink transition-all group nav-menu-item">
-                    <i class="bi bi-arrow-left-right text-body-muted w-5 text-center text-xl"></i>
+                    <i class="bi bi-graph-up-arrow text-body-muted w-5 text-center text-xl"></i>
                     <span class="sidebar-text ml-3 font-medium">รายได้และรายจ่ายอื่นๆ</span>
                 </a>
 
                 <a href="#" id="nav-account-summary" data-tooltip="ยอดเข้า-ออกต่อรหัสบัญชี"
                     class="flex items-center px-3 py-3 rounded-xl text-body-muted hover:bg-field/50 hover:text-ink transition-all group nav-menu-item">
-                    <i class="bi bi-file-earmark-text text-body-muted w-5 text-center text-xl"></i>
+                    <i class="bi bi-pie-chart text-body-muted w-5 text-center text-xl"></i>
                     <span class="sidebar-text ml-3 font-medium">ยอดเข้า-ออกต่อรหัสบัญชี</span>
                 </a>
 
                 <a href="#" id="nav-account-items" data-tooltip="รายการบัญชี"
                     class="flex items-center px-3 py-3 rounded-xl text-body-muted hover:bg-field/50 hover:text-ink transition-all group nav-menu-item">
-                    <i class="bi bi-journal-check text-body-muted w-5 text-center text-xl"></i>
+                    <i class="bi bi-list-ul text-body-muted w-5 text-center text-xl"></i>
                     <span class="sidebar-text ml-3 font-medium">รายการบัญชี</span>
                 </a>
 
@@ -344,7 +382,7 @@
 
                 <a href="#" id="nav-pnl-report" data-tooltip="งบกำไรขาดทุน"
                     class="flex items-center px-3 py-3 rounded-xl text-body-muted hover:bg-field/50 hover:text-ink transition-all group nav-menu-item">
-                    <i class="bi bi-clipboard-data text-body-muted w-5 text-center text-xl"></i>
+                    <i class="bi bi-graph-up text-body-muted w-5 text-center text-xl"></i>
                     <span class="sidebar-text ml-3 font-medium">งบกำไรขาดทุน</span>
                 </a>
 
@@ -354,7 +392,7 @@
                     data-nav-group-toggle="nav-account-settings-submenu"
                     aria-expanded="false" aria-controls="nav-account-settings-submenu"
                     class="w-full flex items-center px-3 py-3 rounded-xl text-body-muted hover:bg-field/50 hover:text-ink transition-all group nav-menu-item nav-group-toggle">
-                    <i class="bi bi-gear text-body-muted w-5 text-center text-xl"></i>
+                    <i class="bi bi-funnel text-body-muted w-5 text-center text-xl"></i>
                     <span class="sidebar-text ml-3 font-medium">ตั้งค่าบัญชี</span>
                     <i class="fa-solid fa-chevron-down sidebar-text nav-group-chevron ml-auto text-xs" aria-hidden="true"></i>
                 </button>
@@ -374,7 +412,7 @@
 
                     <a href="#" id="nav-pnl-config" data-tooltip="ตั้งค่างบกำไรขาดทุน"
                         class="flex items-center px-3 py-3 rounded-xl text-body-muted hover:bg-field/50 hover:text-ink transition-all group nav-menu-item">
-                        <i class="bi bi-bar-chart text-body-muted w-5 text-center text-xl"></i>
+                        <i class="bi bi-trophy text-body-muted w-5 text-center text-xl"></i>
                         <span class="sidebar-text ml-3 font-medium">ตั้งค่างบกำไรขาดทุน</span>
                     </a>
 
@@ -386,15 +424,23 @@
 
                     <a href="#" id="nav-account-doc-links" data-tooltip="เชื่อมสมุดบัญชีกับเอกสาร"
                         class="flex items-center px-3 py-3 rounded-xl text-body-muted hover:bg-field/50 hover:text-ink transition-all group nav-menu-item">
-                        <i class="bi bi-arrow-left-right text-body-muted w-5 text-center text-xl"></i>
+                        <i class="bi bi-arrow-repeat text-body-muted w-5 text-center text-xl"></i>
                         <span class="sidebar-text ml-3 font-medium">เชื่อมสมุดบัญชีกับเอกสาร</span>
                     </a>
                 </div>
-
-                <div id="nav-settings-header"
-                    class="sidebar-text nav-section-header pt-4 pb-2 px-3 text-md font-semibold text-ink uppercase tracking-wider">
-                    ตั้งค่าระบบ
                 </div>
+
+                <!-- กลุ่ม: อื่นๆ (พนักงาน/สาขา/สิทธิ์/ตั้งค่าระบบ/ประวัติระบบ/ฐานข้อมูล) -->
+                <button type="button" id="nav-group-other" data-tooltip="อื่นๆ"
+                    data-nav-group-toggle="nav-group-other-submenu"
+                    aria-expanded="false" aria-controls="nav-group-other-submenu"
+                    class="w-full flex items-center px-3 py-3 rounded-xl text-body-muted hover:bg-field/50 hover:text-ink transition-all group nav-menu-item nav-group-toggle nav-group-top">
+                    <i class="bi bi-grid text-body-muted w-5 text-center text-xl"></i>
+                    <span class="sidebar-text ml-3 font-medium">อื่นๆ</span>
+                    <i class="fa-solid fa-chevron-down sidebar-text nav-group-chevron ml-auto text-xs" aria-hidden="true"></i>
+                </button>
+
+                <div id="nav-group-other-submenu" class="nav-submenu" hidden>
 
                 <a href="#" id="nav-personnel" data-tooltip="จัดการพนักงาน"
                     class="flex items-center px-3 py-3 rounded-xl text-body-muted hover:bg-field/50 hover:text-ink transition-all group nav-menu-item">
@@ -482,7 +528,7 @@
                     </a>
                     <a href="#" id="nav-partners" data-tooltip="คู่ค้า"
                         class="flex items-center px-3 py-3 rounded-xl text-body-muted hover:bg-field/50 hover:text-ink transition-all group nav-menu-item">
-                        <i class="bi bi-people text-body-muted w-5 text-center text-xl"></i>
+                        <i class="bi bi-person-plus text-body-muted w-5 text-center text-xl"></i>
                         <span class="sidebar-text ml-3 font-medium">คู่ค้า</span>
                     </a>
                 </div>
@@ -496,9 +542,10 @@
 
                 <a href="#" id="nav-database" data-tooltip="จัดการฐานข้อมูล"
                     class="flex items-center px-3 py-3 rounded-xl text-body-muted hover:bg-field/50 hover:text-ink transition-all group nav-menu-item hidden">
-                    <i class="bi bi-diagram-3 text-body-muted w-5 text-center text-xl"></i>
+                    <i class="bi bi-database text-body-muted w-5 text-center text-xl"></i>
                     <span class="sidebar-text ml-3 font-medium">จัดการฐานข้อมูล</span>
                 </a>
+                </div>
             </nav>
 
             <!-- Sidebar Footer / Logout -->
@@ -1168,6 +1215,11 @@
                 <!-- VIEW: งบกำไรขาดทุน -->
                 <!-- เนื้อหาอยู่ที่ views/pnl-report.html โหลดแบบ dynamic ผ่าน loadPageView('pnl-report') (ดู switchView case 'pnl-report') · โค้ดอยู่ใน js/page-pnl-report.js -->
                 <div id="view-pnl-report" class="hidden space-y-8 animate-fade-in">
+                </div>
+
+                <!-- VIEW: สรุปสต็อกสำหรับสั่งซื้อ -->
+                <!-- เนื้อหาอยู่ที่ views/purchasing-stock.html โหลดแบบ dynamic ผ่าน loadPageView('purchasing-stock') (ดู switchView case 'purchasing-stock') · โค้ดอยู่ใน js/page-purchasing-stock.js -->
+                <div id="view-purchasing-stock" class="hidden space-y-8 animate-fade-in">
                 </div>
 
                 <!-- VIEW: ตั้งค่าผังบัญชี (Chart of Accounts Settings) -->
@@ -6179,7 +6231,7 @@
     <!-- defer: ปล่อยให้ parse HTML จบก่อนค่อย execute
          ปลอดภัยเพราะทั้งไฟล์ห่ออยู่ใน DOMContentLoaded listener อยู่แล้ว
          และสคริปต์ defer จะ execute ก่อน event DOMContentLoaded ยิงเสมอ -->
-    <script defer src="script.js?v=apple_active_v465"></script>
+    <script defer src="script.js?v=apple_active_v473"></script>
     <script>
         // ลงทะเบียน Service Worker เพื่อแคช asset คงที่ (css/js/font/icon/รูป) ไว้ฝั่งเครื่อง
         // เข้าเว็บครั้งถัดไปเร็วขึ้นมาก โดยเฉพาะตอนเน็ตช้าหรือหลุดชั่วคราว — ดูรายละเอียดที่ sw.js

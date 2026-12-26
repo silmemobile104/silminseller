@@ -1,0 +1,123 @@
+<div id="view-purchasing-stock">
+    <!-- หน้า "สรุปสต็อกสำหรับสั่งซื้อ" (กลุ่มเมนู ซื้อ) — ให้ฝ่ายสั่งซื้อดูว่ารุ่นไหน ความจุไหน ที่สาขาไหนใกล้หมด จะได้สั่งซื้อถูก
+         ข้อมูลจาก GET /api/purchasing/stock-summary · วาดโดย js/page-purchasing-stock.js · สไตล์เดียวกับหน้างบกำไรขาดทุน -->
+    <div class="space-y-5 w-full">
+        <div class="flex items-center gap-4">
+            <i class="hidden md:block bi bi-basket text-ink w-5 text-2xl text-center"></i>
+            <div>
+                <h3 class="hidden md:block text-2xl text-ink">สรุปสต็อกสำหรับสั่งซื้อ</h3>
+                <p class="text-sm text-body-muted">รวมยอดขายรายวันของทุกสาขา เทียบกับสต็อกที่เหลือ แยกตามรุ่น ประเภท และความจุ</p>
+            </div>
+        </div>
+
+        <!-- ตัวกรอง -->
+        <div class="flex flex-col xl:flex-row xl:items-stretch gap-3">
+            <div class="bg-field rounded-2xl overflow-hidden flex flex-col sm:flex-row sm:items-center xl:flex-1">
+                <div class="flex items-center justify-between gap-3 px-4 py-2.5 sm:flex-1">
+                    <label for="ps-date" class="text-base text-ink">วันที่</label>
+                    <input type="date" id="ps-date"
+                        class="bg-transparent text-base text-body-muted text-right focus:outline-none focus:ring-1 focus:ring-accent-ink rounded-lg px-1 py-1">
+                </div>
+                <div class="ml-4 border-t border-skeleton/50 sm:hidden"></div>
+                <div class="hidden sm:block self-stretch my-2 border-l border-skeleton/50"></div>
+                <div class="flex items-center justify-between gap-3 px-4 py-2.5 sm:flex-1">
+                    <label for="ps-branch" class="text-base text-ink">สาขา</label>
+                    <select id="ps-branch"
+                        class="bg-transparent text-base text-body-muted text-right cursor-pointer focus:outline-none focus:ring-1 focus:ring-accent-ink rounded-lg px-1 py-1 min-w-0 [&>option]:bg-panel">
+                        <option value="">ทุกสาขา</option>
+                    </select>
+                </div>
+                <div class="ml-4 border-t border-skeleton/50 sm:hidden"></div>
+                <div class="hidden sm:block self-stretch my-2 border-l border-skeleton/50"></div>
+                <div class="flex items-center justify-between gap-3 px-4 py-2.5 sm:flex-1">
+                    <label for="ps-type" class="text-base text-ink">ประเภท</label>
+                    <select id="ps-type"
+                        class="bg-transparent text-base text-body-muted text-right cursor-pointer focus:outline-none focus:ring-1 focus:ring-accent-ink rounded-lg px-1 py-1 min-w-0 [&>option]:bg-panel">
+                        <option value="">ทุกประเภท</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- เกณฑ์ "ใกล้หมด" ปรับเองได้ — จำค่าไว้ในเครื่อง -->
+            <div class="bg-field rounded-2xl overflow-hidden flex flex-col sm:flex-row sm:items-center xl:w-auto">
+                <div class="flex items-center justify-between gap-3 px-4 py-2.5">
+                    <label for="ps-th-device" class="text-base text-ink whitespace-nowrap">ใกล้หมดเมื่อเครื่องเหลือ ≤</label>
+                    <input type="number" id="ps-th-device" min="0" max="999" step="1" inputmode="numeric"
+                        class="w-16 bg-transparent text-base text-ink text-right focus:outline-none focus:ring-1 focus:ring-accent-ink rounded-lg px-1 py-1">
+                </div>
+                <div class="hidden sm:block self-stretch my-2 border-l border-skeleton/50"></div>
+                <div class="flex items-center justify-between gap-3 px-4 py-2.5">
+                    <label for="ps-th-acc" class="text-base text-ink whitespace-nowrap">อุปกรณ์เสริมเหลือ ≤</label>
+                    <input type="number" id="ps-th-acc" min="0" max="9999" step="1" inputmode="numeric"
+                        class="w-16 bg-transparent text-base text-ink text-right focus:outline-none focus:ring-1 focus:ring-accent-ink rounded-lg px-1 py-1">
+                </div>
+            </div>
+
+            <button type="button" id="btn-ps-refresh"
+                class="px-6 py-3 bg-primary hover:bg-[#E2B93C] text-on-primary font-semibold rounded-2xl transition-all flex items-center justify-center gap-2 cursor-pointer text-base active:scale-95">
+                <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+                <span>รีเฟรช</span>
+            </button>
+        </div>
+
+        <!-- การ์ดสรุป -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="bg-field rounded-2xl px-5 py-4">
+                <p class="text-xs text-body-muted">หมดแล้ว</p>
+                <p class="mt-1 text-3xl text-ink font-semibold"><span id="ps-kpi-out">-</span> <span class="text-sm font-normal text-body-muted">รายการ</span></p>
+            </div>
+            <div class="bg-field rounded-2xl px-5 py-4">
+                <p class="text-xs text-body-muted">ใกล้หมด</p>
+                <p class="mt-1 text-3xl text-ink font-semibold"><span id="ps-kpi-low">-</span> <span class="text-sm font-normal text-body-muted">รายการ</span></p>
+            </div>
+            <div class="bg-field rounded-2xl px-5 py-4">
+                <p class="text-xs text-body-muted">ขายวันที่เลือก</p>
+                <p class="mt-1 text-3xl text-ink font-semibold"><span id="ps-kpi-sold">-</span> <span class="text-sm font-normal text-body-muted">ชิ้น</span></p>
+            </div>
+            <div class="bg-field rounded-2xl px-5 py-4">
+                <p class="text-xs text-body-muted">สต็อกคงเหลือรวม</p>
+                <p class="mt-1 text-3xl text-ink font-semibold"><span id="ps-kpi-stock">-</span> <span class="text-sm font-normal text-body-muted">ชิ้น</span></p>
+            </div>
+        </div>
+
+        <!-- ค้นหา + สถานะ -->
+        <div class="flex flex-col md:flex-row md:items-center gap-3">
+            <div class="relative md:w-80">
+                <i class="bi bi-search absolute left-4 top-1/2 -translate-y-1/2 text-body-muted" aria-hidden="true"></i>
+                <label for="ps-search" class="sr-only">ค้นหารุ่นสินค้า</label>
+                <input type="text" id="ps-search" placeholder="ค้นหารุ่น ประเภท หรือความจุ" autocomplete="off"
+                    class="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-field text-ink text-sm placeholder-ink-muted-48 focus:outline-none focus:ring-1 focus:ring-accent-ink">
+            </div>
+            <div role="group" aria-label="กรองตามสถานะสต็อก" class="flex flex-wrap items-center gap-2" id="ps-status-chips">
+                <button type="button" data-ps-status="need" aria-pressed="true" class="ps-chip px-4 py-2 rounded-full bg-field text-sm text-ink cursor-pointer transition-colors">ต้องสั่งซื้อ</button>
+                <button type="button" data-ps-status="out" aria-pressed="false" class="ps-chip px-4 py-2 rounded-full bg-field text-sm text-ink cursor-pointer transition-colors">หมดแล้ว</button>
+                <button type="button" data-ps-status="low" aria-pressed="false" class="ps-chip px-4 py-2 rounded-full bg-field text-sm text-ink cursor-pointer transition-colors">ใกล้หมด</button>
+                <button type="button" data-ps-status="all" aria-pressed="false" class="ps-chip px-4 py-2 rounded-full bg-field text-sm text-ink cursor-pointer transition-colors">ทั้งหมด</button>
+            </div>
+            <p id="ps-count" class="md:ml-auto text-sm text-body-muted" aria-live="polite"></p>
+        </div>
+
+        <!-- ตาราง -->
+        <div class="bg-field rounded-2xl overflow-hidden">
+            <div class="overflow-x-auto" tabindex="0" role="region" aria-label="ตารางสรุปสต็อกสำหรับสั่งซื้อ">
+                <table class="w-full min-w-[900px] text-left text-sm whitespace-nowrap border-collapse">
+                    <thead class="bg-panel/40">
+                        <tr>
+                            <th class="px-5 py-3 font-semibold text-body-muted">รุ่น</th>
+                            <th class="px-3 py-3 font-semibold text-body-muted">ประเภท</th>
+                            <th class="px-3 py-3 font-semibold text-body-muted">ความจุ</th>
+                            <th class="px-3 py-3 font-semibold text-body-muted">สาขา</th>
+                            <th class="px-3 py-3 font-semibold text-body-muted text-right">ขายวันนี้</th>
+                            <th class="px-3 py-3 font-semibold text-body-muted text-right">ขาย 7 วัน</th>
+                            <th class="px-3 py-3 font-semibold text-body-muted text-right">ขาย 30 วัน</th>
+                            <th class="px-3 py-3 font-semibold text-body-muted text-right">คงเหลือ</th>
+                            <th class="px-3 py-3 font-semibold text-body-muted text-right" title="คำนวณจากยอดขายเฉลี่ย 30 วัน">พอขายอีก</th>
+                            <th class="px-5 py-3 font-semibold text-body-muted">สถานะ</th>
+                        </tr>
+                    </thead>
+                    <tbody id="ps-body" class="divide-y divide-divider"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

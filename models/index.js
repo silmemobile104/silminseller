@@ -349,6 +349,9 @@ const productSchema = new mongoose.Schema({
     capacity_id: { type: mongoose.Schema.Types.ObjectId, ref: 'ProductCapacity' },
     condition_id: { type: mongoose.Schema.Types.ObjectId, ref: 'ProductCondition' },
 
+    // ชนิดโมเดลของเครื่องมือสอง: 'ไทย' | 'นอก' | '' (มือ1/ไม่ระบุ) — ติดมาจากใบสั่งซื้อตอนนำเข้า
+    model_origin: { type: String, enum: ['ไทย', 'นอก', ''], default: '' },
+
     // ERP: Stock per branch (คงเหลือแยกตามสาขา)
     stock_balances: [{
         branch_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Branch', required: true },
@@ -702,6 +705,8 @@ const purchaseOrderSchema = new mongoose.Schema({
         capacity: { type: String },
         // สภาพเครื่อง: ชื่อใน ProductCondition ('มือ1' / 'มือ2') — ใบเก่าไม่มีค่า ให้ตีความเป็น มือ1 ตอนนำเข้า
         condition: { type: String },
+        // ชนิดโมเดลของเครื่องมือสอง: 'ไทย' | 'นอก' (มือ1 หรือใบเก่าไม่มีค่า = '') — ติดไปกับสินค้า (Product.model_origin) ตอนนำเข้าสต็อก
+        model_origin: { type: String, enum: ['ไทย', 'นอก', ''], default: '' },
         unit: { type: String },
         track_imei: { type: Boolean, default: false },
         ordered_qty: { type: Number, required: true },
@@ -726,7 +731,11 @@ const purchaseOrderSchema = new mongoose.Schema({
     paid_at: { type: Date },
     paid_amount: { type: Number, default: 0 },
     discount: { type: Number, default: 0 },
-    discount_remark: { type: String, default: '' }
+    discount_remark: { type: String, default: '' },
+    // วิธีจ่ายเงินให้ซัพ: cash = ซื้อสด · credit = เครดิต (credit_days วัน เช่น 7/15/30) — ใบเก่าไม่มีค่า ให้ตีความเป็นซื้อสด
+    payment_method: { type: String, enum: ['cash', 'credit'], default: 'cash' },
+    credit_days: { type: Number, default: 0 },
+    remark: { type: String, default: '' } // หมายเหตุของใบสั่งซื้อ
 }, { timestamps: true });
 purchaseOrderSchema.index({ branch_id: 1, status: 1 });
 purchaseOrderSchema.index({ createdAt: -1 });

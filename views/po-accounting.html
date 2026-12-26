@@ -1075,7 +1075,7 @@
                 <section class="space-y-3" aria-labelledby="po-h-dates">
                     <div class="flex items-center gap-3">
                             <span class="w-6 h-6 rounded-full bg-primary text-on-primary text-xs font-bold flex items-center justify-center shrink-0" aria-hidden="true">2</span>
-                            <h4 id="po-h-dates" class="text-ink font-medium">กำหนดวันที่ <span class="font-normal text-body-muted">(ไม่บังคับ)</span></h4>
+                            <h4 id="po-h-dates" class="text-ink font-medium">การชำระเงินและวันที่ <span class="font-normal text-body-muted">(ไม่บังคับบางช่อง)</span></h4>
                         </div>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                         <div class="space-y-2">
@@ -1092,6 +1092,32 @@
                             <input type="date" id="po-expected-arrival"
                                 class="elev-field w-full px-4 py-3 rounded-xl bg-field text-ink focus:ring-2 focus:ring-accent-ink focus:outline-none transition-all text-sm [color-scheme:dark]">
                         </div>
+                    </div>
+
+                    <!-- วิธีจ่ายเงิน: ซื้อสด / เครดิต (7 · 15 · 30 วัน หรือกรอกเอง) — เลือกเครดิตแล้วระบบเติม "กำหนดจ่ายวันที่" ให้จากวันนี้ แก้เองได้ (ดู setPoPayment ใน js/page-po-accounting.js) -->
+                    <div class="space-y-2">
+                        <p id="lbl-po-pay" class="text-ink text-xs flex items-center gap-2"><i class="fa-solid fa-wallet"></i> วิธีจ่ายเงิน</p>
+                        <input type="hidden" id="po-payment-method" value="cash">
+                        <div role="group" aria-labelledby="lbl-po-pay" class="flex gap-2">
+                            <button type="button" data-pay-method="cash" aria-pressed="true" class="po-pay-chip elev-field px-4 py-2.5 rounded-xl bg-field text-body-muted text-sm hover:ring-1 hover:ring-accent-ink hover:text-ink transition-colors flex-1">ซื้อสด</button>
+                            <button type="button" data-pay-method="credit" aria-pressed="false" class="po-pay-chip elev-field px-4 py-2.5 rounded-xl bg-field text-body-muted text-sm hover:ring-1 hover:ring-accent-ink hover:text-ink transition-colors flex-1">เครดิต</button>
+                        </div>
+                    </div>
+                    <div id="po-credit-wrap" class="hidden space-y-2">
+                        <label for="po-credit-days" class="text-ink text-xs flex items-center gap-2"><i class="fa-solid fa-hourglass-half"></i> เครดิตกี่วัน <span class="text-red-500">*</span></label>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" data-credit-days="7" aria-pressed="false" class="po-pay-chip elev-field px-4 py-2.5 rounded-xl bg-field text-body-muted text-sm hover:ring-1 hover:ring-accent-ink hover:text-ink transition-colors">7 วัน</button>
+                            <button type="button" data-credit-days="15" aria-pressed="false" class="po-pay-chip elev-field px-4 py-2.5 rounded-xl bg-field text-body-muted text-sm hover:ring-1 hover:ring-accent-ink hover:text-ink transition-colors">15 วัน</button>
+                            <button type="button" data-credit-days="30" aria-pressed="false" class="po-pay-chip elev-field px-4 py-2.5 rounded-xl bg-field text-body-muted text-sm hover:ring-1 hover:ring-accent-ink hover:text-ink transition-colors">30 วัน</button>
+                            <input type="number" id="po-credit-days" min="1" max="365" step="1" inputmode="numeric" placeholder="กรอกเอง (วัน)"
+                                class="elev-field w-40 px-4 py-2.5 rounded-xl bg-field text-ink focus:ring-2 focus:ring-accent-ink focus:outline-none transition-all placeholder-ink-muted-48 text-sm">
+                        </div>
+                        <p class="text-[11px] text-body-muted">ระบบเติม "กำหนดจ่ายวันที่" ให้อัตโนมัติ นับจากวันนี้ และแก้วันที่เองได้</p>
+                    </div>
+                    <div class="space-y-2">
+                        <label for="po-remark" class="text-ink text-xs flex items-center gap-2"><i class="fa-solid fa-clipboard-list"></i> หมายเหตุ</label>
+                        <textarea id="po-remark" rows="2" maxlength="1000" placeholder="เช่น เงื่อนไขการส่งของ หรือข้อตกลงกับซัพ"
+                            class="elev-field w-full px-4 py-2.5 rounded-xl bg-field text-ink focus:ring-2 focus:ring-accent-ink focus:outline-none transition-all placeholder-ink-muted-48 text-sm"></textarea>
                     </div>
                 </section>
 

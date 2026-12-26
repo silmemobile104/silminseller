@@ -697,6 +697,7 @@ const executeFinalizeImport = async (poId, employeeId) => {
                     color_id: colorId,
                     capacity_id: capacityId,
                     condition_id: conditionId,
+                    model_origin: item.model_origin || '', // ชนิดโมเดลไทย/นอก ของเครื่องมือสอง ติดมากับสินค้า
                     unit_id: unitId,
                     supplier_id: supplierId,
                     stock_balances: []
@@ -2253,7 +2254,7 @@ router.put('/claims/:id/close', async (req, res) => {
                                 product_code: r.new_imei, supplier_id: orig.supplier_id || null, name: r.product_name,
                                 cost_price: orig.cost_price, selling_price: orig.selling_price, type_id: orig.type_id,
                                 unit_id: orig.unit_id || null, color_id: r.target.color_id, capacity_id: r.target.capacity_id,
-                                condition_id: orig.condition_id || null, stock_balances: []
+                                condition_id: orig.condition_id || null, model_origin: orig.model_origin || '', stock_balances: []
                             });
                         }
                         const bal = ensureBranchBalance(target, claim.branch_id);
@@ -7735,6 +7736,100 @@ router.get('/warranty/check', async (req, res) => {
 // Purchase Order APIs (ระบบสั่งซื้อ)
 // ==========================================
 
+// GET /api/purchasing/stock-summary?date=YYYY-MM-DD
+// สรุปสต็อกคงเหลือเทียบยอดขาย แยก รุ่น × ประเภท × ความจุ × สาขา — ให้ฝ่ายสั่งซื้อดูว่าสินค้าไหนที่สาขาไหนใกล้หมด
+// (รวมอุปกรณ์เสริมด้วย ซึ่งไม่มีความจุ) · ขายวันนี้ = วันที่เลือก, 7 วัน/30 วัน = ย้อนหลังนับรวมวันที่เลือก
+// ไม่ตัดสินสถานะ "ใกล้หมด" ที่นี่ — หน้าเว็บให้ผู้ใช้ปรับเกณฑ์เองแล้วคำนวณจาก stock + sold_* ที่ส่งไป
+// ใช้ 3 query คงที่ (สินค้าทั้งหมด + บิลย้อนหลัง 30 วัน + master data จากแคช RAM) ไม่ยิง query ในลูป
+router.get('/purchasing/stock-summary', async (req, res) => {
+    try {
+        if (!req.user.permissions.manage_po) {
+            return res.status(403).json({ success: false, message: 'ไม่มีสิทธิ์ดูสรุปสำหรับสั่งซื้อ' });
+        }
+        const dateStr = String(req.query.date || '');
+        if (dateStr && !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+            return res.status(400).json({ success: false, message: 'รูปแบบวันที่ไม่ถูกต้อง' });
+        }
+        const dayStart = dateStr ? new Date(`${dateStr}T00:00:00`) : new Date();
+        if (isNaN(dayStart.getTime())) return res.status(400).json({ success: false, message: 'วันที่ไม่ถูกต้อง' });
+        dayStart.setHours(0, 0, 0, 0);
+        const dayEnd = new Date(dayStart); dayEnd.setHours(23, 59, 59, 999);
+        const d7 = new Date(dayStart); d7.setDate(d7.getDate() - 6);
+        const d30 = new Date(dayStart); d30.setDate(d30.getDate() - 29);
+
+        const md = await mdCache.get();
+        const [products, txns] = await Promise.all([
+            Product.find({}).select('name type_id capacity_id condition_id unit_id stock_balances').lean(),
+            Transaction.find({ created_at: { $gte: d30, $lte: dayEnd }, status: { $ne: 'ยกเลิกแล้ว' } })
+                .select('branch_id created_at items.product_id items.product_name items.quantity').lean()
+        ]);
+        hydrateProducts(products, md, { withStockBranches: false });
+        const byId = new Map(products.map(p => [String(p._id), p]));
+
+        const ACC_TYPE = 'อุปกรณ์เสริม';
+        const describe = (p, fallbackName) => {
+            if (!p) return { name: fallbackName || 'ไม่ระบุชื่อ', type: '', capacity: '', unit: '', kind: 'device' };
+            const type = p.type_id && p.type_id.name ? p.type_id.name : '';
+            return {
+                name: p.name || fallbackName || 'ไม่ระบุชื่อ',
+                type,
+                capacity: p.capacity_id && p.capacity_id.name ? p.capacity_id.name : '',
+                unit: p.unit_id && p.unit_id.name ? p.unit_id.name : '',
+                // มี condition_id = เครื่อง (ตรงกับ checkIsDevice ฝั่งหน้าเว็บ) · ประเภท "อุปกรณ์เสริม" = อุปกรณ์เสริมเสมอ
+                kind: (!p.condition_id || type === ACC_TYPE) ? 'accessory' : 'device'
+            };
+        };
+
+        const rows = new Map();
+        const rowOf = (info, branchId) => {
+            const bid = String(branchId || '');
+            const key = [info.name, info.type, info.capacity, bid].join('|');
+            let r = rows.get(key);
+            if (!r) {
+                const b = bid ? mdCache.resolveRef(md.maps.branches, bid) : null;
+                r = { ...info, branch_id: bid, branch_name: b && b.name ? b.name : 'ไม่ระบุสาขา', stock: 0, sold_today: 0, sold_7d: 0, sold_30d: 0 };
+                rows.set(key, r);
+            }
+            return r;
+        };
+
+        // สต็อกคงเหลือ: มี IMEI นับตาม IMEI ไม่งั้นใช้ quantity (เหมือนหน้าสินค้าในสาขา)
+        products.forEach(p => {
+            const info = describe(p);
+            (p.stock_balances || []).forEach(b => {
+                const qty = (b.imeis && b.imeis.length > 0) ? b.imeis.length : Number(b.quantity || 0);
+                if (qty > 0 && b.branch_id) rowOf(info, b.branch_id).stock += qty;
+            });
+        });
+
+        // ยอดขาย: เฉพาะบิลที่ไม่ถูกยกเลิก · ของแถมก็นับ เพราะตัดสต็อกจริง
+        txns.forEach(t => {
+            const at = new Date(t.created_at);
+            (t.items || []).forEach(it => {
+                const qty = Number(it.quantity) || 1;
+                const r = rowOf(describe(byId.get(String(it.product_id)), it.product_name), t.branch_id);
+                r.sold_30d += qty;
+                if (at >= d7) r.sold_7d += qty;
+                if (at >= dayStart) r.sold_today += qty;
+            });
+        });
+
+        const data = [...rows.values()];
+        const branchMap = new Map();
+        data.forEach(r => { if (r.branch_id) branchMap.set(r.branch_id, r.branch_name); });
+        res.json({
+            success: true,
+            date: `${dayStart.getFullYear()}-${String(dayStart.getMonth() + 1).padStart(2, '0')}-${String(dayStart.getDate()).padStart(2, '0')}`, // วันที่ท้องถิ่น ไม่ใช้ toISOString เพราะแปลงเป็น UTC แล้วถอยไปวันก่อน
+            branches: [...branchMap].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'th')),
+            data
+        });
+    } catch (error) {
+        console.error('API Error GET /api/purchasing/stock-summary:', error);
+        res.status(500).json({ success: false, message: 'เกิดข้อผิดพลาดในการดึงสรุปสำหรับสั่งซื้อ' });
+    }
+});
+
+
 // แปลงรายการสินค้าที่หน้าเว็บส่งมา ให้อยู่ในรูปที่บันทึกลง PurchaseOrder.items ได้
 // มีจุดเรียกสามที่ (POST /purchase-orders, POST /po/create, POST /purchase-orders/:id/update)
 // ซึ่งเคยเขียน map ซ้ำกันคนละชุด จนสองที่แรกลืมเก็บ `unit` — หน่วยนับเลยหายทุกครั้งที่สร้างใบใหม่
@@ -7752,6 +7847,8 @@ const normalizePoItem = (item) => {
         capacity: kind === 'accessory' ? '' : item.capacity,
         // สภาพเครื่อง (มือ1/มือ2) เป็นของเครื่องเท่านั้น — ค่าอื่นนอกจากมือ2 ถือเป็นมือ1
         condition: kind === 'accessory' ? '' : (item.condition === 'มือ2' ? 'มือ2' : 'มือ1'),
+        // ชนิดโมเดล (ไทย/นอก) มีเฉพาะเครื่องมือสอง — มือ1 และอุปกรณ์เสริมเก็บเป็นค่าว่าง
+        model_origin: (kind === 'device' && item.condition === 'มือ2' && ['ไทย', 'นอก'].includes(item.model_origin)) ? item.model_origin : '',
         unit: item.unit,
         track_imei: kind === 'accessory' ? false : !!item.track_imei,
         ordered_qty: Number(item.ordered_qty),
@@ -7794,6 +7891,9 @@ const poItemsError = (items) => {
         const sell = Number(it.selling_price || 0);
         if (!Number.isFinite(sell) || sell < 0) return `${label}: ราคาขายต้องไม่ติดลบ`;
         if (sell > MAX_MONEY) return `${label}: ราคาขายต้องไม่เกิน ${MAX_MONEY.toLocaleString('th-TH')} บาท`;
+        if (it.item_kind !== 'accessory' && it.condition === 'มือ2' && !['ไทย', 'นอก'].includes(it.model_origin)) {
+            return `${label}: เครื่องมือสองต้องเลือกโมเดลไทยหรือโมเดลนอก`;
+        }
         total += cost * qty;
     }
     if (total > MAX_MONEY) return `ยอดรวมของใบสั่งซื้อต้องไม่เกิน ${MAX_MONEY.toLocaleString('th-TH')} บาท`;
@@ -7819,6 +7919,19 @@ const poCreditWarning = async (supplierName) => {
 
 // แปลง "กำหนดจ่ายวันที่" จาก <input type="date"> (YYYY-MM-DD) เป็น Date
 // ค่าว่าง = ไม่กำหนด (null) / รูปแบบไม่ถูกต้อง = undefined ให้ผู้เรียกตอบ 400
+// วิธีจ่ายเงิน + หมายเหตุของใบสั่งซื้อ — คืน { payment_method, credit_days, remark } หรือ { error }
+// ซื้อสด = credit_days เป็น 0 เสมอ · เครดิตต้องระบุจำนวนวันเป็นจำนวนเต็ม 1-365
+const parsePoPayment = (body) => {
+    const method = body.payment_method === 'credit' ? 'credit' : 'cash';
+    let days = 0;
+    if (method === 'credit') {
+        days = Number(body.credit_days);
+        if (!Number.isInteger(days) || days < 1 || days > 365) return { error: 'เครดิตต้องระบุจำนวนวันเป็นจำนวนเต็ม 1-365 วัน' };
+    }
+    const remark = String(body.remark || '').trim().slice(0, 1000);
+    return { payment_method: method, credit_days: days, remark };
+};
+
 const parsePoDueDate = (value) => {
     if (value === undefined || value === null || value === '') return null;
     if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
@@ -7979,6 +8092,8 @@ router.post('/purchase-orders', async (req, res) => {
         if (expected_arrival === undefined) {
             return res.status(400).json({ success: false, message: 'รูปแบบวันที่คาดว่าจะได้รับไม่ถูกต้อง' });
         }
+        const payment = parsePoPayment(req.body);
+        if (payment.error) return res.status(400).json({ success: false, message: payment.error });
 
         // Auto-generate po_number: PO-YYYYMMDD-XXXX
         const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
@@ -7993,6 +8108,9 @@ router.post('/purchase-orders', async (req, res) => {
             items: poItems,
             payment_due_date,
             expected_arrival,
+            payment_method: payment.payment_method,
+            credit_days: payment.credit_days,
+            remark: payment.remark,
             created_by: req.user.employee_id,
             status: 'รอจัดส่ง'
         });
@@ -8049,6 +8167,8 @@ router.post('/po/create', async (req, res) => {
         if (expected_arrival === undefined) {
             return res.status(400).json({ success: false, message: 'รูปแบบวันที่คาดว่าจะได้รับไม่ถูกต้อง' });
         }
+        const payment = parsePoPayment(req.body);
+        if (payment.error) return res.status(400).json({ success: false, message: payment.error });
 
         // Auto-generate po_number: PO-YYYYMMDD-XXXX
         const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
@@ -8063,6 +8183,9 @@ router.post('/po/create', async (req, res) => {
             items: poItems,
             payment_due_date,
             expected_arrival,
+            payment_method: payment.payment_method,
+            credit_days: payment.credit_days,
+            remark: payment.remark,
             created_by: req.user.employee_id,
             status: 'รอจัดส่ง'
         });
@@ -8172,6 +8295,8 @@ router.post('/purchase-orders/:id/update', async (req, res) => {
         if (expected_arrival === undefined) {
             return res.status(400).json({ success: false, message: 'รูปแบบวันที่คาดว่าจะได้รับไม่ถูกต้อง' });
         }
+        const payment = parsePoPayment(req.body);
+        if (payment.error) return res.status(400).json({ success: false, message: payment.error });
 
         const poItems = items.map(item => normalizePoItem(item));
         carryPoItemDiscounts(po.items, poItems);
@@ -8187,6 +8312,9 @@ router.post('/purchase-orders/:id/update', async (req, res) => {
         }
         po.payment_due_date = payment_due_date;
         po.expected_arrival = expected_arrival;
+        po.payment_method = payment.payment_method;
+        po.credit_days = payment.credit_days;
+        po.remark = payment.remark;
 
         await po.save();
         // แก้วันที่คาดว่าจะได้รับ → ให้หน้าสาขาที่ขอเบิกเห็นวันใหม่
